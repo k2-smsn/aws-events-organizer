@@ -33,3 +33,11 @@ resource "aws_cognito_user_pool_client" "web" {
   # Wrong email and wrong password look identical to callers
   prevent_user_existence_errors = "ENABLED"
 }
+
+resource "aws_cognito_user_group" "roles" {
+  for_each = toset(["student", "officer", "admin"])
+
+  name         = each.key
+  user_pool_id = aws_cognito_user_pool.main.id
+  description  = "App-level ${each.key} role"
+}
