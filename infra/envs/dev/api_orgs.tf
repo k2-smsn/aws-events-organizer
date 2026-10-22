@@ -1,0 +1,68 @@
+resource "aws_apigatewayv2_integration" "create_org" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.create_org.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "create_org" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /orgs"
+  target             = "integrations/${aws_apigatewayv2_integration.create_org.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_invoke_create_org" {
+  statement_id  = "AllowApiGatewayInvokeCreateOrg"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.create_org.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "list_orgs" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.list_orgs.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "list_orgs" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /orgs"
+  target             = "integrations/${aws_apigatewayv2_integration.list_orgs.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_invoke_list_orgs" {
+  statement_id  = "AllowApiGatewayInvokeListOrgs"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.list_orgs.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "apply_to_org" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.apply_to_org.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "apply_to_org" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /orgs/{orgId}/apply"
+  target             = "integrations/${aws_apigatewayv2_integration.apply_to_org.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_invoke_apply_to_org" {
+  statement_id  = "AllowApiGatewayInvokeApplyToOrg"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.apply_to_org.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
