@@ -18,6 +18,15 @@ const parseGroups = (raw) => {
   return String(raw).replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean);
 };
 
+// Parses an optional date field into a UTC ISO string.
+// Returns null if the field is absent, undefined if it is present but invalid.
+const parseDate = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+};
+
 export const handler = async (event) => {
   const claims = event.requestContext.authorizer.jwt.claims;
 
@@ -43,6 +52,16 @@ export const handler = async (event) => {
     return json(400, { error: "description must be at most 500 characters" });
   }
 
+  // Optional application window. Missing side = unbounded.
+  const opensAt = parseDate(body.applicationsOpenAt);
+  const closesAt = parseDate(body.applicationsCloseAt);
+  if (opensAt === undefined || closesAt === undefined) {
+    return json(400, { error: "application dates must be valid date strings (e.g. 2026-11-01T00:00:00+08:00)" });
+  }
+  if (opensAt && closesAt && closesAt <= opensAt) {
+    return json(400, { error: "applicationsCloseAt must be after applicationsOpenAt" });
+  }
+
   const orgId = randomUUID();
   const item = {
     PK: `ORG#${orgId}`,
@@ -53,6 +72,8 @@ export const handler = async (event) => {
     name,
     description,
     status: "active",
+    applicationsOpenAt: opensAt,
+    applicationsCloseAt: closesAt,
     createdBy: claims.sub,
     createdAt: new Date().toISOString(),
   };
@@ -70,6 +91,8 @@ export const handler = async (event) => {
     name: item.name,
     description: item.description,
     status: item.status,
+    applicationsOpenAt: item.applicationsOpenAt,
+    applicationsCloseAt: item.applicationsCloseAt,
     createdAt: item.createdAt,
   });
 };
