@@ -9,8 +9,19 @@ const json = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-// Lists all orgs. Any signed-in user may call this; the authorizer already verified the token.
-export const handler = async () => {
+// API Gateway delivers array claims as a string such as "[student admin]".
+const parseGroups = (raw) => {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  return String(raw).replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean);
+};
+
+// Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
+// Orgs whose application window has not opened yet are hidden from everyone except admins.
+export const handler = async (event) => {
+  const claims = event.requestContext.authorizer.jwt.claims;
+  const isAdmin = parseGroups(claims["cognito:groups"]).includes("admin");
+
   // Query the GSI2 partition "ORGS". Results come back sorted by GSI2SK (lowercase name).
   const result = await ddb.send(
     new QueryCommand({
@@ -21,12 +32,22 @@ export const handler = async () => {
     })
   );
 
+  // ISO UTC strings sort correctly as plain text, so string comparison is enough.
+  const now = new Date().toISOString();
+  const visible = (result.Items ?? []).filter((o) => {
+    if (isAdmin) return true;
+    return !(o.applicationsOpenAt && now < o.applicationsOpenAt);
+  });
+
   // Return only the fields the client needs, not internal keys.
-  const orgs = (result.Items ?? []).map((o) => ({
+  // Orgs created before application windows existed have no dates, so default to null.
+  const orgs = visible.map((o) => ({
     orgId: o.orgId,
     name: o.name,
     description: o.description,
     status: o.status,
+    applicationsOpenAt: o.applicationsOpenAt ?? null,
+    applicationsCloseAt: o.applicationsCloseAt ?? null,
   }));
 
   return json(200, { orgs });
