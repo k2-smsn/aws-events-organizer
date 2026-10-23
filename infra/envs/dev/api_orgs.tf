@@ -66,3 +66,26 @@ resource "aws_lambda_permission" "api_invoke_apply_to_org" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "decide_membership" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.decide_membership.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "decide_membership" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "PATCH /orgs/{orgId}/members/{userId}"
+  target             = "integrations/${aws_apigatewayv2_integration.decide_membership.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_invoke_decide_membership" {
+  statement_id  = "AllowApiGatewayInvokeDecideMembership"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.decide_membership.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
