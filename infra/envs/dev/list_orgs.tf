@@ -1,6 +1,6 @@
 data "archive_file" "list_orgs" {
   type        = "zip"
-  source_file = "${path.module}/../../../services/api/src/handlers/list-orgs.mjs"
+  source_file = "${path.module}/../../../services/api/dist/list-orgs.mjs"
   output_path = "${path.module}/build/list_orgs.zip"
 }
 

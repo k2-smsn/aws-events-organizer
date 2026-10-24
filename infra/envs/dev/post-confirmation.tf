@@ -2,7 +2,7 @@ data "aws_caller_identity" "current" {}
 
 data "archive_file" "post_confirmation" {
   type        = "zip"
-  source_file = "${path.module}/../../../services/api/src/handlers/post-confirmation.mjs"
+  source_file = "${path.module}/../../../services/api/dist/post-confirmation.mjs"
   output_path = "${path.module}/build/post_confirmation.zip"
 }
 

@@ -1,6 +1,6 @@
 data "archive_file" "create_org" {
   type        = "zip"
-  source_file = "${path.module}/../../../services/api/src/handlers/create-org.mjs"
+  source_file = "${path.module}/../../../services/api/dist/create-org.mjs"
   output_path = "${path.module}/build/create_org.zip"
 }
 

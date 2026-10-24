@@ -1,7 +1,7 @@
 # Zip the handler file so Lambda can run it
 data "archive_file" "hello" {
   type        = "zip"
-  source_file = "${path.module}/../../../services/api/src/handlers/hello.mjs"
+  source_file = "${path.module}/../../../services/api/dist/hello.mjs"
   output_path = "${path.module}/build/hello.zip"
 }
 
@@ -37,7 +37,7 @@ resource "aws_lambda_function" "hello" {
 
 data "archive_file" "me" {
   type        = "zip"
-  source_file = "${path.module}/../../../services/api/src/handlers/me.mjs"
+  source_file = "${path.module}/../../../services/api/dist/me.mjs"
   output_path = "${path.module}/build/me.zip"
 }
 
@@ -69,7 +69,7 @@ resource "aws_lambda_function" "me" {
 
 data "archive_file" "pre_signup" {
   type        = "zip"
-  source_file = "${path.module}/../../../services/api/src/handlers/pre-signup.mjs"
+  source_file = "${path.module}/../../../services/api/dist/pre-signup.mjs"
   output_path = "${path.module}/build/pre-signup.zip"
 }
 

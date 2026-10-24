@@ -1,31 +1,18 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
-const json = (statusCode, body) => ({
-  statusCode,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
-
-// API Gateway delivers array claims as a string such as "[student admin]".
-const parseGroups = (raw) => {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  return String(raw).replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean);
-};
+import { QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE } from "../lib/db";
+import { json } from "../lib/http";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // Orgs whose application window has not opened yet are hidden from everyone except admins.
-export const handler = async (event) => {
-  const claims = event.requestContext.authorizer.jwt.claims;
-  const isAdmin = parseGroups(claims["cognito:groups"]).includes("admin");
+export const handler = async (event: ApiEvent) => {
+  const { groups } = getCaller(event);
+  const isAdmin = groups.includes("admin");
 
   // Query the GSI2 partition "ORGS". Results come back sorted by GSI2SK (lowercase name).
   const result = await ddb.send(
     new QueryCommand({
-      TableName: process.env.TABLE_NAME,
+      TableName: TABLE,
       IndexName: "GSI2",
       KeyConditionExpression: "GSI2PK = :pk",
       ExpressionAttributeValues: { ":pk": "ORGS" },
