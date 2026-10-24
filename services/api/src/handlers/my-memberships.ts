@@ -1,22 +1,16 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
-const json = (statusCode, body) => ({
-  statusCode,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
+import { QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE } from "../lib/db";
+import { json } from "../lib/http";
 
 // Lists the caller's own memberships (any status) via GSI1.
-export const handler = async (event) => {
+export const handler = async (event: ApiEvent) => {
   // Taken from the verified token, so a caller can only see their own memberships.
-  const userId = event.requestContext.authorizer.jwt.claims.sub;
+  const { userId } = getCaller(event);
 
   const result = await ddb.send(
     new QueryCommand({
-      TableName: process.env.TABLE_NAME,
+      TableName: TABLE,
       IndexName: "GSI1",
       // begins_with keeps tickets (added later in the same partition) out of this list.
       KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :prefix)",

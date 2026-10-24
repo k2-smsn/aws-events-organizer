@@ -1,19 +1,12 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const TABLE = process.env.TABLE_NAME;
-
-const json = (statusCode, body) => ({
-  statusCode,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
+import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE, isConditionFailed } from "../lib/db";
+import { json } from "../lib/http";
 
 // A signed-in user applies to join an org. Creates a "pending" membership.
 // Allowed again after a rejection, and only inside the org's application window.
-export const handler = async (event) => {
-  const userId = event.requestContext.authorizer.jwt.claims.sub;
+export const handler = async (event: ApiEvent) => {
+  const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId; // filled in by API Gateway from {orgId}
 
   if (!orgId) return json(400, { error: "orgId is required" });
@@ -27,17 +20,18 @@ export const handler = async (event) => {
   // ISO UTC strings sort correctly as plain text, so string comparison is enough.
   // A missing date means that side of the window is unbounded.
   const now = new Date().toISOString();
-  const { applicationsOpenAt, applicationsCloseAt } = org.Item ?? {};
+  const openAt: string | null | undefined = org.Item?.applicationsOpenAt;
+  const closeAt: string | null | undefined = org.Item?.applicationsCloseAt;
 
   // A not-yet-open org is hidden from the list, so treat it exactly like a nonexistent org.
-  const notOpenYet = applicationsOpenAt && now < applicationsOpenAt;
+  const notOpenYet = Boolean(openAt && now < openAt);
   if (!org.Item || org.Item.status !== "active" || notOpenYet) {
     return json(404, { error: "Org not found" });
   }
   if (!profile.Item) {
     return json(400, { error: "Profile not found" });
   }
-  if (applicationsCloseAt && now >= applicationsCloseAt) {
+  if (closeAt && now >= closeAt) {
     return json(403, { error: "Applications are closed" });
   }
 
@@ -68,7 +62,7 @@ export const handler = async (event) => {
       })
     );
   } catch (err) {
-    if (err.name === "ConditionalCheckFailedException") {
+    if (isConditionFailed(err)) {
       return json(409, { error: "You already have a pending or approved membership for this org" });
     }
     throw err;

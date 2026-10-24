@@ -1,16 +1,14 @@
 import { CognitoIdentityProviderClient, AdminAddUserToGroupCommand } from "@aws-sdk/client-cognito-identity-provider";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand } from "@aws-sdk/lib-dynamodb";
+import type { PostConfirmationTriggerEvent } from "aws-lambda";
+import { ddb, TABLE, isConditionFailed } from "../lib/db";
 
-// Clients are created outside the handler so warm invocations reuse them.
-// Credentials come from the Lambda execution role automatically.
+// Created outside the handler so warm invocations reuse it.
 const cognito = new CognitoIdentityProviderClient({});
-// The Document client lets us write plain JS objects instead of DynamoDB's typed format ({ S: "..." }).
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 // Cognito Post Confirmation trigger. Runs right after a user is confirmed.
 // Cognito waits for it, so throwing an error makes the sign-up request fail.
-export const handler = async (event) => {
+export const handler = async (event: PostConfirmationTriggerEvent) => {
   // The same trigger also fires after a forgot-password confirmation.
   // The user already exists then, so there is nothing to do.
   if (event.triggerSource === "PostConfirmation_ConfirmForgotPassword") {
@@ -25,7 +23,7 @@ export const handler = async (event) => {
   await cognito.send(
     new AdminAddUserToGroupCommand({
       UserPoolId: event.userPoolId,
-      Username: event.userName,
+      Username: event.userName ?? userId,
       GroupName: "student",
     })
   );
@@ -35,7 +33,7 @@ export const handler = async (event) => {
   try {
     await ddb.send(
       new PutCommand({
-        TableName: process.env.TABLE_NAME,
+        TableName: TABLE,
         Item: {
           PK: `USER#${userId}`,
           SK: "PROFILE",
@@ -50,7 +48,7 @@ export const handler = async (event) => {
     );
   } catch (err) {
     // "Already exists" is expected on a repeat run, so ignore it. Rethrow anything else.
-    if (err.name !== "ConditionalCheckFailedException") throw err;
+    if (!isConditionFailed(err)) throw err;
   }
 
   // Cognito requires the event to be returned unchanged to continue.
