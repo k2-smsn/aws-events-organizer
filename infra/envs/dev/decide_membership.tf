@@ -30,7 +30,7 @@ resource "aws_iam_role_policy" "decide_membership" {
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = "dynamodb:UpdateItem"
+      Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
       Resource = aws_dynamodb_table.main.arn
     }]
   })

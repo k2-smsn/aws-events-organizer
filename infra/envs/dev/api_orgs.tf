@@ -112,3 +112,26 @@ resource "aws_lambda_permission" "api_invoke_my_memberships" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "set_director" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.set_director.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "set_director" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "PUT /orgs/{orgId}/director"
+  target             = "integrations/${aws_apigatewayv2_integration.set_director.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "set_director" {
+  statement_id  = "AllowApiGatewayInvokeSetDirector"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.set_director.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}

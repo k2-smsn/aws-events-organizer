@@ -40,7 +40,7 @@ resource "aws_cognito_user_pool_client" "web" {
 }
 
 resource "aws_cognito_user_group" "roles" {
-  for_each = toset(["student", "officer", "admin"])
+  for_each = toset(["student", "admin"])
 
   name         = each.key
   user_pool_id = aws_cognito_user_pool.main.id

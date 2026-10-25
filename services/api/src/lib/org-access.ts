@@ -1,0 +1,70 @@
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { ddb, TABLE } from "./db";
+import { json } from "./http";
+import { DIRECTOR_ROLE_ID, PERMISSIONS, isPermission, type Permission } from "./permissions";
+
+export type OrgAccess = {
+  approved: boolean; // true only for an approved membership
+  roleId: string | null; // "director", a custom role id, or null
+  isDirector: boolean;
+  permissions: Permission[]; // everything this member may do in the org
+};
+
+// Works out what a user may do in one org. At most two single-item reads:
+//   1. the user's membership item (ORG#id / MEMBER#userId)
+//   2. their custom role item (ORG#id / ROLE#roleId), only if they hold one
+// Returns null if the user has no membership at all.
+// Global Cognito groups are deliberately NOT an input: the admin group gets no org access from this.
+export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAccess | null> => {
+  // ConsistentRead returns the latest write, so an approval, promotion or demotion takes effect immediately.
+  const member = await ddb.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` },
+      ConsistentRead: true,
+    })
+  );
+  if (!member.Item) return null;
+
+  // Pending or rejected members have no org permissions, whatever their roleId says.
+  if (member.Item.status !== "approved") {
+    return { approved: false, roleId: null, isDirector: false, permissions: [] };
+  }
+
+  const roleId: string | null = member.Item.roleId ?? null;
+
+  // The Director is built in: all permissions, no role item to read.
+  if (roleId === DIRECTOR_ROLE_ID) {
+    return { approved: true, roleId, isDirector: true, permissions: [...PERMISSIONS] };
+  }
+
+  if (!roleId) {
+    return { approved: true, roleId: null, isDirector: false, permissions: [] };
+  }
+
+  const role = await ddb.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `ORG#${orgId}`, SK: `ROLE#${roleId}` },
+      ConsistentRead: true,
+    })
+  );
+
+  // A missing role item (deleted role) or unknown permission strings simply grant nothing.
+  const stored = role.Item?.permissions;
+  const permissions = Array.isArray(stored) ? stored.filter(isPermission) : [];
+  return { approved: true, roleId, isDirector: false, permissions };
+};
+
+// The check every protected org endpoint calls.
+//   need = a permission from the fixed list -> Director or a role holding it
+//   need = "director"                       -> the Director only (role and promotion management)
+// On failure it returns a ready-made 403 response for the handler to return.
+export const requireOrgAccess = async (orgId: string, userId: string, need: Permission | "director") => {
+  const access = await getOrgAccess(orgId, userId);
+  const allowed =
+    access !== null && access.approved && (need === "director" ? access.isDirector : access.permissions.includes(need));
+
+  if (!allowed) return { ok: false as const, response: json(403, { error: "Forbidden" }) };
+  return { ok: true as const, access: access as OrgAccess };
+};
