@@ -58,12 +58,22 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
 
 // The check every protected org endpoint calls.
 //   need = a permission from the fixed list -> Director or a role holding it
-//   need = "director"                       -> the Director only (role and promotion management)
+//   need = a list of permissions -> Director or a role holding AT LEAST ONE of them
+//   need = "director" -> the Director only (role and promotion management)
 // On failure it returns a ready-made 403 response for the handler to return.
-export const requireOrgAccess = async (orgId: string, userId: string, need: Permission | "director") => {
+export const requireOrgAccess = async (
+  orgId: string,
+  userId: string,
+  need: Permission | readonly Permission[] | "director"
+) => {
   const access = await getOrgAccess(orgId, userId);
-  const allowed =
-    access !== null && access.approved && (need === "director" ? access.isDirector : access.permissions.includes(need));
+
+  let allowed = false;
+  if (access !== null && access.approved) {
+    if (need === "director") allowed = access.isDirector;
+    else if (typeof need === "string") allowed = access.permissions.includes(need);
+    else allowed = need.some((p) => access.permissions.includes(p));
+  }
 
   if (!allowed) return { ok: false as const, response: json(403, { error: "Forbidden" }) };
   return { ok: true as const, access: access as OrgAccess };

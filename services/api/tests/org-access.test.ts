@@ -70,6 +70,16 @@ describe("getOrgAccess / requireOrgAccess", () => {
     expect((await requireOrgAccess("o1", "u1", "director")).ok).toBe(false);
   });
 
+  it("list of permissions: passes if the caller holds at least one of them", async () => {
+    put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "r1" });
+    put("ORG#o1", "ROLE#r1", { title: "Reviewer", permissions: ["members.review"] });
+    put("ORG#o1", "MEMBER#u2", { status: "approved", roleId: "director" });
+
+    expect((await requireOrgAccess("o1", "u1", ["members.view", "members.review"])).ok).toBe(true);
+    expect((await requireOrgAccess("o1", "u1", ["members.view", "events.manage"])).ok).toBe(false);
+    expect((await requireOrgAccess("o1", "u2", ["members.view"])).ok).toBe(true);
+  });
+
   it("role item deleted: grants nothing and does not crash", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "gone" });
     const r = await requireOrgAccess("o1", "u1", "members.review");
