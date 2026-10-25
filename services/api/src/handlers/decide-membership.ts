@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
+import { requireOrgAccess } from "../lib/org-access";
 import { parseBody } from "../lib/validate";
 
 const bodySchema = z.object({
@@ -10,16 +11,16 @@ const bodySchema = z.object({
 });
 
 // Approves or rejects a pending membership application.
-// TEMPORARY permission check (any officer/admin); Step 6 replaces it with per-org roles.
+// Needs the members.review permission in THIS org (the Director has every permission).
+// The global admin group gets no access here.
 export const handler = async (event: ApiEvent) => {
-  const { userId: callerId, groups } = getCaller(event);
-
-  if (!groups.includes("officer") && !groups.includes("admin")) {
-    return json(403, { error: "Officers only" });
-  }
+  const { userId: callerId } = getCaller(event);
 
   const { orgId, userId } = event.pathParameters ?? {};
   if (!orgId || !userId) return json(400, { error: "orgId and userId are required" });
+
+  const access = await requireOrgAccess(orgId, callerId, "members.review");
+  if (!access.ok) return access.response;
 
   const parsed = parseBody(event.body, bodySchema);
   if (!parsed.ok) return json(400, { error: parsed.error });
