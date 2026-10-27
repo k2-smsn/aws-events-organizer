@@ -158,3 +158,49 @@ resource "aws_lambda_permission" "list_members" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "create_role" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.create_role.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "create_role" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /orgs/{orgId}/roles"
+  target             = "integrations/${aws_apigatewayv2_integration.create_role.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "create_role" {
+  statement_id  = "AllowApiGatewayInvokeCreateRole"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.create_role.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "list_roles" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.list_roles.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "list_roles" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /orgs/{orgId}/roles"
+  target             = "integrations/${aws_apigatewayv2_integration.list_roles.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "list_roles" {
+  statement_id  = "AllowApiGatewayInvokeListRoles"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.list_roles.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}

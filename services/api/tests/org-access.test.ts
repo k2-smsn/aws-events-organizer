@@ -29,7 +29,7 @@ describe("getOrgAccess / requireOrgAccess", () => {
   it("non-member: no access", async () => {
     expect(await getOrgAccess("o1", "u1")).toBeNull();
     vi.mocked(ddb.send).mockClear(); // count only the reads made by requireOrgAccess below
-    const r = await requireOrgAccess("o1", "u1", "members.view");
+    const r = await requireOrgAccess("o1", "u1", "dashboard.view");
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.response.statusCode).toBe(403);
     expect(ddb.send).toHaveBeenCalledTimes(1);
@@ -37,7 +37,7 @@ describe("getOrgAccess / requireOrgAccess", () => {
 
   it("pending member: no access even if a roleId is present", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "pending", roleId: "director" });
-    const r = await requireOrgAccess("o1", "u1", "members.view");
+    const r = await requireOrgAccess("o1", "u1", "dashboard.view");
     expect(r.ok).toBe(false);
     expect(ddb.send).toHaveBeenCalledTimes(1);
   });
@@ -66,7 +66,7 @@ describe("getOrgAccess / requireOrgAccess", () => {
     expect((await requireOrgAccess("o1", "u1", "members.review")).ok).toBe(true);
     expect(ddb.send).toHaveBeenCalledTimes(2);
 
-    expect((await requireOrgAccess("o1", "u1", "members.view")).ok).toBe(false);
+    expect((await requireOrgAccess("o1", "u1", "dashboard.view")).ok).toBe(false);
     expect((await requireOrgAccess("o1", "u1", "director")).ok).toBe(false);
   });
 
@@ -75,9 +75,9 @@ describe("getOrgAccess / requireOrgAccess", () => {
     put("ORG#o1", "ROLE#r1", { title: "Reviewer", permissions: ["members.review"] });
     put("ORG#o1", "MEMBER#u2", { status: "approved", roleId: "director" });
 
-    expect((await requireOrgAccess("o1", "u1", ["members.view", "members.review"])).ok).toBe(true);
-    expect((await requireOrgAccess("o1", "u1", ["members.view", "events.manage"])).ok).toBe(false);
-    expect((await requireOrgAccess("o1", "u2", ["members.view"])).ok).toBe(true);
+    expect((await requireOrgAccess("o1", "u1", ["dashboard.view", "members.review"])).ok).toBe(true);
+    expect((await requireOrgAccess("o1", "u1", ["dashboard.view", "events.manage"])).ok).toBe(false);
+    expect((await requireOrgAccess("o1", "u2", ["dashboard.view"])).ok).toBe(true);
   });
 
   it("role item deleted: grants nothing and does not crash", async () => {
@@ -88,13 +88,13 @@ describe("getOrgAccess / requireOrgAccess", () => {
 
   it("unknown permission strings stored on a role are ignored", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "r1" });
-    put("ORG#o1", "ROLE#r1", { title: "Odd", permissions: ["members.view", "delete.everything"] });
+    put("ORG#o1", "ROLE#r1", { title: "Odd", permissions: ["dashboard.view", "delete.everything"] });
     const access = await getOrgAccess("o1", "u1");
-    expect(access?.permissions).toEqual(["members.view"]);
+    expect(access?.permissions).toEqual(["dashboard.view"]);
   });
 
   it("a director of one org has no access in another org", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "director" });
-    expect((await requireOrgAccess("o2", "u1", "members.view")).ok).toBe(false);
+    expect((await requireOrgAccess("o2", "u1", "dashboard.view")).ok).toBe(false);
   });
 });

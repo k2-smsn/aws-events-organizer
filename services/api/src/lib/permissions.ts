@@ -1,8 +1,8 @@
 // The fixed list of permissions a Director can put on a custom role.
 // Role and promotion management is NOT in this list: it is Director-only and cannot be granted.
+// Seeing the member roster is NOT in this list either: every approved member can do that.
 export const PERMISSIONS = [
-  "members.review", // approve or reject membership applications
-  "members.view", // see the org's member list
+  "members.review", // approve/reject applications and see applicants' details
   "dashboard.view", // see attendance and membership dashboards
   "org.settings.edit", // edit org settings such as the application window
   "events.manage", // create and edit the org's events
@@ -10,6 +10,23 @@ export const PERMISSIONS = [
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
+
+// What the role-management page shows next to each checkbox.
+// Record<Permission, ...> makes the compiler refuse to build if a permission is ever
+// added to the list above without a label here.
+export const PERMISSION_INFO: Record<Permission, { label: string; description: string }> = {
+  "members.review": {
+    label: "Review applications",
+    description: "Approve or reject membership applications and see applicants' details",
+  },
+  "dashboard.view": { label: "View dashboards", description: "See attendance and membership dashboards" },
+  "org.settings.edit": {
+    label: "Edit org settings",
+    description: "Change org settings such as the application window",
+  },
+  "events.manage": { label: "Manage events", description: "Create and edit the org's events" },
+  "events.checkin": { label: "Check in attendees", description: "Scan tickets at the door" },
+};
 
 // True if the value is one of the permissions above (used to ignore stray values read from the database).
 export const isPermission = (value: unknown): value is Permission =>

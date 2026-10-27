@@ -1,0 +1,42 @@
+import { QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE } from "../lib/db";
+import { json } from "../lib/http";
+import { requireOrgAccess } from "../lib/org-access";
+import { PERMISSIONS, PERMISSION_INFO } from "../lib/permissions";
+
+// Director's role-management page: the org's custom roles plus the fixed permission list
+// (with labels) so the page can render the checkboxes without hardcoding them.
+export const handler = async (event: ApiEvent) => {
+  const { userId: callerId } = getCaller(event);
+  const orgId = event.pathParameters?.orgId;
+  if (!orgId) return json(400, { error: "orgId is required" });
+
+  const access = await requireOrgAccess(orgId, callerId, "director");
+  if (!access.ok) return access.response;
+
+  // "ROLE#" (with the #) matches role items but not the ROLETITLE# guard items.
+  // An org has a handful of roles, far below the 1 MB page limit, so one Query is enough.
+  const result = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+      ExpressionAttributeValues: { ":pk": `ORG#${orgId}`, ":prefix": "ROLE#" },
+      ConsistentRead: true,
+    })
+  );
+
+  const roles = (result.Items ?? [])
+    .map((r) => ({
+      roleId: r.roleId,
+      title: r.title,
+      permissions: r.permissions,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+    }))
+    .sort((a, b) => String(a.title).toLowerCase().localeCompare(String(b.title).toLowerCase()));
+
+  const availablePermissions = PERMISSIONS.map((id) => ({ id, ...PERMISSION_INFO[id] }));
+
+  return json(200, { roles, availablePermissions });
+};
