@@ -2,27 +2,36 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
-import { requireOrgAccess } from "../lib/org-access";
+import { getOrgAccess } from "../lib/org-access";
+import { DIRECTOR_ROLE_ID } from "../lib/permissions";
 
 const STATUSES = ["pending", "approved", "rejected"];
 
-// Lists an org's members, oldest application first. Optional ?status= filter.
-// Needs members.view or members.review in THIS org (this is how officers find pending applicants).
+// Lists an org's members.
+//  - Any approved member sees the roster: approved members only, with name and role (no emails).
+//  - Someone with members.review (the Director has every permission) also sees applicants and
+//    rejected people, emails and decision dates, and may filter with ?status=.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });
 
-  const access = await requireOrgAccess(orgId, callerId, ["members.view", "members.review"]);
-  if (!access.ok) return access.response;
+  const access = await getOrgAccess(orgId, callerId);
+  if (!access || !access.approved) return json(403, { error: "Forbidden" });
+  const canReview = access.permissions.includes("members.review");
 
   const status = event.queryStringParameters?.status;
   if (status !== undefined && !STATUSES.includes(status)) {
     return json(400, { error: "status must be pending, approved or rejected" });
   }
+  // Plain members may only ask for the approved roster.
+  if (!canReview && status !== undefined && status !== "approved") {
+    return json(403, { error: "Forbidden" });
+  }
 
-  // Read every MEMBER# item in the org's partition. One Query returns at most 1 MB;
-  // if there is more, LastEvaluatedKey is set and we continue from there.
+  // Read the org's whole partition (members, roles and a few other small items) so role titles
+  // come back in the same Query. One Query returns at most 1 MB; if there is more,
+  // LastEvaluatedKey is set and we continue from there.
   // ConsistentRead makes a just-decided application show up right away.
   const items: Record<string, any>[] = [];
   let startKey: Record<string, any> | undefined;
@@ -30,8 +39,8 @@ export const handler = async (event: ApiEvent) => {
     const page = await ddb.send(
       new QueryCommand({
         TableName: TABLE,
-        KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-        ExpressionAttributeValues: { ":pk": `ORG#${orgId}`, ":prefix": "MEMBER#" },
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: { ":pk": `ORG#${orgId}` },
         ExclusiveStartKey: startKey,
         ConsistentRead: true,
       })
@@ -40,8 +49,25 @@ export const handler = async (event: ApiEvent) => {
     startKey = page.LastEvaluatedKey;
   } while (startKey);
 
-  // Filter by status in code (at this scale the cost is the same), oldest application first.
-  const members = items
+  // roleId -> title. The Director is built in, so it has no role item.
+  const titles = new Map<string, string>([[DIRECTOR_ROLE_ID, "Director"]]);
+  for (const i of items) {
+    if (String(i.SK).startsWith("ROLE#")) titles.set(i.roleId, i.title);
+  }
+
+  const members = items.filter((i) => String(i.SK).startsWith("MEMBER#"));
+  const roleTitle = (m: Record<string, any>) => (m.roleId ? (titles.get(m.roleId) ?? null) : null);
+
+  if (!canReview) {
+    const roster = members
+      .filter((m) => m.status === "approved")
+      .sort((a, b) => String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()))
+      .map((m) => ({ userId: m.userId, name: m.name, roleId: m.roleId ?? null, roleTitle: roleTitle(m) }));
+    return json(200, { members: roster });
+  }
+
+  // Reviewers' view: oldest application first.
+  const full = members
     .filter((m) => !status || m.status === status)
     .sort((a, b) => String(a.appliedAt).localeCompare(String(b.appliedAt)))
     .map((m) => ({
@@ -50,9 +76,9 @@ export const handler = async (event: ApiEvent) => {
       email: m.email,
       status: m.status,
       roleId: m.roleId ?? null,
+      roleTitle: roleTitle(m),
       appliedAt: m.appliedAt,
       decidedAt: m.decidedAt ?? null,
     }));
-
-  return json(200, { members });
+  return json(200, { members: full });
 };
