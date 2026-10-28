@@ -29,9 +29,13 @@ resource "aws_iam_role_policy" "list_orgs" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = "dynamodb:Query"
-      Resource = "${aws_dynamodb_table.main.arn}/index/GSI2"
+      Effect = "Allow"
+      Action = ["dynamodb:Query"]
+      # GSI2 lists all orgs; GSI1 finds the caller's memberships (for not-yet-open orgs).
+      Resource = [
+        "${aws_dynamodb_table.main.arn}/index/GSI2",
+        "${aws_dynamodb_table.main.arn}/index/GSI1"
+      ]
     }]
   })
 }

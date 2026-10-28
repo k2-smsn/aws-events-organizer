@@ -28,11 +28,20 @@ resource "aws_iam_role_policy" "my_memberships" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = "dynamodb:Query"
-      Resource = "${aws_dynamodb_table.main.arn}/index/GSI1"
-    }]
+    Statement = [
+      {
+        # List the caller's memberships through GSI1.
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = "${aws_dynamodb_table.main.arn}/index/GSI1"
+      },
+      {
+        # Read each org's META item and each custom role item from the base table.
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem"]
+        Resource = aws_dynamodb_table.main.arn
+      }
+    ]
   })
 }
 
