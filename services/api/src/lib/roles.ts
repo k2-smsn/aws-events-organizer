@@ -25,3 +25,6 @@ export const titleKey = (orgId: string, title: string) => ({
   PK: `ORG#${orgId}`,
   SK: `ROLETITLE#${normalizeTitle(title)}`,
 });
+
+// Shown when someone tries to change the Director's role. Only an admin can, by reassigning the Director.
+export const DIRECTOR_LOCKED_MESSAGE = "The Director's role can only be changed by an admin reassigning the Director";

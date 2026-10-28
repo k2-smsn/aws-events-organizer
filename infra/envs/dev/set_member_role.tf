@@ -1,0 +1,55 @@
+data "archive_file" "set_member_role" {
+  type        = "zip"
+  source_file = "${path.module}/../../../services/api/dist/set-member-role.mjs"
+  output_path = "${path.module}/build/set_member_role.zip"
+}
+
+resource "aws_iam_role" "set_member_role" {
+  name = "org-events-set-member-role-dev"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "set_member_role_logs" {
+  role       = aws_iam_role.set_member_role.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# GetItem for the permission check and the membership/role reads, UpdateItem to set the role.
+resource "aws_iam_role_policy" "set_member_role" {
+  name = "set-member-role-access"
+  role = aws_iam_role.set_member_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+      Resource = aws_dynamodb_table.main.arn
+    }]
+  })
+}
+
+resource "aws_lambda_function" "set_member_role" {
+  function_name    = "org-events-set-member-role-dev"
+  role             = aws_iam_role.set_member_role.arn
+  runtime          = "nodejs24.x"
+  handler          = "set-member-role.handler"
+  filename         = data.archive_file.set_member_role.output_path
+  source_code_hash = data.archive_file.set_member_role.output_base64sha256
+  timeout          = 5
+  memory_size      = 256
+
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.main.name
+    }
+  }
+}
