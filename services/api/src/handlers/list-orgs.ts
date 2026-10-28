@@ -4,9 +4,10 @@ import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
-// Orgs whose application window has not opened yet are hidden from everyone except admins.
+// An org whose application window has not opened yet is visible only to admins and to
+// people who hold a role in it (its Director or a custom-role holder).
 export const handler = async (event: ApiEvent) => {
-  const { groups } = getCaller(event);
+  const { userId, groups } = getCaller(event);
   const isAdmin = groups.includes("admin");
 
   // Query the GSI2 partition "ORGS". Results come back sorted by GSI2SK (lowercase name).
@@ -18,13 +19,31 @@ export const handler = async (event: ApiEvent) => {
       ExpressionAttributeValues: { ":pk": "ORGS" },
     })
   );
+  const items = result.Items ?? [];
 
   // ISO UTC strings sort correctly as plain text, so string comparison is enough.
   const now = new Date().toISOString();
-  const visible = (result.Items ?? []).filter((o) => {
-    if (isAdmin) return true;
-    return !(o.applicationsOpenAt && now < o.applicationsOpenAt);
-  });
+  const notYetOpen = (o: Record<string, unknown>) =>
+    Boolean(o.applicationsOpenAt && now < (o.applicationsOpenAt as string));
+
+  // Orgs where the caller holds a role. Only looked up when it can change the result:
+  // a non-admin and at least one hidden-by-window org in the list.
+  let roleOrgIds = new Set<string>();
+  if (!isAdmin && items.some(notYetOpen)) {
+    const mine = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE,
+        IndexName: "GSI1",
+        KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :prefix)",
+        ExpressionAttributeValues: { ":pk": `USER#${userId}`, ":prefix": "MEMBER#" },
+      })
+    );
+    roleOrgIds = new Set(
+      (mine.Items ?? []).filter((m) => m.status === "approved" && m.roleId).map((m) => m.orgId as string)
+    );
+  }
+
+  const visible = items.filter((o) => isAdmin || !notYetOpen(o) || roleOrgIds.has(o.orgId));
 
   // Return only the fields the client needs, not internal keys.
   // Orgs created before application windows existed have no dates, so default to null.
