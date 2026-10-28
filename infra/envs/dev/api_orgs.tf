@@ -296,3 +296,26 @@ resource "aws_lambda_permission" "remove_member_role" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "update_org" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.update_org.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "update_org" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "PATCH /orgs/{orgId}"
+  target             = "integrations/${aws_apigatewayv2_integration.update_org.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "update_org" {
+  statement_id  = "AllowApiGatewayInvokeUpdateOrg"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.update_org.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}

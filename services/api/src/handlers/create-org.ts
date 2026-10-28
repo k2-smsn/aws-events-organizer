@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { PutCommand } from "@aws-sdk/lib-dynamodb";
+import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
+import { orgNameKey, orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
 
 // Request body shape. Zod trims the strings and rejects wrong types or lengths.
 // The two dates are only checked for presence here; parseDate validates them below.
 const bodySchema = z.object({
-  name: z.string().trim().min(2, "must be 2-80 characters").max(80, "must be 2-80 characters"),
+  name: orgNameSchema,
   description: z.string().trim().max(500, "must be at most 500 characters").default(""),
   applicationsOpenAt: z.unknown().optional(),
   applicationsCloseAt: z.unknown().optional(),
@@ -55,13 +56,30 @@ export const handler = async (event: ApiEvent) => {
     createdAt: new Date().toISOString(),
   };
 
-  await ddb.send(
-    new PutCommand({
-      TableName: TABLE,
-      Item: item,
-      ConditionExpression: "attribute_not_exists(PK)",
-    })
-  );
+  // The org and its name guard are written together. If the guard already exists
+  // (name taken), the whole transaction is cancelled and nothing is written.
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          { Put: { TableName: TABLE, Item: item, ConditionExpression: "attribute_not_exists(PK)" } },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: { ...orgNameKey(name), orgId },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+        ],
+      })
+    );
+  } catch (err) {
+    // The org ID is a fresh UUID, so the only realistic failure is the name guard.
+    if (err instanceof Error && err.name === "TransactionCanceledException") {
+      return json(409, { error: "An org with that name already exists" });
+    }
+    throw err;
+  }
 
   return json(201, {
     orgId: item.orgId,
