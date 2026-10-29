@@ -1,11 +1,11 @@
 data "archive_file" "update_org" {
   type        = "zip"
   source_file = "${path.module}/../../../services/api/dist/update-org.mjs"
-  output_path = "${path.module}/.build/update-org.zip"
+  output_path = "${path.module}/build/update_org.zip"
 }
 
 resource "aws_iam_role" "update_org" {
-  name = "org-events-dev-update-org"
+  name = "org-events-update-org-dev"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -24,7 +24,7 @@ resource "aws_iam_role_policy_attachment" "update_org_logs" {
 
 # GetItem: permission check reads + org read. UpdateItem/PutItem/DeleteItem: the rename transaction.
 resource "aws_iam_role_policy" "update_org" {
-  name = "update-org-dynamodb"
+  name = "update-org-access"
   role = aws_iam_role.update_org.id
 
   policy = jsonencode({
@@ -38,7 +38,7 @@ resource "aws_iam_role_policy" "update_org" {
 }
 
 resource "aws_lambda_function" "update_org" {
-  function_name    = "org-events-dev-update-org"
+  function_name    = "org-events-update-org-dev"
   role             = aws_iam_role.update_org.arn
   runtime          = "nodejs24.x"
   handler          = "update-org.handler"
@@ -52,4 +52,4 @@ resource "aws_lambda_function" "update_org" {
       TABLE_NAME = aws_dynamodb_table.main.name
     }
   }
-}
+} 

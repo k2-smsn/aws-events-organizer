@@ -9,3 +9,11 @@ output "user_pool_id" {
 output "app_client_id" {
   value = aws_cognito_user_pool_client.web.id
 }
+
+output "table_name" {
+  value = aws_dynamodb_table.main.name
+}
+
+output "table_arn" {
+  value = aws_dynamodb_table.main.arn
+}

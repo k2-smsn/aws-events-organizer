@@ -5,7 +5,7 @@ resource "aws_cognito_user_pool" "main" {
   # Users sign in with their email address instead of a separate username
   username_attributes = ["email"]
 
-  # Cognito marks email as verified once the sign-up code is confirmed
+  # Email is the verified attribute (the pre-sign-up trigger marks it verified, so no code is sent)
   auto_verified_attributes = ["email"]
 
   password_policy {
@@ -17,7 +17,7 @@ resource "aws_cognito_user_pool" "main" {
   }
 
   lambda_config {
-    pre_sign_up = aws_lambda_function.pre_signup.arn
+    pre_sign_up       = aws_lambda_function.pre_signup.arn
     post_confirmation = aws_lambda_function.post_confirmation.arn
   }
 }
