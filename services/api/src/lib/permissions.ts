@@ -34,3 +34,17 @@ export const isPermission = (value: unknown): value is Permission =>
 
 // The built-in role. It is never stored as a role item: code treats it as holding ALL permissions.
 export const DIRECTOR_ROLE_ID = "director";
+
+// The title shown for the built-in role.
+export const DIRECTOR_ROLE_TITLE = "Director";
+
+// Shown when someone tries to change the Director's role. Only an admin can, by reassigning the Director.
+export const DIRECTOR_LOCKED_MESSAGE = "The Director's role can only be changed by an admin reassigning the Director";
+
+// What a member may do, given their roleId and the permissions array stored on their custom role item.
+// Pure: the caller does the database read. The Director holds everything; a missing role item
+// (deleted role) or unknown permission strings grant nothing.
+export const resolvePermissions = (roleId: string | null, storedPermissions: unknown): Permission[] => {
+  if (roleId === DIRECTOR_ROLE_ID) return [...PERMISSIONS];
+  return Array.isArray(storedPermissions) ? storedPermissions.filter(isPermission) : [];
+};
