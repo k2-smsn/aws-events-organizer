@@ -55,7 +55,7 @@ describe("getOrgAccess / requireOrgAccess", () => {
       expect((await requireOrgAccess("o1", "u1", p)).ok).toBe(true);
     }
     expect((await requireOrgAccess("o1", "u1", "director")).ok).toBe(true);
-    // 7 checks above, each exactly one read
+    // one check per permission plus the director-only check, each exactly one read
     expect(ddb.send).toHaveBeenCalledTimes(PERMISSIONS.length + 1);
   });
 

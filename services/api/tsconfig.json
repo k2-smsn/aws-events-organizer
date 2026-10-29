@@ -7,6 +7,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "types": ["node"]
   },
   "include": ["src", "tests"]
