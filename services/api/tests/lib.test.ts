@@ -15,7 +15,6 @@ import {
 } from "../src/lib/keys";
 import { normalizeOrgName, orgNameSchema } from "../src/lib/org-names";
 import { PERMISSIONS, resolvePermissions } from "../src/lib/permissions";
-import { normalizeTitle } from "../src/lib/roles";
 import { parseBody } from "../src/lib/validate";
 
 // A minimal API Gateway event carrying only the JWT claims getCaller reads.
@@ -111,9 +110,13 @@ describe("keys", () => {
     expect(memberGsi1("u1", "o1")).toEqual({ GSI1PK: "USER#u1", GSI1SK: "MEMBER#o1" });
   });
 
-  it("normalizeName gives the same result as the two older normalizers", () => {
+  it("normalizeName lowercases, trims and collapses inner spaces", () => {
+    expect(normalizeName("  Vice   President ")).toBe("vice president");
+    expect(normalizeName("a\tb\nc")).toBe("a b c");
+  });
+
+  it("normalizeName gives the same result as the older org-name normalizer", () => {
     for (const sample of ["  Vice   President ", "ART society", "a\tb\nc", "x", "  ", "Ünï  Cödé"]) {
-      expect(normalizeName(sample)).toBe(normalizeTitle(sample));
       expect(normalizeName(sample)).toBe(normalizeOrgName(sample));
     }
   });

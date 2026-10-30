@@ -1,7 +1,8 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLE } from "./db";
 import { json } from "./http";
-import { DIRECTOR_ROLE_ID, PERMISSIONS, isPermission, type Permission } from "./permissions";
+import { memberKey, roleKey } from "./keys";
+import { DIRECTOR_ROLE_ID, resolvePermissions, type Permission } from "./permissions";
 
 export type OrgAccess = {
   approved: boolean; // true only for an approved membership
@@ -20,7 +21,7 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
   const member = await ddb.send(
     new GetCommand({
       TableName: TABLE,
-      Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` },
+      Key: memberKey(orgId, userId),
       ConsistentRead: true,
     })
   );
@@ -35,7 +36,7 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
 
   // The Director is built in: all permissions, no role item to read.
   if (roleId === DIRECTOR_ROLE_ID) {
-    return { approved: true, roleId, isDirector: true, permissions: [...PERMISSIONS] };
+    return { approved: true, roleId, isDirector: true, permissions: resolvePermissions(roleId, undefined) };
   }
 
   if (!roleId) {
@@ -45,15 +46,13 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
   const role = await ddb.send(
     new GetCommand({
       TableName: TABLE,
-      Key: { PK: `ORG#${orgId}`, SK: `ROLE#${roleId}` },
+      Key: roleKey(orgId, roleId),
       ConsistentRead: true,
     })
   );
 
   // A missing role item (deleted role) or unknown permission strings simply grant nothing.
-  const stored = role.Item?.permissions;
-  const permissions = Array.isArray(stored) ? stored.filter(isPermission) : [];
-  return { approved: true, roleId, isDirector: false, permissions };
+  return { approved: true, roleId, isDirector: false, permissions: resolvePermissions(roleId, role.Item?.permissions) };
 };
 
 // The check every protected org endpoint calls.

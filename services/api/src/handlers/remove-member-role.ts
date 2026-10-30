@@ -2,9 +2,9 @@ import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
+import { memberKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
-import { DIRECTOR_ROLE_ID } from "../lib/permissions";
-import { DIRECTOR_LOCKED_MESSAGE } from "../lib/roles";
+import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/permissions";
 
 // Director demotes a member: their role is removed and they stay an approved member.
 export const handler = async (event: ApiEvent) => {
@@ -16,7 +16,7 @@ export const handler = async (event: ApiEvent) => {
   if (!access.ok) return access.response;
 
   const member = await ddb.send(
-    new GetCommand({ TableName: TABLE, Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` }, ConsistentRead: true })
+    new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true })
   );
   if (!member.Item) return json(404, { error: "Member not found" });
   if (member.Item.roleId === DIRECTOR_ROLE_ID) return json(400, { error: DIRECTOR_LOCKED_MESSAGE });
@@ -26,7 +26,7 @@ export const handler = async (event: ApiEvent) => {
     await ddb.send(
       new UpdateCommand({
         TableName: TABLE,
-        Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` },
+        Key: memberKey(orgId, userId),
         UpdateExpression: "REMOVE roleId",
         // Only remove the role we just read; fails if it changed in the meantime.
         ConditionExpression: "roleId = :current",

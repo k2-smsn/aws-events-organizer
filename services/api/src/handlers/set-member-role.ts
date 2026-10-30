@@ -3,9 +3,9 @@ import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
+import { memberKey, roleKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
-import { DIRECTOR_ROLE_ID } from "../lib/permissions";
-import { DIRECTOR_LOCKED_MESSAGE, roleKey } from "../lib/roles";
+import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/permissions";
 import { parseBody } from "../lib/validate";
 
 const bodySchema = z.object({ roleId: z.string().min(1) });
@@ -29,7 +29,7 @@ export const handler = async (event: ApiEvent) => {
 
   // The target must be an approved member, and must not be the Director (that includes the caller).
   const member = await ddb.send(
-    new GetCommand({ TableName: TABLE, Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` }, ConsistentRead: true })
+    new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true })
   );
   if (!member.Item) return json(404, { error: "Member not found" });
   if (member.Item.roleId === DIRECTOR_ROLE_ID) return json(400, { error: DIRECTOR_LOCKED_MESSAGE });
@@ -44,7 +44,7 @@ export const handler = async (event: ApiEvent) => {
     await ddb.send(
       new UpdateCommand({
         TableName: TABLE,
-        Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` },
+        Key: memberKey(orgId, userId),
         UpdateExpression: "SET roleId = :roleId",
         // Re-check at write time: still an approved member and still not the Director
         // (an admin could have reassigned the Director since we read). "status" is aliased as #s.

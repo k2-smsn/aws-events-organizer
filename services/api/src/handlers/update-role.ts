@@ -1,10 +1,11 @@
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
+import { normalizeName, roleKey, titleKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
-import { normalizeTitle, permissionsSchema, roleKey, titleKey, titleSchema } from "../lib/roles";
+import { permissionsSchema, titleSchema } from "../lib/roles";
 import { parseBody } from "../lib/validate";
 
 // Either field may be sent, but at least one must be.
@@ -65,7 +66,7 @@ export const handler = async (event: ApiEvent) => {
 
   // A real rename moves the title guard: claim the new title, release the old one.
   // A change that only differs by case or spacing keeps the same guard, so nothing to do.
-  if (title !== undefined && normalizeTitle(title) !== normalizeTitle(role.Item.title)) {
+  if (title !== undefined && normalizeName(title) !== normalizeName(role.Item.title)) {
     items.push({
       Put: {
         TableName: TABLE,
@@ -79,10 +80,9 @@ export const handler = async (event: ApiEvent) => {
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: items }));
   } catch (err) {
-    if (err instanceof Error && err.name === "TransactionCanceledException") {
-      // CancellationReasons lines up with the items above: index 0 is the role update.
-      const reasons = (err as { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
-      if (reasons?.[0]?.Code === "ConditionalCheckFailed") return json(404, { error: "Role not found" });
+    if (isTransactionCanceled(err)) {
+      // The codes line up with the items above: index 0 is the role update.
+      if (cancellationCodes(err)[0] === "ConditionalCheckFailed") return json(404, { error: "Role not found" });
       return json(409, { error: "A role with that title already exists" });
     }
     throw err;

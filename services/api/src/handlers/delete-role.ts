@@ -1,9 +1,9 @@
 import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
+import { MEMBER_PREFIX, orgPk, roleKey, titleKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
-import { roleKey, titleKey } from "../lib/roles";
 
 // Director deletes a custom role, but only if no member currently holds it.
 export const handler = async (event: ApiEvent) => {
@@ -27,7 +27,7 @@ export const handler = async (event: ApiEvent) => {
       new QueryCommand({
         TableName: TABLE,
         KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-        ExpressionAttributeValues: { ":pk": `ORG#${orgId}`, ":prefix": "MEMBER#" },
+        ExpressionAttributeValues: { ":pk": orgPk(orgId), ":prefix": MEMBER_PREFIX },
         ExclusiveStartKey: startKey,
         ConsistentRead: true,
       })
@@ -57,9 +57,7 @@ export const handler = async (event: ApiEvent) => {
       })
     );
   } catch (err) {
-    if (err instanceof Error && err.name === "TransactionCanceledException") {
-      return json(404, { error: "Role not found" });
-    }
+    if (isTransactionCanceled(err)) return json(404, { error: "Role not found" });
     throw err;
   }
 
