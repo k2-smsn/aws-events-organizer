@@ -2,7 +2,8 @@ import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
-import { DIRECTOR_ROLE_ID, PERMISSIONS, isPermission, type Permission } from "../lib/permissions";
+import { MEMBER_PREFIX, orgMetaKey, roleKey, userPk } from "../lib/keys";
+import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE, resolvePermissions } from "../lib/permissions";
 
 // Lists the caller's own memberships (any status) with org name, role and permissions.
 // Display data for the UI. The real permission check on each request is requireOrgAccess.
@@ -17,8 +18,8 @@ export const handler = async (event: ApiEvent) => {
       // begins_with keeps tickets (added later in the same partition) out of this list.
       KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :prefix)",
       ExpressionAttributeValues: {
-        ":pk": `USER#${userId}`,
-        ":prefix": "MEMBER#",
+        ":pk": userPk(userId),
+        ":prefix": MEMBER_PREFIX,
       },
     })
   );
@@ -30,30 +31,24 @@ export const handler = async (event: ApiEvent) => {
       const roleId: string | null = m.status === "approved" ? (m.roleId ?? null) : null;
 
       const [org, role] = await Promise.all([
-        ddb.send(new GetCommand({ TableName: TABLE, Key: { PK: `ORG#${m.orgId}`, SK: "META" } })),
+        ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(m.orgId) })),
         // The Director is built in (no role item); everyone else with a roleId has a role item.
         roleId && roleId !== DIRECTOR_ROLE_ID
           ? ddb.send(
               new GetCommand({
                 TableName: TABLE,
-                Key: { PK: `ORG#${m.orgId}`, SK: `ROLE#${roleId}` },
+                Key: roleKey(m.orgId, roleId),
                 ConsistentRead: true, // permissions should reflect role edits immediately
               })
             )
           : Promise.resolve(null),
       ]);
 
+      // The Director is built in, so it has no role item; a custom role's title comes from its item.
       let roleTitle: string | null = null;
-      let permissions: Permission[] = [];
-      if (roleId === DIRECTOR_ROLE_ID) {
-        roleTitle = "Director";
-        permissions = [...PERMISSIONS];
-      } else if (roleId) {
-        // A missing role item (deleted role) or unknown permission strings grant nothing.
-        roleTitle = role?.Item?.title ?? null;
-        const stored = role?.Item?.permissions;
-        permissions = Array.isArray(stored) ? stored.filter(isPermission) : [];
-      }
+      if (roleId === DIRECTOR_ROLE_ID) roleTitle = DIRECTOR_ROLE_TITLE;
+      else if (roleId) roleTitle = role?.Item?.title ?? null;
+      const permissions = resolvePermissions(roleId, role?.Item?.permissions);
 
       return {
         orgId: m.orgId as string,

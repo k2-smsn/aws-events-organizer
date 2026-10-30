@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
+import { roleKey, titleKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
-import { permissionsSchema, roleKey, titleKey, titleSchema } from "../lib/roles";
+import { permissionsSchema, titleSchema } from "../lib/roles";
 import { parseBody } from "../lib/validate";
 
 const bodySchema = z.object({ title: titleSchema, permissions: permissionsSchema });
@@ -61,9 +62,7 @@ export const handler = async (event: ApiEvent) => {
       })
     );
   } catch (err) {
-    if (err instanceof Error && err.name === "TransactionCanceledException") {
-      return json(409, { error: "A role with that title already exists" });
-    }
+    if (isTransactionCanceled(err)) return json(409, { error: "A role with that title already exists" });
     throw err;
   }
 

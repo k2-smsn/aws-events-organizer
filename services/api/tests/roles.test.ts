@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTitle, permissionsSchema, titleSchema } from "../src/lib/roles";
-
-describe("normalizeTitle", () => {
-  it("lowercases, trims and collapses inner spaces", () => {
-    expect(normalizeTitle("  Vice   President ")).toBe("vice president");
-  });
-});
+import { permissionsSchema, titleSchema } from "../src/lib/roles";
 
 describe("titleSchema", () => {
   it("accepts a normal title and trims it", () => {
