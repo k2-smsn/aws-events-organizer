@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
+import { memberKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
 import { parseBody } from "../lib/validate";
 
@@ -30,7 +31,7 @@ export const handler = async (event: ApiEvent) => {
     await ddb.send(
       new UpdateCommand({
         TableName: TABLE,
-        Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${userId}` },
+        Key: memberKey(orgId, userId),
         // "status" is a reserved word, so it is aliased as #s.
         UpdateExpression: "SET #s = :new, decidedAt = :now, decidedBy = :by",
         // Atomic: only a pending application can be decided. Also fails if the item doesn't exist.

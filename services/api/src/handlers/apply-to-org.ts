@@ -2,6 +2,7 @@ import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
+import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
 
 // A signed-in user applies to join an org. Creates a "pending" membership.
 // Allowed again after a rejection, and only inside the org's application window.
@@ -13,8 +14,8 @@ export const handler = async (event: ApiEvent) => {
 
   // Read the org and the caller's profile in parallel.
   const [org, profile] = await Promise.all([
-    ddb.send(new GetCommand({ TableName: TABLE, Key: { PK: `ORG#${orgId}`, SK: "META" } })),
-    ddb.send(new GetCommand({ TableName: TABLE, Key: { PK: `USER#${userId}`, SK: "PROFILE" } })),
+    ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId) })),
+    ddb.send(new GetCommand({ TableName: TABLE, Key: userProfileKey(userId) })),
   ]);
 
   // ISO UTC strings sort correctly as plain text, so string comparison is enough.
@@ -36,10 +37,8 @@ export const handler = async (event: ApiEvent) => {
   }
 
   const item = {
-    PK: `ORG#${orgId}`,
-    SK: `MEMBER#${userId}`,
-    GSI1PK: `USER#${userId}`, // puts the membership in "a student's orgs"
-    GSI1SK: `MEMBER#${orgId}`,
+    ...memberKey(orgId, userId),
+    ...memberGsi1(userId, orgId), // puts the membership in "a student's orgs"
     orgId,
     userId,
     name: profile.Item.name,

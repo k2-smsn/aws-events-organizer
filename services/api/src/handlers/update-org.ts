@@ -2,10 +2,11 @@ import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
-import { ddb, TABLE } from "../lib/db";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
+import { normalizeName, orgMetaKey, orgNameKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
-import { normalizeOrgName, orgMetaKey, orgNameKey, orgNameSchema } from "../lib/org-names";
+import { orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
 
 // Every field is optional, but at least one must be sent.
@@ -18,9 +19,6 @@ const bodySchema = z
     applicationsCloseAt: z.unknown().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "provide at least one field to change");
-
-// A sent date: null clears it; otherwise parseDate returns an ISO string or undefined (invalid).
-const readDate = (sent: unknown): string | null | undefined => (sent === null ? null : parseDate(sent));
 
 // Edit org settings. Needs org.settings.edit in THIS org (the Director has it; the admin group does not).
 export const handler = async (event: ApiEvent) => {
@@ -44,12 +42,12 @@ export const handler = async (event: ApiEvent) => {
   let opensAt: string | null = org.Item.applicationsOpenAt ?? null;
   let closesAt: string | null = org.Item.applicationsCloseAt ?? null;
   if (sentOpen !== undefined) {
-    const d = readDate(sentOpen);
+    const d = parseDate(sentOpen); // null clears the date; undefined means invalid
     if (d === undefined) return json(400, { error: "applicationsOpenAt must be a valid date string or null" });
     opensAt = d;
   }
   if (sentClose !== undefined) {
-    const d = readDate(sentClose);
+    const d = parseDate(sentClose);
     if (d === undefined) return json(400, { error: "applicationsCloseAt must be a valid date string or null" });
     closesAt = d;
   }
@@ -101,7 +99,7 @@ export const handler = async (event: ApiEvent) => {
 
   // A real rename moves the name guard: claim the new name, release the old one.
   // A change that only differs by case or spacing keeps the same guard, so nothing to do.
-  if (name !== undefined && normalizeOrgName(name) !== normalizeOrgName(org.Item.name)) {
+  if (name !== undefined && normalizeName(name) !== normalizeName(org.Item.name)) {
     items.push({
       Put: {
         TableName: TABLE,
@@ -123,10 +121,9 @@ export const handler = async (event: ApiEvent) => {
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: items }));
   } catch (err) {
-    if (err instanceof Error && err.name === "TransactionCanceledException") {
-      // CancellationReasons lines up with the items above: index 0 is the org update.
-      const reasons = (err as { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
-      if (reasons?.[0]?.Code === "ConditionalCheckFailed") return json(404, { error: "Org not found" });
+    if (isTransactionCanceled(err)) {
+      // The codes line up with the items above: index 0 is the org update.
+      if (cancellationCodes(err)[0] === "ConditionalCheckFailed") return json(404, { error: "Org not found" });
       return json(409, { error: "An org with that name already exists" });
     }
     throw err;

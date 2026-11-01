@@ -2,8 +2,9 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
+import { MEMBER_PREFIX, ROLE_PREFIX, orgPk } from "../lib/keys";
 import { getOrgAccess } from "../lib/org-access";
-import { DIRECTOR_ROLE_ID } from "../lib/permissions";
+import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE } from "../lib/permissions";
 
 const STATUSES = ["pending", "approved", "rejected"];
 
@@ -40,7 +41,7 @@ export const handler = async (event: ApiEvent) => {
       new QueryCommand({
         TableName: TABLE,
         KeyConditionExpression: "PK = :pk",
-        ExpressionAttributeValues: { ":pk": `ORG#${orgId}` },
+        ExpressionAttributeValues: { ":pk": orgPk(orgId) },
         ExclusiveStartKey: startKey,
         ConsistentRead: true,
       })
@@ -50,12 +51,12 @@ export const handler = async (event: ApiEvent) => {
   } while (startKey);
 
   // roleId -> title. The Director is built in, so it has no role item.
-  const titles = new Map<string, string>([[DIRECTOR_ROLE_ID, "Director"]]);
+  const titles = new Map<string, string>([[DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE]]);
   for (const i of items) {
-    if (String(i.SK).startsWith("ROLE#")) titles.set(i.roleId, i.title);
+    if (String(i.SK).startsWith(ROLE_PREFIX)) titles.set(i.roleId, i.title);
   }
 
-  const members = items.filter((i) => String(i.SK).startsWith("MEMBER#"));
+  const members = items.filter((i) => String(i.SK).startsWith(MEMBER_PREFIX));
   const roleTitle = (m: Record<string, any>) => (m.roleId ? (titles.get(m.roleId) ?? null) : null);
 
   if (!canReview) {

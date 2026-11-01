@@ -3,9 +3,10 @@ import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
-import { ddb, TABLE } from "../lib/db";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
-import { orgNameKey, orgNameSchema } from "../lib/org-names";
+import { orgMetaKey, orgNameKey } from "../lib/keys";
+import { orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
 
 // Request body shape. Zod trims the strings and rejects wrong types or lengths.
@@ -42,8 +43,7 @@ export const handler = async (event: ApiEvent) => {
 
   const orgId = randomUUID();
   const item = {
-    PK: `ORG#${orgId}`,
-    SK: "META",
+    ...orgMetaKey(orgId),
     GSI2PK: "ORGS", // puts the org in the "list all orgs" index
     GSI2SK: name.toLowerCase(), // sorts the list alphabetically
     orgId,
@@ -75,9 +75,7 @@ export const handler = async (event: ApiEvent) => {
     );
   } catch (err) {
     // The org ID is a fresh UUID, so the only realistic failure is the name guard.
-    if (err instanceof Error && err.name === "TransactionCanceledException") {
-      return json(409, { error: "An org with that name already exists" });
-    }
+    if (isTransactionCanceled(err)) return json(409, { error: "An org with that name already exists" });
     throw err;
   }
 

@@ -13,7 +13,7 @@ import {
   titleKey,
   userProfileKey,
 } from "../src/lib/keys";
-import { normalizeOrgName, orgNameSchema } from "../src/lib/org-names";
+import { orgNameSchema } from "../src/lib/org-names";
 import { PERMISSIONS, resolvePermissions } from "../src/lib/permissions";
 import { parseBody } from "../src/lib/validate";
 
@@ -81,12 +81,8 @@ describe("parseBody", () => {
   });
 });
 
-describe("org name helpers", () => {
-  it("normalizeOrgName lowercases, trims and collapses spaces", () => {
-    expect(normalizeOrgName("  Art   Society ")).toBe("art society");
-  });
-
-  it("orgNameSchema trims and enforces 2-80 characters", () => {
+describe("orgNameSchema", () => {
+  it("trims and enforces 2-80 characters", () => {
     expect(orgNameSchema.parse("  Art Society ")).toBe("Art Society");
     expect(orgNameSchema.safeParse("x").success).toBe(false);
     expect(orgNameSchema.safeParse("a".repeat(81)).success).toBe(false);
@@ -113,12 +109,6 @@ describe("keys", () => {
   it("normalizeName lowercases, trims and collapses inner spaces", () => {
     expect(normalizeName("  Vice   President ")).toBe("vice president");
     expect(normalizeName("a\tb\nc")).toBe("a b c");
-  });
-
-  it("normalizeName gives the same result as the older org-name normalizer", () => {
-    for (const sample of ["  Vice   President ", "ART society", "a\tb\nc", "x", "  ", "Ünï  Cödé"]) {
-      expect(normalizeName(sample)).toBe(normalizeOrgName(sample));
-    }
   });
 });
 
