@@ -2,8 +2,9 @@ import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/cli
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
+import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
 import { DIRECTOR_ROLE_ID } from "../lib/permissions";
 import { parseBody } from "../lib/validate";
 
@@ -35,7 +36,7 @@ export const handler = async (event: ApiEvent) => {
 
   // 1. The org must exist. Remember its current Director (none for a new org).
   const org = await ddb.send(
-    new GetCommand({ TableName: TABLE, Key: { PK: `ORG#${orgId}`, SK: "META" }, ConsistentRead: true })
+    new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId), ConsistentRead: true })
   );
   if (!org.Item) return json(404, { error: "Org not found" });
   const currentDirectorId: string | null = org.Item.directorId ?? null;
@@ -55,9 +56,7 @@ export const handler = async (event: ApiEvent) => {
   if (!targetId) throw new Error("Cognito user has no sub attribute");
 
   // 3. The membership item copies the user's name and email from their profile.
-  const profile = await ddb.send(
-    new GetCommand({ TableName: TABLE, Key: { PK: `USER#${targetId}`, SK: "PROFILE" } })
-  );
+  const profile = await ddb.send(new GetCommand({ TableName: TABLE, Key: userProfileKey(targetId) }));
   if (!profile.Item) return json(400, { error: "That user has no profile" });
 
   // Already the Director: nothing to change.
@@ -73,7 +72,7 @@ export const handler = async (event: ApiEvent) => {
   items.push({
     Update: {
       TableName: TABLE,
-      Key: { PK: `ORG#${orgId}`, SK: "META" },
+      Key: orgMetaKey(orgId),
       UpdateExpression: "SET directorId = :new",
       ConditionExpression: currentDirectorId
         ? "attribute_exists(PK) AND directorId = :current"
@@ -89,7 +88,7 @@ export const handler = async (event: ApiEvent) => {
     items.push({
       Update: {
         TableName: TABLE,
-        Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${currentDirectorId}` },
+        Key: memberKey(orgId, currentDirectorId),
         UpdateExpression: "REMOVE roleId",
         ConditionExpression: "roleId = :director",
         ExpressionAttributeValues: { ":director": DIRECTOR_ROLE_ID },
@@ -100,18 +99,19 @@ export const handler = async (event: ApiEvent) => {
   // c) New Director's membership. UpdateItem creates the item if it does not exist and
   //    updates it if it does (replacing any pending/rejected status or custom role).
   //    "name" and "status" are reserved words, so they are aliased as #n and #s.
+  const gsi1 = memberGsi1(targetId, orgId);
   items.push({
     Update: {
       TableName: TABLE,
-      Key: { PK: `ORG#${orgId}`, SK: `MEMBER#${targetId}` },
+      Key: memberKey(orgId, targetId),
       UpdateExpression:
         "SET GSI1PK = :g1pk, GSI1SK = :g1sk, orgId = :orgId, userId = :uid, #n = :name, email = :email, " +
         "#s = :approved, roleId = :director, decidedAt = :now, decidedBy = :by, " +
         "appliedAt = if_not_exists(appliedAt, :now)",
       ExpressionAttributeNames: { "#n": "name", "#s": "status" },
       ExpressionAttributeValues: {
-        ":g1pk": `USER#${targetId}`,
-        ":g1sk": `MEMBER#${orgId}`,
+        ":g1pk": gsi1.GSI1PK,
+        ":g1sk": gsi1.GSI1SK,
         ":orgId": orgId,
         ":uid": targetId,
         ":name": profile.Item.name,
@@ -128,9 +128,7 @@ export const handler = async (event: ApiEvent) => {
     await ddb.send(new TransactWriteCommand({ TransactItems: items }));
   } catch (err) {
     // A condition failed, so nothing was written (e.g. another admin changed the Director first).
-    if (err instanceof Error && err.name === "TransactionCanceledException") {
-      return json(409, { error: "The Director changed while updating; please try again" });
-    }
+    if (isTransactionCanceled(err)) return json(409, { error: "The Director changed while updating; please try again" });
     throw err;
   }
 

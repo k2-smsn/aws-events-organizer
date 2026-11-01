@@ -2,6 +2,7 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
+import { MEMBER_PREFIX, userPk } from "../lib/keys";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // An org whose application window has not opened yet is visible only to admins and to
@@ -35,7 +36,7 @@ export const handler = async (event: ApiEvent) => {
         TableName: TABLE,
         IndexName: "GSI1",
         KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :prefix)",
-        ExpressionAttributeValues: { ":pk": `USER#${userId}`, ":prefix": "MEMBER#" },
+        ExpressionAttributeValues: { ":pk": userPk(userId), ":prefix": MEMBER_PREFIX },
       })
     );
     roleOrgIds = new Set(

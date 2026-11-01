@@ -2,6 +2,7 @@ import { CognitoIdentityProviderClient, AdminAddUserToGroupCommand } from "@aws-
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import type { PostConfirmationTriggerEvent } from "aws-lambda";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
+import { userProfileKey } from "../lib/keys";
 
 // Created outside the handler so warm invocations reuse it.
 const cognito = new CognitoIdentityProviderClient({});
@@ -23,7 +24,7 @@ export const handler = async (event: PostConfirmationTriggerEvent) => {
   await cognito.send(
     new AdminAddUserToGroupCommand({
       UserPoolId: event.userPoolId,
-      Username: event.userName ?? userId,
+      Username: event.userName,
       GroupName: "student",
     })
   );
@@ -35,8 +36,7 @@ export const handler = async (event: PostConfirmationTriggerEvent) => {
       new PutCommand({
         TableName: TABLE,
         Item: {
-          PK: `USER#${userId}`,
-          SK: "PROFILE",
+          ...userProfileKey(userId),
           userId,
           email: attrs.email,
           // Fall back to the part of the email before "@" if no name was given.

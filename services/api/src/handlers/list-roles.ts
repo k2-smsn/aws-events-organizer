@@ -2,6 +2,7 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
+import { ROLE_PREFIX, orgPk } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
 import { PERMISSIONS, PERMISSION_INFO } from "../lib/permissions";
 
@@ -21,7 +22,7 @@ export const handler = async (event: ApiEvent) => {
     new QueryCommand({
       TableName: TABLE,
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-      ExpressionAttributeValues: { ":pk": `ORG#${orgId}`, ":prefix": "ROLE#" },
+      ExpressionAttributeValues: { ":pk": orgPk(orgId), ":prefix": ROLE_PREFIX },
       ConsistentRead: true,
     })
   );

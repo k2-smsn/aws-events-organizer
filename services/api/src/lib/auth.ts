@@ -5,7 +5,7 @@ export type ApiEvent = APIGatewayProxyEventV2WithJWTAuthorizer;
 
 // API Gateway delivers array claims as a string such as "[student admin]".
 // This turns that into a real array.
-export const parseGroups = (raw: unknown): string[] => {
+const parseGroups = (raw: unknown): string[] => {
   if (!raw) return [];
   if (Array.isArray(raw)) return raw.map(String);
   return String(raw).replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean);
