@@ -30,3 +30,21 @@ export const memberGsi1 = (userId: string, orgId: string) => ({
   GSI1PK: userPk(userId),
   GSI1SK: `${MEMBER_PREFIX}${orgId}`,
 });
+
+// An event's partition holds the event itself (META), its ticket tiers (TIER#id) and, its tickets.
+export const eventPk = (eventId: string) => `EVENT#${eventId}`;
+export const TIER_PREFIX = "TIER#";
+
+export const eventMetaKey = (eventId: string) => ({ PK: eventPk(eventId), SK: "META" });
+export const tierKey = (eventId: string, tierId: string) => ({ PK: eventPk(eventId), SK: `${TIER_PREFIX}${tierId}` });
+
+// GSI1 attributes of an event: they list "an org's events" by start time (ORG#id / EVENT#startsAt).
+// startsAt is an ISO UTC string, so text order is time order.
+export const eventGsi1 = (orgId: string, startsAt: string) => ({
+  GSI1PK: orgPk(orgId),
+  GSI1SK: `EVENT#${startsAt}`,
+});
+
+// GSI2 attributes of an event: they list ALL published events by start time (EVENTS / startsAt).
+// Only published events carry these, so drafts never show up in the public list.
+export const eventGsi2 = (startsAt: string) => ({ GSI2PK: "EVENTS", GSI2SK: startsAt });
