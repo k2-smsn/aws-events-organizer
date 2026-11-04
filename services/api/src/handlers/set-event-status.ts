@@ -1,0 +1,122 @@
+import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../lib/db";
+import { setEventStatusSchema } from "../lib/event-status";
+import { json } from "../lib/http";
+import { eventGsi2, eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/keys";
+import { requireOrgAccess } from "../lib/org-access";
+import { parseBody } from "../lib/validate";
+
+const CHANGED = "The event changed while you were editing it. Reload it and try again.";
+const TICKETS_EXIST = "Tickets already exist for this event, so it can no longer be unpublished. Recall it instead.";
+
+// Publish a draft event or move a published event back to draft. Needs events.manage in the event's org.
+//   draft -> published: the event gets the GSI2 attributes, which puts it in the public list.
+//   published -> draft: allowed only while no ticket exists; the GSI2 attributes are removed.
+// Asking for the status the event already has is a no-op (200, changed: false). Recalled events cannot change.
+export const handler = async (event: ApiEvent) => {
+  const { userId: callerId } = getCaller(event);
+  const { orgId, eventId } = event.pathParameters ?? {};
+  if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });
+
+  const access = await requireOrgAccess(orgId, callerId, "events.manage");
+  if (!access.ok) return access.response;
+
+  const parsed = parseBody(event.body, setEventStatusSchema);
+  if (!parsed.ok) return json(400, { error: parsed.error });
+  const target = parsed.data.status;
+
+  const found = await ddb.send(new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ConsistentRead: true }));
+  const stored = found.Item;
+  // The event must belong to the org in the URL.
+  if (!stored || stored.orgId !== orgId) return json(404, { error: "Event not found" });
+
+  if (stored.status === "recalled") {
+    return json(409, { error: "This event was recalled and can no longer be published or unpublished" });
+  }
+  if (stored.status === target) return json(200, { eventId, status: target, changed: false });
+
+  const now = new Date().toISOString();
+
+  // ---- draft -> published ----
+  if (target === "published") {
+    if (stored.startsAt <= now) {
+      return json(409, { error: "The event start is in the past. Move startsAt to the future before publishing." });
+    }
+    try {
+      // Valid only if the event is still the draft we just validated (status and updatedAt unchanged),
+      // so an edit that lands between our read and this write cannot be published unchecked.
+      await ddb.send(
+        new UpdateCommand({
+          TableName: TABLE,
+          Key: eventMetaKey(eventId),
+          UpdateExpression: "SET #status = :published, #u = :now, GSI2PK = :g2pk, GSI2SK = :g2sk",
+          ConditionExpression: "#status = :draft AND #u = :seen",
+          ExpressionAttributeNames: { "#status": "status", "#u": "updatedAt" },
+          ExpressionAttributeValues: {
+            ":published": "published",
+            ":draft": "draft",
+            ":now": now,
+            ":seen": stored.updatedAt,
+            ":g2pk": eventGsi2(stored.startsAt).GSI2PK,
+            ":g2sk": eventGsi2(stored.startsAt).GSI2SK,
+          },
+        })
+      );
+    } catch (err) {
+      if (isConditionFailed(err)) return json(409, { error: CHANGED });
+      throw err;
+    }
+    return json(200, { eventId, status: "published", changed: true, updatedAt: now });
+  }
+
+  // ---- published -> draft ----
+  // Step 1: any ticket item at all (even a cancelled one) blocks it. Consistent read, one item is enough.
+  const anyTicket = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :t)",
+      ExpressionAttributeValues: { ":pk": eventPk(eventId), ":t": TICKET_PREFIX },
+      Limit: 1,
+      ConsistentRead: true,
+    })
+  );
+  if ((anyTicket.Items?.length ?? 0) > 0) return json(409, { error: TICKETS_EXIST });
+
+  // Step 2: one transaction. Item 0 flips the event; every other item checks that a tier has taken = 0.
+  // If a ticket claim sneaks in now, it either commits first (a tier check fails) or finds the event no longer published.
+  const tierIds: string[] = (stored.tierSummary ?? []).map((t: { tierId: string }) => t.tierId);
+  const items: NonNullable<TransactWriteCommandInput["TransactItems"]> = [
+    {
+      Update: {
+        TableName: TABLE,
+        Key: eventMetaKey(eventId),
+        UpdateExpression: "SET #status = :draft, #u = :now REMOVE GSI2PK, GSI2SK",
+        ConditionExpression: "#status = :published",
+        ExpressionAttributeNames: { "#status": "status", "#u": "updatedAt" },
+        ExpressionAttributeValues: { ":draft": "draft", ":published": "published", ":now": now },
+      },
+    },
+    ...tierIds.map((tierId) => ({
+      ConditionCheck: {
+        TableName: TABLE,
+        Key: tierKey(eventId, tierId),
+        ConditionExpression: "taken = :zero",
+        ExpressionAttributeValues: { ":zero": 0 },
+      },
+    })),
+  ];
+
+  try {
+    await ddb.send(new TransactWriteCommand({ TransactItems: items }));
+  } catch (err) {
+    if (isTransactionCanceled(err)) {
+      const codes = cancellationCodes(err); // same order as the items above
+      if (codes[0] === "ConditionalCheckFailed") return json(409, { error: CHANGED });
+      if (codes.slice(1).includes("ConditionalCheckFailed")) return json(409, { error: TICKETS_EXIST });
+      return json(409, { error: CHANGED }); // e.g. another transaction touched the same item at that instant
+    }
+    throw err;
+  }
+  return json(200, { eventId, status: "draft", changed: true, updatedAt: now });
+};
