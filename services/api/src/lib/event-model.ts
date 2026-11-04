@@ -36,3 +36,21 @@ export const tierSummary = (tierId: string, tier: TierInput) => {
   const { capacity: _capacity, ...display } = tier;
   return { tierId, ...display };
 };
+
+// Checks that depend on the event's final times (the stored values merged with the edit).
+// Returns an error message for a 400 response, or null when everything is fine.
+//   - the event must end after it starts
+//   - every tier's early-bird deadline must be before the event starts
+export const checkEventTimes = (
+  startsAt: string,
+  endsAt: string,
+  tiers: readonly { name: string; earlyBird?: { until: string } }[]
+): string | null => {
+  if (endsAt <= startsAt) return "endsAt: must be after startsAt";
+  for (const tier of tiers) {
+    if (tier.earlyBird && tier.earlyBird.until >= startsAt) {
+      return `startsAt: must be after the early-bird deadline of tier "${tier.name}"`;
+    }
+  }
+  return null;
+};

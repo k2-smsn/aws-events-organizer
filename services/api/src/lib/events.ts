@@ -33,6 +33,11 @@ const tierSchema = z.object({
     .optional(),
 });
 
+// Field rules shared by creating and editing an event.
+const titleField = z.string().trim().min(2, "must be 2-120 characters").max(120, "must be 2-120 characters");
+const descriptionField = z.string().trim().max(2000, "must be at most 2000 characters");
+const locationField = z.string().trim().min(2, "must be 2-200 characters").max(200, "must be 2-200 characters");
+
 const refundPolicySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("none") }),
   z.object({
@@ -43,9 +48,9 @@ const refundPolicySchema = z.discriminatedUnion("type", [
 
 export const createEventSchema = z
   .object({
-    title: z.string().trim().min(2, "must be 2-120 characters").max(120, "must be 2-120 characters"),
-    description: z.string().trim().max(2000, "must be at most 2000 characters").default(""),
-    location: z.string().trim().min(2, "must be 2-200 characters").max(200, "must be 2-200 characters"),
+    title: titleField,
+    description: descriptionField.default(""),
+    location: locationField,
     startsAt: dateTime,
     endsAt: dateTime,
     visibility: z.enum(VISIBILITIES, { message: "must be public, members or both" }),
@@ -98,3 +103,18 @@ export const createEventSchema = z
         add(["tiers", i, "earlyBird", "nonMemberPriceCents"], "must be lower than the regular price");
     });
   });
+
+// Body of PATCH /orgs/{orgId}/events/{eventId}. Every field is optional, but at least one must be sent.
+// strictObject rejects unknown keys, so a client sending "visibility", "tiers" or "status" gets an error
+// instead of having the field silently ignored. Rules that need the stored event (end after start,
+// early-bird dates) are checked in the handler with checkEventTimes.
+export const updateEventSchema = z
+  .strictObject({
+    title: titleField.optional(),
+    description: descriptionField.optional(),
+    location: locationField.optional(),
+    startsAt: dateTime.optional(),
+    endsAt: dateTime.optional(),
+    refundPolicy: refundPolicySchema.optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, "provide at least one field to change");
