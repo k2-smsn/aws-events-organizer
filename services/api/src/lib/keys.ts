@@ -48,3 +48,7 @@ export const eventGsi1 = (orgId: string, startsAt: string) => ({
 // GSI2 attributes of an event: they list ALL published events by start time (EVENTS / startsAt).
 // Only published events carry these, so drafts never show up in the public list.
 export const eventGsi2 = (startsAt: string) => ({ GSI2PK: "EVENTS", GSI2SK: startsAt });
+
+// Tickets live in the event's partition too (SK TICKET#userId).
+// unpublish and delete look for any ticket item with it.
+export const TICKET_PREFIX = "TICKET#";
