@@ -413,3 +413,95 @@ resource "aws_lambda_permission" "delete_event" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "add_tier" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.add_tier.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "add_tier" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /orgs/{orgId}/events/{eventId}/tiers"
+  target             = "integrations/${aws_apigatewayv2_integration.add_tier.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "add_tier" {
+  statement_id  = "AllowApiGatewayInvokeAddTier"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.add_tier.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "replace_tier" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.replace_tier.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "replace_tier" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "PUT /orgs/{orgId}/events/{eventId}/tiers/{tierId}"
+  target             = "integrations/${aws_apigatewayv2_integration.replace_tier.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "replace_tier" {
+  statement_id  = "AllowApiGatewayInvokeReplaceTier"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.replace_tier.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "delete_tier" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.delete_tier.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "delete_tier" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "DELETE /orgs/{orgId}/events/{eventId}/tiers/{tierId}"
+  target             = "integrations/${aws_apigatewayv2_integration.delete_tier.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "delete_tier" {
+  statement_id  = "AllowApiGatewayInvokeDeleteTier"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.delete_tier.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "set_visibility" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.set_visibility.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "set_visibility" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "PUT /orgs/{orgId}/events/{eventId}/visibility"
+  target             = "integrations/${aws_apigatewayv2_integration.set_visibility.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "set_visibility" {
+  statement_id  = "AllowApiGatewayInvokeSetVisibility"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.set_visibility.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
