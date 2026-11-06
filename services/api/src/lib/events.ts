@@ -19,7 +19,7 @@ const centavos = z
   .min(0, "cannot be negative")
   .max(10_000_000, "is too large");
 
-const tierSchema = z.object({
+export const tierSchema = z.object({
   name: z.string().trim().min(1, "must be 1-60 characters").max(60, "must be 1-60 characters"),
   capacity: z.number().int("must be a whole number").min(1, "must be at least 1").max(100_000, "is too large"),
   memberPriceCents: centavos.optional(),

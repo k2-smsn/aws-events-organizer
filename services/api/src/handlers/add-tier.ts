@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
+import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/draft-event";
+import { tierSummary } from "../lib/event-model";
+import { json } from "../lib/http";
+import { tierKey } from "../lib/keys";
+import { requireOrgAccess } from "../lib/org-access";
+import { checkTierPrices, MAX_TIERS, nameTaken } from "../lib/tier-rules";
+import { tierBodySchema } from "../lib/tier-schemas";
+import { parseBody } from "../lib/validate";
+
+// Add a tier to a DRAFT event. Needs events.manage in the event's org.
+// One transaction writes the new tier item AND the event item (tierSummary copy + updatedAt, conditional on the
+// event still being the draft we read), so a concurrent PATCH / publish / delete / tier change makes it fail with 409.
+export const handler = async (event: ApiEvent) => {
+  const { userId: callerId } = getCaller(event);
+  const { orgId, eventId } = event.pathParameters ?? {};
+  if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });
+
+  const access = await requireOrgAccess(orgId, callerId, "events.manage");
+  if (!access.ok) return access.response;
+
+  const parsed = parseBody(event.body, tierBodySchema);
+  if (!parsed.ok) return json(400, { error: parsed.error });
+  const tier = parsed.data;
+
+  const loaded = await loadDraftEvent(orgId, eventId);
+  if (!loaded.ok) return loaded.response;
+  const { draft } = loaded;
+
+  // The price fields must match the event's visibility (it is stored, not part of this request).
+  const problem = checkTierPrices(draft.visibility, draft.startsAt, tier);
+  if (problem) return json(400, { error: problem });
+
+  if (draft.tiers.length >= MAX_TIERS) return json(409, { error: `An event can have at most ${MAX_TIERS} tiers` });
+  if (nameTaken(draft.tiers, tier.name)) return json(409, { error: "Another tier of this event already has this name" });
+
+  const tierId = randomUUID();
+  const now = new Date().toISOString();
+
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: TABLE,
+              Item: { ...tierKey(eventId, tierId), tierId, eventId, ...tier, taken: 0, sold: 0, createdAt: now, updatedAt: now },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+          eventTierUpdate(draft, [...draft.tiers, tierSummary(tierId, tier)], now),
+        ],
+      })
+    );
+  } catch (err) {
+    if (isTransactionCanceled(err)) return json(409, { error: CHANGED });
+    throw err;
+  }
+
+  return json(201, {
+    eventId,
+    tierId,
+    name: tier.name,
+    capacity: tier.capacity,
+    tierCount: draft.tiers.length + 1,
+    updatedAt: now,
+  });
+};
