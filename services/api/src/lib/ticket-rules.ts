@@ -1,0 +1,37 @@
+// Pure rules for claiming a ticket.
+
+// Body of POST /events/{eventId}/tickets: exactly { tierId }. Written by hand (no Zod) to keep the bundle small.
+export const parseClaimBody = (raw: string | undefined): { ok: true; tierId: string } | { ok: false; error: string } => {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw ?? "");
+  } catch {
+    return { ok: false, error: "Body must be valid JSON" };
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { ok: false, error: "Body must be a JSON object" };
+  }
+  const body = value as Record<string, unknown>;
+  const extra = Object.keys(body).find((k) => k !== "tierId");
+  if (extra) return { ok: false, error: `Unrecognized key: "${extra}"` };
+  if (body.tierId === undefined) return { ok: false, error: "tierId: is required" };
+  if (typeof body.tierId !== "string" || body.tierId.trim() === "") return { ok: false, error: "tierId: must be a non-empty string" };
+  return { ok: true, tierId: body.tierId };
+};
+
+// Positions of the three items in the claim transaction (see claimItems in ticket-claim.ts).
+export const CLAIM_ITEM = { tier: 0, ticket: 1, event: 2 } as const;
+
+export type ClaimFailure = "event" | "ticket" | "tier" | "conflict";
+
+// Why a cancelled claim transaction failed, from the per-item cancellation codes (same order as the items).
+// Priority when several conditions failed: the event is not on sale > the student already has a ticket > the tier is full.
+// "conflict" = no condition was false: another transaction was touching the same item at that instant
+// (TransactionConflict), so nothing is wrong with the request and it should be retried.
+export const claimFailure = (codes: readonly (string | undefined)[]): ClaimFailure => {
+  const failed = (i: number) => codes[i] === "ConditionalCheckFailed";
+  if (failed(CLAIM_ITEM.event)) return "event";
+  if (failed(CLAIM_ITEM.ticket)) return "ticket";
+  if (failed(CLAIM_ITEM.tier)) return "tier";
+  return "conflict";
+};
