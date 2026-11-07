@@ -574,3 +574,26 @@ resource "aws_lambda_permission" "get_event" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "claim_ticket" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.claim_ticket.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "claim_ticket" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /events/{eventId}/tickets"
+  target             = "integrations/${aws_apigatewayv2_integration.claim_ticket.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "claim_ticket" {
+  statement_id  = "AllowApiGatewayInvokeClaimTicket"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.claim_ticket.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}

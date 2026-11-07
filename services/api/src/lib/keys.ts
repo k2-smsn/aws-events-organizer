@@ -61,3 +61,9 @@ export const eventGsi1Sk = (startsAt: string) => `EVENT#${startsAt}`;
 // Expired holds of an event = query holdPk(eventId) with GSI3SK < now.
 export const holdPk = (eventId: string) => `HOLD#${eventId}`;
 export const holdGsi3 = (eventId: string, expiresAt: string) => ({ GSI3PK: holdPk(eventId), GSI3SK: expiresAt });
+
+
+// A ticket: EVENT#eventId / TICKET#userId (one per student per event). GSI1 lists a student's tickets by event start:
+// USER#userId / TICKET#startsAt.
+export const ticketKey = (eventId: string, userId: string) => ({ PK: eventPk(eventId), SK: `${TICKET_PREFIX}${userId}` });
+export const ticketGsi1 = (userId: string, startsAt: string) => ({ GSI1PK: userPk(userId), GSI1SK: `${TICKET_PREFIX}${startsAt}` });
