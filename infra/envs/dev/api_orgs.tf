@@ -505,3 +505,72 @@ resource "aws_lambda_permission" "set_visibility" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "list_events" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.list_events.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "list_events" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /events"
+  target             = "integrations/${aws_apigatewayv2_integration.list_events.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "list_events" {
+  statement_id  = "AllowApiGatewayInvokeListEvents"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.list_events.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "list_org_events" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.list_org_events.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "list_org_events" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /orgs/{orgId}/events"
+  target             = "integrations/${aws_apigatewayv2_integration.list_org_events.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "list_org_events" {
+  statement_id  = "AllowApiGatewayInvokeListOrgEvents"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.list_org_events.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "get_event" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.get_event.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "get_event" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /events/{eventId}"
+  target             = "integrations/${aws_apigatewayv2_integration.get_event.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "get_event" {
+  statement_id  = "AllowApiGatewayInvokeGetEvent"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.get_event.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
