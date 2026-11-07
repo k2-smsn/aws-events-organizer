@@ -52,3 +52,12 @@ export const eventGsi2 = (startsAt: string) => ({ GSI2PK: "EVENTS", GSI2SK: star
 // Tickets live in the event's partition too (SK TICKET#userId).
 // unpublish and delete look for any ticket item with it.
 export const TICKET_PREFIX = "TICKET#";
+
+// GSI1 sort key of an event, for range queries ("events from now on"). The same format eventGsi1 builds
+// (a test keeps the two in step).
+export const eventGsi1Sk = (startsAt: string) => `EVENT#${startsAt}`;
+
+// Held (unpaid) tickets are listed per event in the sparse GSI3: HOLD#eventId / hold expiry (ISO string).
+// Expired holds of an event = query holdPk(eventId) with GSI3SK < now.
+export const holdPk = (eventId: string) => `HOLD#${eventId}`;
+export const holdGsi3 = (eventId: string, expiresAt: string) => ({ GSI3PK: holdPk(eventId), GSI3SK: expiresAt });
