@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { eventTierUpdate, tierUpdate } from "../src/lib/draft-event";
 import { expiredHoldsQuery, releaseHoldItems } from "../src/lib/hold-release";
 import { claimItems, soldOutUpdateInput } from "../src/lib/ticket-claim";
+import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -53,6 +54,13 @@ describe("reserved words", () => {
     }
     const q = expiredHoldsQuery("e", "t", "n");
     for (const expression of [q.KeyConditionExpression, q.FilterExpression, q.ProjectionExpression]) expect(unaliasedReserved(expression as string), expression).toEqual([]);
+  });
+
+  it("stream-backstop release transaction uses no bare reserved word", () => {
+    for (const item of ttlReleaseItems({ eventId: "e", userId: "u", tierId: "t", holdExpiresAt: "x" }, 1)) {
+      const body = (item.Update ?? item.Put) as Record<string, unknown>;
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    }
   });
 
   it("sold-out update uses no bare reserved word", () => {

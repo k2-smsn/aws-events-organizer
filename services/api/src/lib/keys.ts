@@ -67,3 +67,11 @@ export const holdGsi3 = (eventId: string, expiresAt: string) => ({ GSI3PK: holdP
 // USER#userId / TICKET#startsAt.
 export const ticketKey = (eventId: string, userId: string) => ({ PK: eventPk(eventId), SK: `${TICKET_PREFIX}${userId}` });
 export const ticketGsi1 = (userId: string, startsAt: string) => ({ GSI1PK: userPk(userId), GSI1SK: `${TICKET_PREFIX}${startsAt}` });
+
+// Guard item written when a TTL-deleted hold is released by the stream Lambda. It identifies ONE hold (event, student
+// AND the hold's expiry, so a later re-buy by the same student is a different hold) and makes the release run once
+// even if the stream delivers the record twice. Its own ttl removes it after a few days.
+export const releasedGuardKey = (eventId: string, userId: string, holdExpiresAt: string) => ({
+  PK: `RELEASED#${eventId}#${userId}#${holdExpiresAt}`,
+  SK: "GUARD",
+});
