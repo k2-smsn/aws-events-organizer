@@ -80,3 +80,50 @@ describe("claimItems", () => {
     expect(ticketGsi1("u1", "2030-06-01T08:00:00.000Z")).toEqual({ GSI1PK: "USER#u1", GSI1SK: "TICKET#2030-06-01T08:00:00.000Z" });
   });
 });
+
+describe("claimItems for a PAID ticket (hold)", () => {
+  const p = {
+    eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z",
+    pricePaidCents: 10000, now: "2030-01-01T00:00:00.000Z",
+    hold: { expiresAt: "2030-01-01T00:15:00.000Z", ttl: 1893457500, refundableUntil: "2030-05-29T08:00:00.000Z" },
+  };
+  const items = claimItems(p);
+
+  it("keeps the same three items in the same order", () => {
+    expect(items[CLAIM_ITEM.tier].Update).toBeDefined();
+    expect(items[CLAIM_ITEM.ticket].Put).toBeDefined();
+    expect(items[CLAIM_ITEM.event].ConditionCheck).toBeDefined();
+  });
+
+  it("tier: only taken +1 (nothing is sold yet), same last-ticket guard", () => {
+    const u = items[CLAIM_ITEM.tier].Update!;
+    expect(u.UpdateExpression).toBe("SET #taken = #taken + :one");
+    expect(u.ConditionExpression).toBe("#taken < #capacity");
+    expect(u.ExpressionAttributeNames).toEqual({ "#taken": "taken", "#capacity": "capacity" });
+  });
+
+  it("ticket: held, with expiry, numeric ttl, GSI3 keys and refund deadline; no confirmedAt", () => {
+    const put = items[CLAIM_ITEM.ticket].Put!;
+    expect(put.Item).toMatchObject({
+      ...ticketKey("e1", "u1"), ...ticketGsi1("u1", p.startsAt),
+      status: "held", pricePaidCents: 10000, createdAt: p.now,
+      holdExpiresAt: "2030-01-01T00:15:00.000Z", ttl: 1893457500,
+      GSI3PK: "HOLD#e1", GSI3SK: "2030-01-01T00:15:00.000Z",
+      refundableUntil: "2030-05-29T08:00:00.000Z",
+    });
+    expect(put.Item).not.toHaveProperty("confirmedAt");
+    expect(Object.values(put.Item!).includes(undefined)).toBe(false);
+    expect(put.ConditionExpression).toBe("attribute_not_exists(PK) OR #status IN (:cancelled, :refunded)");
+  });
+
+  it("no refund deadline field when the policy is none", () => {
+    const none = claimItems({ ...p, hold: { ...p.hold, refundableUntil: null } });
+    expect(none[CLAIM_ITEM.ticket].Put!.Item).not.toHaveProperty("refundableUntil");
+  });
+
+  it("a free claim has no hold attributes", () => {
+    const free = claimItems({ ...p, pricePaidCents: 0, hold: undefined })[CLAIM_ITEM.ticket].Put!.Item!;
+    for (const k of ["holdExpiresAt", "ttl", "GSI3PK", "GSI3SK", "refundableUntil"]) expect(free).not.toHaveProperty(k);
+    expect(free.status).toBe("confirmed");
+  });
+});

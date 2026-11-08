@@ -1,4 +1,5 @@
 // Pure rules for claiming a ticket.
+import type { RefundPolicy } from "./event-model";
 
 // Body of POST /events/{eventId}/tickets: exactly { tierId }. Written by hand (no Zod) to keep the bundle small.
 export const parseClaimBody = (raw: string | undefined): { ok: true; tierId: string } | { ok: false; error: string } => {
@@ -34,4 +35,23 @@ export const claimFailure = (codes: readonly (string | undefined)[]): ClaimFailu
   if (failed(CLAIM_ITEM.ticket)) return "ticket";
   if (failed(CLAIM_ITEM.tier)) return "tier";
   return "conflict";
+};
+
+// ---- Paid holds ----
+
+// How long a paid ticket stays reserved while the student pays.
+export const HOLD_MINUTES = 15;
+
+// When a hold made at `nowIso` ends: expiresAt (ISO, same format as every other timestamp) and ttl (Unix SECONDS,
+// the number DynamoDB's TTL feature reads). The expiry is always compared to the clock; ttl is only the backstop.
+export const holdWindow = (nowIso: string, minutes: number = HOLD_MINUTES): { expiresAt: string; ttl: number } => {
+  const ms = Date.parse(nowIso) + minutes * 60_000;
+  return { expiresAt: new Date(ms).toISOString(), ttl: Math.floor(ms / 1000) };
+};
+
+// Last moment a paid ticket can be cancelled for a refund, fixed at purchase from the event's refund policy.
+// null = the policy is "none" (no refunds), so the ticket gets no refundableUntil field.
+export const refundableUntil = (policy: RefundPolicy | undefined, startsAt: string): string | null => {
+  if (!policy || policy.type !== "until-days-before") return null;
+  return new Date(Date.parse(startsAt) - policy.days * 86_400_000).toISOString();
 };

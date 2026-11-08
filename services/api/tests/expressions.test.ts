@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventTierUpdate, tierUpdate } from "../src/lib/draft-event";
+import { expiredHoldsQuery, releaseHoldItems } from "../src/lib/hold-release";
 import { claimItems, soldOutUpdateInput } from "../src/lib/ticket-claim";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -34,6 +35,24 @@ describe("reserved words", () => {
       const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
     }
+  });
+
+  it("paid (hold) claim transaction expressions use no bare reserved word", () => {
+    const hold = { expiresAt: "e", ttl: 1, refundableUntil: null };
+    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", pricePaidCents: 100, now: "n", hold });
+    for (const item of items) {
+      const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    }
+  });
+
+  it("hold release transaction and expired-hold query use no bare reserved word", () => {
+    for (const item of releaseHoldItems("e", { userId: "u", tierId: "t", holdExpiresAt: "x" })) {
+      const body = (item.Update ?? item.Delete) as Record<string, unknown>;
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    }
+    const q = expiredHoldsQuery("e", "t", "n");
+    for (const expression of [q.KeyConditionExpression, q.FilterExpression, q.ProjectionExpression]) expect(unaliasedReserved(expression as string), expression).toEqual([]);
   });
 
   it("sold-out update uses no bare reserved word", () => {
