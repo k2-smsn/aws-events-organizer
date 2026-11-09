@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { eventTierUpdate, tierUpdate } from "../src/lib/draft-event";
 import { expiredHoldsQuery, releaseHoldItems } from "../src/lib/hold-release";
 import { claimItems, soldOutUpdateInput } from "../src/lib/ticket-claim";
+import { soldOutSyncInput } from "../src/lib/sold-out";
+import { cancelFreeItems } from "../src/lib/ticket-cancel";
 import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -60,6 +62,19 @@ describe("reserved words", () => {
     for (const item of ttlReleaseItems({ eventId: "e", userId: "u", tierId: "t", holdExpiresAt: "x" }, 1)) {
       const body = (item.Update ?? item.Put) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    }
+  });
+
+  it("cancel transaction expressions use no bare reserved word", () => {
+    for (const item of cancelFreeItems({ eventId: "e", userId: "u", tierId: "t", now: "n" })) {
+      const body = (item.Update ?? item.ConditionCheck) as Record<string, unknown>;
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    }
+  });
+
+  it("sold-out sync update uses no bare reserved word", () => {
+    for (const flag of [true, false]) {
+      for (const expression of expressionsOf(soldOutSyncInput("e", flag) as unknown as Record<string, unknown>)) expect(unaliasedReserved(expression), expression).toEqual([]);
     }
   });
 

@@ -1,0 +1,76 @@
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
+import { releaseHold } from "../lib/hold-release";
+import { json } from "../lib/http";
+import { eventMetaKey, ticketKey } from "../lib/keys";
+import { syncSoldOut } from "../lib/sold-out";
+import { CANCEL_ITEM, cancelFreeItems, planCancel } from "../lib/ticket-cancel";
+
+// A transaction that fails only because another one touches the same item at that instant is retried.
+const MAX_ATTEMPTS = 8;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// DELETE /events/{eventId}/tickets: the caller gives up THEIR OWN ticket for this event (one ticket per student per event,
+// so no ticket id is needed and nobody can touch another student's ticket).
+//   unpaid hold            -> deleted, its capacity goes back at once (200 "released")
+//   confirmed FREE ticket  -> marked cancelled, its capacity goes back at once (200 "cancelled")
+//   confirmed PAID ticket  -> 409 until refunds exist (payments step)
+// The decision is made by planCancel (lib/ticket-cancel.ts), the same rule the ticket list uses for canCancel.
+export const handler = async (event: ApiEvent) => {
+  const { userId } = getCaller(event);
+  const eventId = event.pathParameters?.eventId;
+  if (!eventId) return json(400, { error: "eventId is required" });
+
+  const now = new Date().toISOString();
+
+  for (let attempt = 1; ; attempt++) {
+    // Consistent reads: the decision depends on the ticket's and the event's current state.
+    const [ticketRes, eventRes] = await Promise.all([
+      ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true })),
+      ddb.send(new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ConsistentRead: true })),
+    ]);
+    const ticket = ticketRes.Item;
+    const ev = eventRes.Item;
+    const plan = planCancel(ticket, ev, now);
+    if (plan.action === "refuse") return json(plan.status, { error: plan.error });
+
+    // planCancel only returns release/cancel for an existing ticket.
+    const tierId = ticket!.tierId as string;
+
+    if (plan.action === "release") {
+      const outcome = await releaseHold(eventId, { userId, tierId, holdExpiresAt: ticket!.holdExpiresAt as string });
+      if (outcome === "released") return json(200, { eventId, status: "released" });
+      // "gone": the hold was confirmed or released by someone else meanwhile; "conflict": another writer was in the way.
+      // Either way read again and decide again.
+    } else {
+      try {
+        await ddb.send(new TransactWriteCommand({ TransactItems: cancelFreeItems({ eventId, userId, tierId, now }) }));
+        // The ticket is cancelled. Only a "sold out" event can change its badge (cancelling can only turn it off).
+        // Best effort: a failure here must not fail the cancellation.
+        if (ev!.soldOut === true) {
+          try {
+            await syncSoldOut(eventId);
+          } catch (err) {
+            console.error("syncSoldOut failed", err);
+          }
+        }
+        return json(200, { eventId, status: "cancelled" });
+      } catch (err) {
+        if (!isTransactionCanceled(err)) throw err;
+        const codes = cancellationCodes(err);
+        const ticketOrEventFailed =
+          codes[CANCEL_ITEM.ticket] === "ConditionalCheckFailed" || codes[CANCEL_ITEM.event] === "ConditionalCheckFailed";
+        if (!ticketOrEventFailed && codes[CANCEL_ITEM.tier] === "ConditionalCheckFailed") {
+          // taken or sold would go below 1: the counters were already wrong. Refuse rather than make them worse.
+          console.error("cancel refused: tier counters inconsistent", eventId, tierId);
+          return json(500, { error: "Could not cancel the ticket" });
+        }
+        // Otherwise the ticket or event changed (or a conflict): the next round re-reads and explains it.
+      }
+    }
+
+    if (attempt >= MAX_ATTEMPTS) return json(503, { error: "Please try again." });
+    await sleep(20 * attempt + Math.random() * 40);
+  }
+};

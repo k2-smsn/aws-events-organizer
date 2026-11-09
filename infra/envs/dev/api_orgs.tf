@@ -597,3 +597,49 @@ resource "aws_lambda_permission" "claim_ticket" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
+
+resource "aws_apigatewayv2_integration" "list_my_tickets" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.list_my_tickets.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "list_my_tickets" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /me/tickets"
+  target             = "integrations/${aws_apigatewayv2_integration.list_my_tickets.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "list_my_tickets" {
+  statement_id  = "AllowApiGatewayInvokeListMyTickets"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.list_my_tickets.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
+
+resource "aws_apigatewayv2_integration" "cancel_ticket" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.cancel_ticket.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "cancel_ticket" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "DELETE /events/{eventId}/tickets"
+  target             = "integrations/${aws_apigatewayv2_integration.cancel_ticket.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "cancel_ticket" {
+  statement_id  = "AllowApiGatewayInvokeCancelTicket"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.cancel_ticket.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
+}
