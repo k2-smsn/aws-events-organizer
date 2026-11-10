@@ -1,18 +1,19 @@
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
+import { canOpenEvent } from "../lib/event-access";
 import { getViewer } from "../lib/event-view";
 import { json } from "../lib/http";
-import { eventMetaKey, eventPk, holdPk, orgMetaKey, TIER_PREFIX } from "../lib/keys";
+import { eventMetaKey, eventPk, holdPk, orgMetaKey, ticketKey, TIER_PREFIX } from "../lib/keys";
 import { availableTickets, effectivePrice } from "../lib/pricing";
 import type { TierSummaryItem } from "../lib/tier-rules";
 
 type Item = Record<string, unknown>;
 
 // GET /events/{eventId}: one event with its tiers, availability and the price THIS viewer pays.
-// Event managers (events.manage in the organizing org) may open any status; everyone else gets 404 for
-// drafts, recalled events, and members-only events they are not an active member of (404, not 403, so
-// the response does not reveal that the event exists).
+// Event managers (events.manage in the organizing org) may open any status. Everyone else gets 404 for drafts,
+// members-only events they are not an active member of, and recalled events they hold no ticket for (404, not 403,
+// so the response does not reveal that the event exists). Ticket holders (any ticket status) can open a recalled event.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
@@ -26,9 +27,14 @@ export const handler = async (event: ApiEvent) => {
   const orgId = ev.orgId as string;
   const visibility = ev.visibility as "public" | "members" | "both";
   const viewer = await getViewer(orgId, userId, now);
-  if (!viewer.canManage) {
-    if (ev.status !== "published") return json(404, { error: "Event not found" });
-    if (visibility === "members" && !viewer.isMember) return json(404, { error: "Event not found" });
+  // Only a recalled event needs the ticket check (one consistent read, and only for viewers who are not managers).
+  let hasTicket = false;
+  if (!viewer.canManage && ev.status === "recalled") {
+    const own = await ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true }));
+    hasTicket = own.Item !== undefined;
+  }
+  if (!canOpenEvent({ status: ev.status, visibility, canManage: viewer.canManage, isMember: viewer.isMember, hasTicket })) {
+    return json(404, { error: "Event not found" });
   }
 
   const [tierResult, org] = await Promise.all([
@@ -115,6 +121,9 @@ export const handler = async (event: ApiEvent) => {
     canManage: viewer.canManage,
     createdAt: ev.createdAt,
     updatedAt: ev.updatedAt,
+    // A recalled event says when and why; who recalled it is for managers only.
+    ...(ev.status === "recalled" && { recalledAt: ev.recalledAt, recallReason: ev.recallReason }),
+    ...(ev.status === "recalled" && viewer.canManage && { recalledBy: ev.recalledBy }),
     tiers,
   });
 };
