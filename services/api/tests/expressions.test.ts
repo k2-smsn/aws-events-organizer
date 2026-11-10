@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventTierUpdate, tierUpdate } from "../src/lib/draft-event";
+import { recallUpdateInput } from "../src/lib/event-recall";
 import { expiredHoldsQuery, releaseHoldItems } from "../src/lib/hold-release";
 import { claimItems, soldOutUpdateInput } from "../src/lib/ticket-claim";
 import { soldOutSyncInput } from "../src/lib/sold-out";
@@ -69,6 +70,12 @@ describe("reserved words", () => {
     for (const item of cancelFreeItems({ eventId: "e", userId: "u", tierId: "t", now: "n" })) {
       const body = (item.Update ?? item.ConditionCheck) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    }
+  });
+
+  it("recall update uses no bare reserved word", () => {
+    for (const expression of expressionsOf(recallUpdateInput("e", "u", "reason", "n") as unknown as Record<string, unknown>)) {
+      expect(unaliasedReserved(expression), expression).toEqual([]);
     }
   });
 

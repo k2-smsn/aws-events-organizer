@@ -7,6 +7,7 @@ export const PERMISSIONS = [
   "org.settings.edit", // edit org settings such as the application window
   "events.manage", // create and edit the org's events
   "events.checkin", // scan tickets at the door
+  "events.recall", // recall a published event and refund everyone (separate from events.manage)
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -26,6 +27,7 @@ export const PERMISSION_INFO: Record<Permission, { label: string; description: s
   },
   "events.manage": { label: "Manage events", description: "Create and edit the org's events" },
   "events.checkin": { label: "Check in attendees", description: "Scan tickets at the door" },
+  "events.recall": { label: "Recall events", description: "Recall a published event and refund everyone who paid" },
 };
 
 // True if the value is one of the permissions above (used to ignore stray values read from the database).

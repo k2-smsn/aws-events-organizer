@@ -4,8 +4,8 @@
 export const VISIBILITIES = ["public", "members", "both"] as const;
 export type Visibility = (typeof VISIBILITIES)[number];
 
-// draft: only the org's event managers see it. published: listed. cancelled: kept for ticket holders.
-export const EVENT_STATUSES = ["draft", "published", "cancelled"] as const;
+// draft: only the org's event managers see it. published: listed. recalled: taken off sale for good, kept for ticket holders.
+export const EVENT_STATUSES = ["draft", "published", "recalled"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
 export type RefundPolicy = { type: "none" } | { type: "until-days-before"; days: number };
