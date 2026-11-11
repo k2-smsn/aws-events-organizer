@@ -1,16 +1,21 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isConditionFailed, TABLE } from "../lib/db";
-import { parseRecallBody, recallBlocker, recallUpdateInput } from "../lib/event-recall";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
+import { parseRecallBody, recallBlocker, recallItems } from "../lib/event-recall";
 import { json } from "../lib/http";
 import { eventMetaKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
 
+// A transaction that fails only because another one touches the same item at that instant (a ticket claim checks this
+// event item too) is retried.
+const MAX_ATTEMPTS = 5;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // POST /orgs/{orgId}/events/{eventId}/recall {reason}: recall a published event that has not started. Needs events.recall
 // in the event's org (the Director has it; the admin group does not). FINAL: a recalled event is never published again.
-// This is Phase A only, and instant: the event becomes "recalled" and leaves the public list. New purchases are refused from
-// that moment on. The tickets already sold are dealt with afterwards (holds released, free tickets cancelled, paid
-// tickets refunded), which is not part of this request.
+// Phase A, instant: ONE transaction makes the event "recalled" (it leaves the public list, new purchases are refused) and
+// stores a job item. The job item's insertion shows up in the table stream and starts process-recall, which deals with the
+// tickets already sold (holds released, free tickets cancelled, paid tickets marked for refund). That is not part of this request.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
@@ -28,14 +33,23 @@ export const handler = async (event: ApiEvent) => {
   const blocked = recallBlocker(await read(), orgId, now);
   if (blocked) return json(blocked.status, { error: blocked.error });
 
-  try {
-    await ddb.send(new UpdateCommand(recallUpdateInput(eventId, userId, parsed.reason, now)));
-  } catch (err) {
-    if (!isConditionFailed(err)) throw err;
-    // The event changed between our read and the write (another recall, an unpublish, the start time passed): say what it is now.
-    const again = recallBlocker(await read(), orgId, now);
-    if (again) return json(again.status, { error: again.error });
-    return json(409, { error: "The event changed while you were recalling it. Reload it and try again." });
+  const items = recallItems({ eventId, orgId, recalledBy: userId, reason: parsed.reason, now });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await ddb.send(new TransactWriteCommand({ TransactItems: items }));
+      break;
+    } catch (err) {
+      if (!isTransactionCanceled(err)) throw err;
+      if (cancellationCodes(err).includes("ConditionalCheckFailed")) {
+        // The event changed between our read and the write (another recall, an unpublish, the start time passed): say what it is now.
+        const again = recallBlocker(await read(), orgId, now);
+        if (again) return json(again.status, { error: again.error });
+        return json(409, { error: "The event changed while you were recalling it. Reload it and try again." });
+      }
+      // Only a conflict is left: try again.
+      if (attempt >= MAX_ATTEMPTS) return json(503, { error: "Please try again." });
+      await sleep(20 * attempt + Math.random() * 40);
+    }
   }
 
   return json(200, { eventId, status: "recalled", recalledAt: now });

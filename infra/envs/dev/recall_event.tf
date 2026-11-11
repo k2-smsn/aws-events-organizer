@@ -30,9 +30,10 @@ resource "aws_iam_role_policy" "recall_event" {
     Version = "2012-10-17"
     Statement = [
       {
-        # GetItem: the caller's membership and role (permission check) and the event. UpdateItem: the recall itself.
+        # GetItem: the caller's membership and role (permission check) and the event. The recall is ONE transaction of two
+        # items, so it needs the action of each: UpdateItem (the event becomes recalled) and PutItem (the job item).
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+        Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:PutItem"]
         Resource = aws_dynamodb_table.main.arn
       },
     ]

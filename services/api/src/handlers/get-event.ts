@@ -4,7 +4,7 @@ import { ddb, TABLE } from "../lib/db";
 import { canOpenEvent } from "../lib/event-access";
 import { getViewer } from "../lib/event-view";
 import { json } from "../lib/http";
-import { eventMetaKey, eventPk, holdPk, orgMetaKey, ticketKey, TIER_PREFIX } from "../lib/keys";
+import { eventMetaKey, eventPk, holdPk, orgMetaKey, recallJobKey, ticketKey, TIER_PREFIX } from "../lib/keys";
 import { availableTickets, effectivePrice } from "../lib/pricing";
 import type { TierSummaryItem } from "../lib/tier-rules";
 
@@ -32,6 +32,12 @@ export const handler = async (event: ApiEvent) => {
   if (!viewer.canManage && ev.status === "recalled") {
     const own = await ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true }));
     hasTicket = own.Item !== undefined;
+  }
+  // For managers of a recalled event: where the processing of its tickets stands (null: no job item, e.g. a hand-made recall).
+  let recallJob: { status: unknown; processedAt?: unknown; counts?: unknown } | null = null;
+  if (viewer.canManage && ev.status === "recalled") {
+    const job = (await ddb.send(new GetCommand({ TableName: TABLE, Key: recallJobKey(eventId), ConsistentRead: true }))).Item;
+    if (job) recallJob = { status: job.status, ...(job.processedAt !== undefined && { processedAt: job.processedAt }), ...(job.counts !== undefined && { counts: job.counts }) };
   }
   if (!canOpenEvent({ status: ev.status, visibility, canManage: viewer.canManage, isMember: viewer.isMember, hasTicket })) {
     return json(404, { error: "Event not found" });
@@ -123,7 +129,7 @@ export const handler = async (event: ApiEvent) => {
     updatedAt: ev.updatedAt,
     // A recalled event says when and why; who recalled it is for managers only.
     ...(ev.status === "recalled" && { recalledAt: ev.recalledAt, recallReason: ev.recallReason }),
-    ...(ev.status === "recalled" && viewer.canManage && { recalledBy: ev.recalledBy }),
+    ...(ev.status === "recalled" && viewer.canManage && { recalledBy: ev.recalledBy, recallJob }),
     tiers,
   });
 };

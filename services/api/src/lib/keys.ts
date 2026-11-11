@@ -75,3 +75,8 @@ export const releasedGuardKey = (eventId: string, userId: string, holdExpiresAt:
   PK: `RELEASED#${eventId}#${userId}#${holdExpiresAt}`,
   SK: "GUARD",
 });
+
+// A recall's job item: written in the SAME transaction as the recall, it is both the signal that wakes the ticket
+// processor (its insertion appears in the table stream) and the record of the processing (pending -> done).
+export const RECALL_PREFIX = "RECALL#";
+export const recallJobKey = (eventId: string) => ({ PK: `${RECALL_PREFIX}${eventId}`, SK: "JOB" });
