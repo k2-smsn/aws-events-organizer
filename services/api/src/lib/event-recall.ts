@@ -1,7 +1,9 @@
 import { TABLE } from "./db";
-import { eventMetaKey } from "./keys";
+import type { TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { eventMetaKey, recallJobKey } from "./keys";
 
 type Item = Record<string, unknown>;
+type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 
 export const REASON_MIN = 5;
 export const REASON_MAX = 500;
@@ -64,3 +66,31 @@ export const recallUpdateInput = (eventId: string, recalledBy: string, reason: s
   },
   ExpressionAttributeValues: { ":recalled": "recalled", ":published": "published", ":now": now, ":by": recalledBy, ":reason": reason },
 });
+
+// How long the job item stays after the recall (DynamoDB's TTL feature removes it; Unix seconds).
+export const JOB_KEEP_DAYS = 30;
+
+// Positions of the two items in the recall transaction.
+export const RECALL_ITEM = { event: 0, job: 1 } as const;
+
+// Phase A of a recall as ONE transaction (both items or neither):
+//   0 event: the conditional update above (published -> recalled, leaves the public list)
+//   1 job:   the "process this event's tickets" item. Its insertion shows up in the table stream, which wakes the
+//            ticket processor (process-recall). It also records the processing: status pending -> done.
+export const recallItems = (p: { eventId: string; orgId: string; recalledBy: string; reason: string; now: string }): TransactItem[] => [
+  { Update: recallUpdateInput(p.eventId, p.recalledBy, p.reason, p.now) },
+  {
+    Put: {
+      TableName: TABLE,
+      Item: {
+        ...recallJobKey(p.eventId),
+        eventId: p.eventId,
+        orgId: p.orgId,
+        status: "pending",
+        createdAt: p.now,
+        ttl: Math.floor(Date.parse(p.now) / 1000) + JOB_KEEP_DAYS * 86_400,
+      },
+      ConditionExpression: "attribute_not_exists(PK)",
+    },
+  },
+];

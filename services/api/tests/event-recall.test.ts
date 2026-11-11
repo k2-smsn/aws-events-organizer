@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { unaliasedReserved } from "./reserved-words";
-import { parseRecallBody, REASON_MAX, REASON_MIN, recallBlocker, recallUpdateInput } from "../src/lib/event-recall";
+import { JOB_KEEP_DAYS, parseRecallBody, REASON_MAX, REASON_MIN, recallBlocker, RECALL_ITEM, recallItems, recallUpdateInput } from "../src/lib/event-recall";
 
 describe("parseRecallBody", () => {
   it("accepts a reason and trims it", () => {
@@ -72,5 +72,28 @@ describe("recallUpdateInput", () => {
     const text = `${input.UpdateExpression} ${input.ConditionExpression}`;
     for (const alias of Object.keys(input.ExpressionAttributeNames)) expect(text, alias).toContain(alias);
     for (const placeholder of Object.keys(input.ExpressionAttributeValues)) expect(text, placeholder).toContain(placeholder);
+  });
+});
+
+describe("recallItems (Phase A transaction)", () => {
+  const NOW = "2030-01-01T00:00:00.000Z";
+  const items = recallItems({ eventId: "e1", orgId: "o1", recalledBy: "u1", reason: "Venue flooded", now: NOW });
+
+  it("two items, in the order RECALL_ITEM names", () => {
+    expect(items).toHaveLength(2);
+    expect(items[RECALL_ITEM.event].Update).toBeDefined();
+    expect(items[RECALL_ITEM.job].Put).toBeDefined();
+  });
+  it("0 event: exactly the conditional recall update", () => {
+    expect(items[RECALL_ITEM.event].Update).toEqual(recallUpdateInput("e1", "u1", "Venue flooded", NOW));
+  });
+  it("1 job: a pending job item in its own partition, written only if absent, with a ttl about 30 days ahead", () => {
+    const put = items[RECALL_ITEM.job].Put!;
+    expect(put.Item).toEqual({
+      PK: "RECALL#e1", SK: "JOB", eventId: "e1", orgId: "o1", status: "pending", createdAt: NOW,
+      ttl: Date.parse(NOW) / 1000 + JOB_KEEP_DAYS * 86_400,
+    });
+    expect(put.ConditionExpression).toBe("attribute_not_exists(PK)");
+    expect(JOB_KEEP_DAYS).toBe(30);
   });
 });

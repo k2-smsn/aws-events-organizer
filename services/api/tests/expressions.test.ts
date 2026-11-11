@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eventTierUpdate, tierUpdate } from "../src/lib/draft-event";
-import { recallUpdateInput } from "../src/lib/event-recall";
+import { recallItems } from "../src/lib/event-recall";
+import { jobDoneUpdate, recallCancelItems, refundPendingUpdate, ticketsQuery } from "../src/lib/recall-rules";
 import { expiredHoldsQuery, releaseHoldItems } from "../src/lib/hold-release";
 import { claimItems, soldOutUpdateInput } from "../src/lib/ticket-claim";
 import { soldOutSyncInput } from "../src/lib/sold-out";
@@ -73,10 +74,22 @@ describe("reserved words", () => {
     }
   });
 
-  it("recall update uses no bare reserved word", () => {
-    for (const expression of expressionsOf(recallUpdateInput("e", "u", "reason", "n") as unknown as Record<string, unknown>)) {
-      expect(unaliasedReserved(expression), expression).toEqual([]);
+  it("recall transaction (event update + job item) uses no bare reserved word", () => {
+    for (const item of recallItems({ eventId: "e", orgId: "o", recalledBy: "u", reason: "reason", now: "2030-01-01T00:00:00.000Z" })) {
+      const body = (item.Update ?? item.Put) as Record<string, unknown>;
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
     }
+  });
+
+  it("recall processing expressions use no bare reserved word", () => {
+    const inputs: Record<string, unknown>[] = [
+      refundPendingUpdate({ eventId: "e", userId: "u", now: "n" }) as unknown as Record<string, unknown>,
+      jobDoneUpdate({ eventId: "e", counts: { released: 0, cancelled: 0, refundPending: 0, skipped: 0, failed: 0 }, now: "2030-01-01T00:00:00.000Z" }) as unknown as Record<string, unknown>,
+    ];
+    for (const item of recallCancelItems({ eventId: "e", userId: "u", tierId: "t", now: "n" })) inputs.push(item.Update as unknown as Record<string, unknown>);
+    for (const input of inputs) for (const expression of expressionsOf(input)) expect(unaliasedReserved(expression), expression).toEqual([]);
+    const q = ticketsQuery("e");
+    for (const expression of [q.KeyConditionExpression, q.ProjectionExpression]) expect(unaliasedReserved(expression as string), expression).toEqual([]);
   });
 
   it("sold-out sync update uses no bare reserved word", () => {
