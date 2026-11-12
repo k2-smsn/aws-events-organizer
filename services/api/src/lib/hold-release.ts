@@ -1,6 +1,7 @@
 import { QueryCommand, TransactWriteCommand, type QueryCommandInput, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "./db";
-import { holdPk, ticketKey, tierKey } from "./keys";
+import { holdPk, ticketKey } from "./keys";
+import { releaseTierSlot } from "./tier-counters";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 
@@ -22,8 +23,7 @@ const MAX_PAGES = 5;
 // The release transaction.
 //   0 ticket: delete it, but only if it is still the SAME hold (status held AND the expiry we saw). A hold that was
 //             confirmed, cancelled or already released by someone else fails here, so a slot is never given back twice.
-//   1 tier:   taken - 1, guarded by taken > sold: a hold is counted in taken but never in sold, so taken must be
-//             higher than sold. If it is not, the counters are already wrong and we refuse to make them worse.
+//   1 tier:   taken - 1 (releaseTierSlot in tier-counters.ts: guarded by taken > sold, so wrong counters are never made worse).
 export const releaseHoldItems = (eventId: string, hold: ExpiredHold): TransactItem[] => [
   {
     Delete: {
@@ -34,16 +34,7 @@ export const releaseHoldItems = (eventId: string, hold: ExpiredHold): TransactIt
       ExpressionAttributeValues: { ":held": "held", ":seen": hold.holdExpiresAt },
     },
   },
-  {
-    Update: {
-      TableName: TABLE,
-      Key: tierKey(eventId, hold.tierId),
-      UpdateExpression: "SET #taken = #taken - :one",
-      ConditionExpression: "#taken > #sold",
-      ExpressionAttributeNames: { "#taken": "taken", "#sold": "sold" },
-      ExpressionAttributeValues: { ":one": 1 },
-    },
-  },
+  releaseTierSlot(eventId, hold.tierId),
 ];
 
 export type ReleaseOutcome = "released" | "gone" | "conflict";

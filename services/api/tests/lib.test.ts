@@ -7,6 +7,7 @@ import {
   memberGsi1,
   memberKey,
   normalizeName,
+  ORGS_PK,
   orgMetaKey,
   orgNameKey,
   roleKey,
@@ -143,5 +144,11 @@ describe("resolvePermissions", () => {
     expect(resolvePermissions(null, undefined)).toEqual([]);
     expect(resolvePermissions("gone", undefined)).toEqual([]);
     expect(resolvePermissions("r1", "members.review")).toEqual([]);
+  });
+});
+
+describe("ORGS_PK", () => {
+  it("is the GSI2 partition the org list reads", () => {
+    expect(ORGS_PK).toBe("ORGS");
   });
 });

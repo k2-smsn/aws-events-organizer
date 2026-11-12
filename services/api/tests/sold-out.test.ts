@@ -44,6 +44,16 @@ describe("syncSoldOut", () => {
     await syncSoldOut("e1");
     expect(send.mock.calls[1][0].input.ExpressionAttributeValues[":flag"]).toBe(true);
   });
+  it("skips the write when the tiers say what the caller already knows", async () => {
+    send.mockResolvedValueOnce({ Items: [{ sold: 1, capacity: 2 }] });
+    await syncSoldOut("e1", false);
+    expect(send).toHaveBeenCalledTimes(1); // only the tier read
+  });
+  it("writes when the tiers differ from the known flag (a claim filled the last tier)", async () => {
+    send.mockResolvedValueOnce({ Items: [{ sold: 2, capacity: 2 }] }).mockResolvedValueOnce({});
+    await syncSoldOut("e1", false);
+    expect(send.mock.calls[1][0].input.ExpressionAttributeValues[":flag"]).toBe(true);
+  });
   it("an event that is no longer published is left alone", async () => {
     send.mockResolvedValueOnce({ Items: [{ sold: 1, capacity: 2 }] }).mockRejectedValueOnce(conditionFailed());
     await expect(syncSoldOut("e1")).resolves.toBeUndefined();

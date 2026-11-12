@@ -25,6 +25,9 @@ export const titleKey = (orgId: string, title: string) => ({
 });
 export const orgNameKey = (name: string) => ({ PK: `ORGNAME#${normalizeName(name)}`, SK: "GUARD" });
 
+// The GSI2 partition that lists every org (GSI2SK = the lowercase name, so the list comes back alphabetical).
+export const ORGS_PK = "ORGS";
+
 // GSI1 attributes of a membership item: they list "a student's orgs" (USER#id / MEMBER#orgId).
 export const memberGsi1 = (userId: string, orgId: string) => ({
   GSI1PK: userPk(userId),

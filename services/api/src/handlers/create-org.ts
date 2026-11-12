@@ -5,7 +5,7 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
-import { orgMetaKey, orgNameKey } from "../lib/keys";
+import { ORGS_PK, orgMetaKey, orgNameKey } from "../lib/keys";
 import { orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
 
@@ -44,7 +44,7 @@ export const handler = async (event: ApiEvent) => {
   const orgId = randomUUID();
   const item = {
     ...orgMetaKey(orgId),
-    GSI2PK: "ORGS", // puts the org in the "list all orgs" index
+    GSI2PK: ORGS_PK, // puts the org in the "list all orgs" index
     GSI2SK: name.toLowerCase(), // sorts the list alphabetically
     orgId,
     name,

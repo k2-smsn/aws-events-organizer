@@ -1,6 +1,7 @@
 import { TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "./db";
-import { releasedGuardKey, tierKey } from "./keys";
+import { releasedGuardKey } from "./keys";
+import { releaseTierSlot } from "./tier-counters";
 import type { TtlHold } from "./ttl-hold";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
@@ -14,9 +15,7 @@ export const TTL_RELEASE_ITEM = { guard: 0, tier: 1 } as const;
 // The stream backstop: AWS deleted an unpaid hold by TTL (deleting an item changes no counter), so its slot is given back here.
 //   0 guard: Put the "already released" marker. It fails if the marker exists, i.e. this hold was already released
 //            (the stream delivered the record twice, or a batch was retried from an earlier record).
-//   1 tier:  taken - 1, only while taken > sold. A hold is counted in taken but not in sold, so taken must be higher than
-//            sold; if it is not, the counters are already wrong and we refuse to make them worse.
-// Same tier update as releaseHoldItems in hold-release.ts (a test keeps the two identical).
+//   1 tier:  taken - 1 (releaseTierSlot in tier-counters.ts, the same update the lazy release in hold-release.ts uses).
 export const ttlReleaseItems = (hold: TtlHold, nowSeconds: number): TransactItem[] => [
   {
     Put: {
@@ -33,16 +32,7 @@ export const ttlReleaseItems = (hold: TtlHold, nowSeconds: number): TransactItem
       ConditionExpression: "attribute_not_exists(PK)",
     },
   },
-  {
-    Update: {
-      TableName: TABLE,
-      Key: tierKey(hold.eventId, hold.tierId),
-      UpdateExpression: "SET #taken = #taken - :one",
-      ConditionExpression: "#taken > #sold",
-      ExpressionAttributeNames: { "#taken": "taken", "#sold": "sold" },
-      ExpressionAttributeValues: { ":one": 1 },
-    },
-  },
+  releaseTierSlot(hold.eventId, hold.tierId),
 ];
 
 //   released     = the slot was given back

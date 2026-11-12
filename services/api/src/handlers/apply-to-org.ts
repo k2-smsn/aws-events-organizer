@@ -2,6 +2,7 @@ import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
+import { applicationWindow } from "../lib/application-window";
 import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
 
 // A signed-in user applies to join an org. Creates a "pending" membership.
@@ -18,21 +19,18 @@ export const handler = async (event: ApiEvent) => {
     ddb.send(new GetCommand({ TableName: TABLE, Key: userProfileKey(userId) })),
   ]);
 
-  // ISO UTC strings sort correctly as plain text, so string comparison is enough.
-  // A missing date means that side of the window is unbounded.
+  // Where the org is in its application window (a missing date means that side is unbounded).
   const now = new Date().toISOString();
-  const openAt: string | null | undefined = org.Item?.applicationsOpenAt;
-  const closeAt: string | null | undefined = org.Item?.applicationsCloseAt;
+  const windowState = org.Item ? applicationWindow(org.Item, now) : "open";
 
   // A not-yet-open org is hidden from the list, so treat it exactly like a nonexistent org.
-  const notOpenYet = Boolean(openAt && now < openAt);
-  if (!org.Item || org.Item.status !== "active" || notOpenYet) {
+  if (!org.Item || org.Item.status !== "active" || windowState === "not-open-yet") {
     return json(404, { error: "Org not found" });
   }
   if (!profile.Item) {
     return json(400, { error: "Profile not found" });
   }
-  if (closeAt && now >= closeAt) {
+  if (windowState === "closed") {
     return json(403, { error: "Applications are closed" });
   }
 

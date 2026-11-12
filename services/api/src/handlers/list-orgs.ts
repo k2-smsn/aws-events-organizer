@@ -2,7 +2,8 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
-import { MEMBER_PREFIX, userPk } from "../lib/keys";
+import { applicationWindow } from "../lib/application-window";
+import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // An org whose application window has not opened yet is visible only to admins and to
@@ -11,21 +12,19 @@ export const handler = async (event: ApiEvent) => {
   const { userId, groups } = getCaller(event);
   const isAdmin = groups.includes("admin");
 
-  // Query the GSI2 partition "ORGS". Results come back sorted by GSI2SK (lowercase name).
+  // Query the GSI2 partition ORGS_PK. Results come back sorted by GSI2SK (lowercase name).
   const result = await ddb.send(
     new QueryCommand({
       TableName: TABLE,
       IndexName: "GSI2",
       KeyConditionExpression: "GSI2PK = :pk",
-      ExpressionAttributeValues: { ":pk": "ORGS" },
+      ExpressionAttributeValues: { ":pk": ORGS_PK },
     })
   );
   const items = result.Items ?? [];
 
-  // ISO UTC strings sort correctly as plain text, so string comparison is enough.
   const now = new Date().toISOString();
-  const notYetOpen = (o: Record<string, unknown>) =>
-    Boolean(o.applicationsOpenAt && now < (o.applicationsOpenAt as string));
+  const notYetOpen = (o: Record<string, unknown>) => applicationWindow(o, now) === "not-open-yet";
 
   // Orgs where the caller holds a role. Only looked up when it can change the result:
   // a non-admin and at least one hidden-by-window org in the list.
