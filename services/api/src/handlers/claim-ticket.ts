@@ -7,7 +7,8 @@ import { json } from "../lib/http";
 import { eventMetaKey, memberKey, ticketKey, tierKey } from "../lib/keys";
 import { isActiveMember } from "../lib/membership";
 import { effectivePrice } from "../lib/pricing";
-import { claimItems, refreshSoldOut } from "../lib/ticket-claim";
+import { syncSoldOut } from "../lib/sold-out";
+import { claimItems } from "../lib/ticket-claim";
 import { claimFailure, holdWindow, parseClaimBody, refundableUntil } from "../lib/ticket-rules";
 
 // A transaction that fails only because another one touches the same item at that instant is retried.
@@ -146,11 +147,12 @@ export const handler = async (event: ApiEvent) => {
   if (hold) return json(201, holdBody(eventId, tierId, price.priceCents, hold.expiresAt));
 
   // The free ticket is committed. The sold-out badge is best effort: a failure here must not fail the claim.
+  // The flag was false when we read the event, so the sync writes only if this claim filled the last tier.
   if (ev.soldOut !== true) {
     try {
-      await refreshSoldOut(eventId);
+      await syncSoldOut(eventId, false);
     } catch (err) {
-      console.error("refreshSoldOut failed", err);
+      console.error("syncSoldOut failed", err);
     }
   }
 

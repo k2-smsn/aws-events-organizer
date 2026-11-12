@@ -3,7 +3,8 @@ import { eventTierUpdate, tierUpdate } from "../src/lib/draft-event";
 import { recallItems } from "../src/lib/event-recall";
 import { jobDoneUpdate, recallCancelItems, refundPendingUpdate, ticketsQuery } from "../src/lib/recall-rules";
 import { expiredHoldsQuery, releaseHoldItems } from "../src/lib/hold-release";
-import { claimItems, soldOutUpdateInput } from "../src/lib/ticket-claim";
+import { claimItems } from "../src/lib/ticket-claim";
+import { releaseTierSlot } from "../src/lib/tier-counters";
 import { soldOutSyncInput } from "../src/lib/sold-out";
 import { cancelFreeItems } from "../src/lib/ticket-cancel";
 import { ttlReleaseItems } from "../src/lib/ttl-release";
@@ -98,9 +99,8 @@ describe("reserved words", () => {
     }
   });
 
-  it("sold-out update uses no bare reserved word", () => {
-    const input = soldOutUpdateInput("e");
-    for (const expression of [input.UpdateExpression, input.ConditionExpression]) expect(unaliasedReserved(expression), expression).toEqual([]);
+  it("tier slot release uses no bare reserved word", () => {
+    for (const expression of expressionsOf(releaseTierSlot("e", "t").Update as unknown as Record<string, unknown>)) expect(unaliasedReserved(expression), expression).toEqual([]);
   });
 
   it("draft tier-change expressions use no bare reserved word", () => {
