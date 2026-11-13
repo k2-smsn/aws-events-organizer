@@ -1,6 +1,15 @@
 resource "aws_apigatewayv2_api" "main" {
   name          = "org-events-api-dev-tf"
   protocol_type = "HTTP"
+
+  # Lets the browser app call the API from another address (CORS). API Gateway answers the browser's preflight
+  # (OPTIONS) check itself from this block. The CloudFront address is added when the app is hosted (F3).
+  cors_configuration {
+    allow_origins = ["http://localhost:5173"]
+    allow_methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+    allow_headers = ["authorization", "content-type"]
+    max_age       = 3600
+  }
 }
 
 # Stage: $default with auto-deploy
