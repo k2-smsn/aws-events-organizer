@@ -34,6 +34,19 @@ export type Tier = {
   earlyBirdUntil: string | null;
 };
 
+export type TicketStatus = "held" | "confirmed" | "cancelled" | "refund_pending" | "refunded";
+
+// The viewer's own ticket on one event (GET /events/{eventId} -> myTicket).
+export type MyTicket = {
+  tierId: string;
+  status: TicketStatus;
+  pricePaidCents: number; // for a held ticket: the amount still to be paid
+  holdExpiresAt?: string; // held only
+  refundableUntil?: string;
+  cancelledAt?: string;
+  canCancel: boolean;
+};
+
 export type EventDetail = {
   eventId: string;
   orgId: string;
@@ -48,7 +61,60 @@ export type EventDetail = {
   refundPolicy?: RefundPolicy;
   soldOut: boolean;
   canManage: boolean;
+  myTicket: MyTicket | null;
   recalledAt?: string;
   recallReason?: string;
   tiers: Tier[];
 };
+
+// One row of GET /me/tickets
+export type TicketRow = {
+  eventId: string;
+  orgId: string;
+  orgName: string | null;
+  title: string | null;
+  location: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  eventStatus: EventStatus | null;
+  tierId: string;
+  tierName: string | null;
+  status: TicketStatus;
+  pricePaidCents: number; // for a held ticket: the amount still to be paid
+  holdExpiresAt?: string;
+  refundableUntil?: string;
+  createdAt: string;
+  confirmedAt?: string;
+  cancelledAt?: string;
+  canCancel: boolean;
+};
+
+export type TicketList = { tickets: TicketRow[]; nextCursor: string | null };
+
+// The answer of POST /events/{eventId}/tickets: free = confirmed at once, paid = a timed hold.
+export type ClaimResult = { eventId: string; tierId: string; status: "confirmed" | "held"; holdExpiresAt?: string };
+
+export type Org = {
+  orgId: string;
+  name: string;
+  description: string;
+  status: string;
+  applicationsOpenAt: string | null;
+  applicationsCloseAt: string | null;
+};
+
+export type OrgList = { orgs: Org[] };
+
+export type Membership = {
+  orgId: string;
+  orgName: string | null;
+  status: "pending" | "approved" | "rejected";
+  appliedAt: string;
+  decidedAt: string | null;
+  roleId: string | null;
+  roleTitle: string | null;
+  isDirector: boolean;
+  permissions: string[];
+};
+
+export type MembershipList = { memberships: Membership[] };
