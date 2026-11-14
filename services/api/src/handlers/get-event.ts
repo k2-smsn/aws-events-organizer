@@ -4,6 +4,7 @@ import { ddb, TABLE } from "../lib/db";
 import { canOpenEvent } from "../lib/event-access";
 import { getViewer } from "../lib/event-view";
 import { json } from "../lib/http";
+import { toMyTicket } from "../lib/my-ticket";
 import { eventMetaKey, eventPk, holdPk, orgMetaKey, recallJobKey, ticketKey, TIER_PREFIX } from "../lib/keys";
 import { availableTickets, effectivePrice } from "../lib/pricing";
 import type { TierSummaryItem } from "../lib/tier-rules";
@@ -26,13 +27,13 @@ export const handler = async (event: ApiEvent) => {
 
   const orgId = ev.orgId as string;
   const visibility = ev.visibility as "public" | "members" | "both";
-  const viewer = await getViewer(orgId, userId, now);
-  // Only a recalled event needs the ticket check (one consistent read, and only for viewers who are not managers).
-  let hasTicket = false;
-  if (!viewer.canManage && ev.status === "recalled") {
-    const own = await ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true }));
-    hasTicket = own.Item !== undefined;
-  }
+  // The viewer's membership and the viewer's own ticket record, read at the same time. The ticket read is
+  // consistent: a ticket claimed a moment ago must show. It decides who may open a recalled event AND fills myTicket.
+  const [viewer, own] = await Promise.all([
+    getViewer(orgId, userId, now),
+    ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true })),
+  ]);
+  const hasTicket = own.Item !== undefined;
   // For managers of a recalled event: where the processing of its tickets stands (null: no job item, e.g. a hand-made recall).
   let recallJob: { status: unknown; processedAt?: unknown; counts?: unknown } | null = null;
   if (viewer.canManage && ev.status === "recalled") {
@@ -125,6 +126,8 @@ export const handler = async (event: ApiEvent) => {
     refundPolicy: ev.refundPolicy,
     soldOut: ev.soldOut === true,
     canManage: viewer.canManage,
+    // The viewer's own ticket for this event (null if none or an expired hold): the page decides which buttons to show.
+    myTicket: toMyTicket(own.Item, ev, now),
     createdAt: ev.createdAt,
     updatedAt: ev.updatedAt,
     // A recalled event says when and why; who recalled it is for managers only.

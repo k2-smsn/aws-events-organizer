@@ -3,7 +3,9 @@ import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
 import { EventDetailPage } from "./pages/EventDetailPage";
 import { EventsPage } from "./pages/EventsPage";
+import { MyTicketsPage } from "./pages/MyTicketsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { OrgsPage } from "./pages/OrgsPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SignUpPage } from "./pages/SignUpPage";
 
@@ -17,6 +19,8 @@ const App = () => (
         <Route element={<RequireAuth />}>
           <Route path="/" element={<EventsPage />} />
           <Route path="/events/:eventId" element={<EventDetailPage />} />
+          <Route path="/tickets" element={<MyTicketsPage />} />
+          <Route path="/orgs" element={<OrgsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
