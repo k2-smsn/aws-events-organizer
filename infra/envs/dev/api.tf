@@ -3,9 +3,9 @@ resource "aws_apigatewayv2_api" "main" {
   protocol_type = "HTTP"
 
   # Lets the browser app call the API from another address (CORS). API Gateway answers the browser's preflight
-  # (OPTIONS) check itself from this block. The CloudFront address is added when the app is hosted (F3).
+  # (OPTIONS) check itself from this block. Allowed origins: the local dev server and the hosted web app.
   cors_configuration {
-    allow_origins = ["http://localhost:5173"]
+    allow_origins = ["http://localhost:5173", "https://${aws_cloudfront_distribution.web.domain_name}"]
     allow_methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
     allow_headers = ["authorization", "content-type"]
     max_age       = 3600

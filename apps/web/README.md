@@ -17,3 +17,13 @@ Set-Content -Path C:\webDev\org-events\apps\web\.env.local -Value $envText -Enco
 - `npm install` (first time)
 - `npm run dev` : http://localhost:5173 (the port is fixed because the API's CORS setting allows exactly this address)
 - `npm run typecheck`, `npm test`, `npm run build` (output in `dist/`)
+
+## Hosting (S3 + CloudFront)
+
+The built app is hosted from a private S3 bucket behind CloudFront (`infra/envs/dev/web.tf`). To publish a new version:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\webDev\org-events\scripts\deploy-web.ps1
+```
+
+It builds the app, uploads it (hashed files first, `index.html` last), refreshes CloudFront and checks the live site. The site address is `terraform output web_url`. Old hashed files stay in the bucket on purpose (a visitor with an old page open may still need them); they are tiny.

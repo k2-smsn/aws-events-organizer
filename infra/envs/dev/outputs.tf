@@ -17,3 +17,15 @@ output "table_name" {
 output "table_arn" {
   value = aws_dynamodb_table.main.arn
 }
+
+output "web_url" {
+  value = "https://${aws_cloudfront_distribution.web.domain_name}"
+}
+
+output "web_bucket" {
+  value = aws_s3_bucket.web.id
+}
+
+output "web_distribution_id" {
+  value = aws_cloudfront_distribution.web.id
+}
