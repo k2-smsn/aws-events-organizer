@@ -83,3 +83,13 @@ export const releasedGuardKey = (eventId: string, userId: string, holdExpiresAt:
 // processor (its insertion appears in the table stream) and the record of the processing (pending -> done).
 export const RECALL_PREFIX = "RECALL#";
 export const recallJobKey = (eventId: string) => ({ PK: `${RECALL_PREFIX}${eventId}`, SK: "JOB" });
+
+// A payment: PAYMENT#paymentId / META. paymentId is also the reference_number sent to PayMongo, so a webhook can find
+// its payment (and through it the ticket) from that one value. The student's ticket points back to it (ticket.paymentId).
+export const PAYMENT_PREFIX = "PAYMENT#";
+export const paymentKey = (paymentId: string) => ({ PK: `${PAYMENT_PREFIX}${paymentId}`, SK: "META" });
+
+// Sparse GSI1 attributes: only a payment that is waiting for a refund carries them, so this partition lists exactly those
+// (oldest first). The refund worker of the next step reads it.
+export const NEEDS_REFUND_PK = "PAYMENTS#needs_refund";
+export const needsRefundGsi1 = (since: string, paymentId: string) => ({ GSI1PK: NEEDS_REFUND_PK, GSI1SK: `${since}#${paymentId}` });

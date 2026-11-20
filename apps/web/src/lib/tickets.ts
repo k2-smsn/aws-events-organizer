@@ -25,6 +25,36 @@ export const tierAction = (event: EventDetail, tier: Tier, nowMs: number): TierA
   return { kind: "buy", label: tier.priceCents === 0 ? "Get ticket" : `Reserve for ${formatPrice(tier.priceCents)}` };
 };
 
+// ---- Coming back from PayMongo ----
+// PayMongo sends the student back to the event page with ?checkout=success or ?checkout=cancelled. That is only a
+// message for the student: the ticket is confirmed by the webhook, never by this address.
+export type CheckoutReturn = "success" | "cancelled" | null;
+export const checkoutReturn = (search: string): CheckoutReturn => {
+  const value = new URLSearchParams(search).get("checkout");
+  return value === "success" || value === "cancelled" ? value : null;
+};
+
+// After a success return the page asks again every PAYMENT_POLL_MS while the ticket is still held, for at most PAYMENT_POLL_LIMIT_MS.
+export const PAYMENT_POLL_MS = 2000;
+export const PAYMENT_POLL_LIMIT_MS = 90_000;
+
+export const payLabel = (amountCents: number, busy: boolean): string => (busy ? "Opening payment..." : `Pay ${formatPrice(amountCents)}`);
+
+// The message under the event title after the student comes back from PayMongo (null = nothing to say).
+export type CheckoutNotice = { tone: "green" | "amber"; text: string };
+export const checkoutNotice = (returned: CheckoutReturn, ticket: MyTicket | null): CheckoutNotice | null => {
+  if (returned === "success") {
+    if (ticket?.status === "confirmed") return { tone: "green", text: "Payment received. Your ticket is confirmed." };
+    if (ticket?.status === "held") return { tone: "amber", text: "Payment received. Confirming your ticket, this usually takes a few seconds..." };
+    return {
+      tone: "amber",
+      text: "We could not match your payment to a ticket (your hold may have ended while you paid). Please do not pay again: your payment is recorded and will be reviewed for a refund.",
+    };
+  }
+  if (returned === "cancelled" && ticket?.status === "held") return { tone: "amber", text: "Payment cancelled. Your ticket is still on hold until the timer runs out." };
+  return null;
+};
+
 // Time left of a hold (never negative) and its m:ss text.
 export const msLeft = (iso: string, nowMs: number): number => Math.max(0, new Date(iso).getTime() - nowMs);
 

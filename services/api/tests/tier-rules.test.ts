@@ -74,8 +74,8 @@ describe("nameTaken", () => {
 
 describe("tier body schema", () => {
   it("accepts a valid tier and trims the name", () => {
-    const r = parseBody(JSON.stringify({ name: "  VIP ", capacity: 5, nonMemberPriceCents: 100 }), tierBodySchema);
-    expect(r).toEqual({ ok: true, data: { name: "VIP", capacity: 5, nonMemberPriceCents: 100 } });
+    const r = parseBody(JSON.stringify({ name: "  VIP ", capacity: 5, nonMemberPriceCents: 2500 }), tierBodySchema);
+    expect(r).toEqual({ ok: true, data: { name: "VIP", capacity: 5, nonMemberPriceCents: 2500 } });
   });
   it("rejects unknown keys", () => {
     const r = parseBody(JSON.stringify({ name: "VIP", capacity: 5, taken: 3 }), tierBodySchema);
@@ -91,7 +91,7 @@ describe("tier body schema", () => {
 });
 
 describe("set visibility schema", () => {
-  const good = { visibility: "both", tiers: [{ tierId: "a", memberPriceCents: 1, nonMemberPriceCents: 2 }] };
+  const good = { visibility: "both", tiers: [{ tierId: "a", memberPriceCents: 2500, nonMemberPriceCents: 3000 }] };
   it("accepts a valid body", () => {
     expect(parseBody(JSON.stringify(good), setVisibilitySchema).ok).toBe(true);
   });

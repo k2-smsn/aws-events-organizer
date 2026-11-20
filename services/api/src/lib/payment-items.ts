@@ -1,0 +1,228 @@
+import type { TransactWriteCommandInput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
+import { TABLE } from "./db";
+import { eventMetaKey, needsRefundGsi1, paymentKey, ticketKey, tierKey } from "./keys";
+import type { RefundReason } from "./payment-rules";
+
+type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
+
+// The two ids PayMongo gives a payment (pay_xxx to refund it, cs_xxx for the checkout page) as extra SET clauses. Both
+// are optional: the webhook may not carry them. Shared by every update that records a webhook outcome.
+const paymongoIdParts = (p: { paymongoPaymentId: string | null; checkoutSessionId: string | null }) => {
+  const sets: string[] = [];
+  const names: Record<string, string> = {};
+  const values: Record<string, unknown> = {};
+  if (p.paymongoPaymentId) {
+    sets.push("#pmPaymentId = :pmPaymentId");
+    names["#pmPaymentId"] = "paymongoPaymentId";
+    values[":pmPaymentId"] = p.paymongoPaymentId;
+  }
+  if (p.checkoutSessionId) {
+    sets.push("#sessionId = :sessionId");
+    names["#sessionId"] = "checkoutSessionId";
+    values[":sessionId"] = p.checkoutSessionId;
+  }
+  return { sets, names, values };
+};
+
+// ---- Starting a payment ----
+
+// Positions of the two items in the start transaction.
+export const START_ITEM = { payment: 0, ticket: 1 } as const;
+
+export type StartParams = {
+  paymentId: string;
+  eventId: string;
+  orgId: string;
+  userId: string;
+  tierId: string;
+  amountCents: number;
+  holdExpiresAt: string;
+  now: string;
+};
+
+// The payment is created and linked to the held ticket in ONE transaction, so a double click can never make two payments.
+//   0 payment: new item (status pending). Its id is the reference_number PayMongo will send back.
+//   1 ticket:  ticket.paymentId = this payment, only while it is STILL the same live hold and has no payment yet.
+// "status" is a DynamoDB reserved word, so every attribute name is an alias (tests/expressions.test.ts checks this).
+export const startPaymentItems = (p: StartParams): TransactItem[] => [
+  {
+    Put: {
+      TableName: TABLE,
+      Item: {
+        ...paymentKey(p.paymentId),
+        paymentId: p.paymentId,
+        eventId: p.eventId,
+        orgId: p.orgId,
+        userId: p.userId,
+        tierId: p.tierId,
+        amountCents: p.amountCents,
+        currency: "PHP",
+        holdExpiresAt: p.holdExpiresAt,
+        status: "pending",
+        createdAt: p.now,
+        updatedAt: p.now,
+      },
+      ConditionExpression: "attribute_not_exists(PK)",
+    },
+  },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: ticketKey(p.eventId, p.userId),
+      UpdateExpression: "SET #paymentId = :paymentId",
+      ConditionExpression: "#status = :held AND #holdExpiresAt = :seen AND attribute_not_exists(#paymentId)",
+      ExpressionAttributeNames: { "#paymentId": "paymentId", "#status": "status", "#holdExpiresAt": "holdExpiresAt" },
+      ExpressionAttributeValues: { ":paymentId": p.paymentId, ":held": "held", ":seen": p.holdExpiresAt },
+    },
+  },
+];
+
+// Remembers the checkout page PayMongo made (only while the payment is still pending).
+export const sessionSavedUpdate = (p: { paymentId: string; sessionId: string; checkoutUrl: string; now: string }): UpdateCommandInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: "SET #sessionId = :sessionId, #checkoutUrl = :checkoutUrl, #updatedAt = :now",
+  ConditionExpression: "#status = :pending",
+  ExpressionAttributeNames: { "#sessionId": "checkoutSessionId", "#checkoutUrl": "checkoutUrl", "#updatedAt": "updatedAt", "#status": "status" },
+  ExpressionAttributeValues: { ":sessionId": p.sessionId, ":checkoutUrl": p.checkoutUrl, ":now": p.now, ":pending": "pending" },
+});
+
+// ---- Confirming a payment (the verified "paid" webhook) ----
+
+// Positions of the four items in the confirm transaction.
+export const CONFIRM_ITEM = { payment: 0, ticket: 1, tier: 2, event: 3 } as const;
+
+export type ConfirmParams = {
+  paymentId: string;
+  eventId: string;
+  userId: string;
+  tierId: string;
+  paymongoPaymentId: string | null;
+  checkoutSessionId: string | null;
+  now: string;
+};
+
+// The held ticket becomes a confirmed ticket, the slot becomes a sale, the payment becomes paid. All four or none:
+//   0 payment: pending -> paid (a second delivery of the same webhook fails here, which is how duplicates are spotted)
+//   1 ticket:  held -> confirmed, only if it is still the hold THIS payment was started for; the hold's ttl and GSI3 keys go
+//              (so the TTL backstop and the lazy release can no longer touch it). Not time-checked on purpose: a hold that
+//              ran out but has not been released yet still owns its slot, so the student who paid keeps it.
+//   2 tier:    sold + 1, guarded by sold < taken (the slot is already counted in taken since the hold; never sell a slot that
+//              is not held)
+//   3 event:   ConditionCheck that the event is still published (a recalled event refunds instead; nothing is written)
+export const confirmItems = (p: ConfirmParams): TransactItem[] => {
+  const ids = paymongoIdParts(p);
+  return [
+    {
+      Update: {
+        TableName: TABLE,
+        Key: paymentKey(p.paymentId),
+        UpdateExpression: `SET ${["#status = :paid", "#paidAt = :now", "#updatedAt = :now", ...ids.sets].join(", ")}`,
+        ConditionExpression: "#status = :pending",
+        ExpressionAttributeNames: { "#status": "status", "#paidAt": "paidAt", "#updatedAt": "updatedAt", ...ids.names },
+        ExpressionAttributeValues: { ":paid": "paid", ":pending": "pending", ":now": p.now, ...ids.values },
+      },
+    },
+    {
+      Update: {
+        TableName: TABLE,
+        Key: ticketKey(p.eventId, p.userId),
+        // "ttl" is reserved, so it is aliased here too.
+        UpdateExpression: "SET #status = :confirmed, #confirmedAt = :now REMOVE #ttl, #gsi3pk, #gsi3sk",
+        ConditionExpression: "#status = :held AND #paymentId = :paymentId",
+        ExpressionAttributeNames: {
+          "#status": "status",
+          "#confirmedAt": "confirmedAt",
+          "#ttl": "ttl",
+          "#gsi3pk": "GSI3PK",
+          "#gsi3sk": "GSI3SK",
+          "#paymentId": "paymentId",
+        },
+        ExpressionAttributeValues: { ":confirmed": "confirmed", ":held": "held", ":now": p.now, ":paymentId": p.paymentId },
+      },
+    },
+    {
+      Update: {
+        TableName: TABLE,
+        Key: tierKey(p.eventId, p.tierId),
+        UpdateExpression: "SET #sold = #sold + :one",
+        ConditionExpression: "#sold < #taken",
+        ExpressionAttributeNames: { "#sold": "sold", "#taken": "taken" },
+        ExpressionAttributeValues: { ":one": 1 },
+      },
+    },
+    {
+      ConditionCheck: {
+        TableName: TABLE,
+        Key: eventMetaKey(p.eventId),
+        ConditionExpression: "#status = :published",
+        ExpressionAttributeNames: { "#status": "status" },
+        ExpressionAttributeValues: { ":published": "published" },
+      },
+    },
+  ];
+};
+
+export type ConfirmFailure = "duplicate" | "conflict" | Exclude<RefundReason, "amount_mismatch">;
+
+// Why a cancelled confirm transaction failed, from its per-item codes. Priority: the payment was already handled (then
+// nothing else matters) > the hold is gone > the event is not published > the counters are wrong.
+// "conflict" = no condition was false: another transaction was touching the same item, so just try again.
+export const confirmFailure = (codes: readonly (string | undefined)[]): ConfirmFailure => {
+  const failed = (i: number) => codes[i] === "ConditionalCheckFailed";
+  if (failed(CONFIRM_ITEM.payment)) return "duplicate";
+  if (failed(CONFIRM_ITEM.ticket)) return "no_hold";
+  if (failed(CONFIRM_ITEM.event)) return "event_not_published";
+  if (failed(CONFIRM_ITEM.tier)) return "counters";
+  return "conflict";
+};
+
+// ---- A verified payment that cannot be turned into a ticket ----
+
+// The payment is real money we hold but cannot give a ticket for (the hold was released or expired before the payment
+// arrived, the event was recalled, ...). It is flagged for the refund step: status needs_refund, with the sparse GSI1 keys
+// that list such payments oldest first. Only a still-pending payment can be flagged.
+export const needsRefundUpdate = (p: {
+  paymentId: string;
+  reason: RefundReason;
+  paymongoPaymentId: string | null;
+  checkoutSessionId: string | null;
+  now: string;
+}): UpdateCommandInput => {
+  const gsi = needsRefundGsi1(p.now, p.paymentId);
+  const ids = paymongoIdParts(p);
+  const sets = ["#status = :needs", "#reason = :reason", "#updatedAt = :now", "#gsi1pk = :gsi1pk", "#gsi1sk = :gsi1sk", ...ids.sets];
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: `SET ${sets.join(", ")}`,
+    ConditionExpression: "#status = :pending",
+    ExpressionAttributeNames: {
+      "#status": "status",
+      "#reason": "refundReason",
+      "#updatedAt": "updatedAt",
+      "#gsi1pk": "GSI1PK",
+      "#gsi1sk": "GSI1SK",
+      ...ids.names,
+    },
+    ExpressionAttributeValues: {
+      ":needs": "needs_refund",
+      ":pending": "pending",
+      ":reason": p.reason,
+      ":now": p.now,
+      ":gsi1pk": gsi.GSI1PK,
+      ":gsi1sk": gsi.GSI1SK,
+      ...ids.values,
+    },
+  };
+};
+
+// A SECOND PayMongo payment arrived for a payment we already settled with a different pay_ id (should never happen: one
+// checkout page takes one payment). It is recorded so the refund step can return it. ADD on a set is idempotent.
+export const extraPaymentUpdate = (p: { paymentId: string; paymongoPaymentId: string; now: string }): UpdateCommandInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: "ADD #extra :extra SET #updatedAt = :now",
+  ExpressionAttributeNames: { "#extra": "duplicatePaymentIds", "#updatedAt": "updatedAt" },
+  ExpressionAttributeValues: { ":extra": new Set([p.paymongoPaymentId]), ":now": p.now },
+});

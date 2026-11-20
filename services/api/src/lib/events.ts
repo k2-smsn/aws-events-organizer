@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parseDate } from "./dates";
 import { pricesFor, VISIBILITIES } from "./event-model";
 import { normalizeName } from "./keys";
+import { MIN_PAID_PRICE_CENTS } from "./payment-rules";
 
 // Validation for creating an event with its tiers.
 // Zod lives only in this file, roles.ts and org-names.ts.
@@ -17,7 +18,9 @@ const centavos = z
   .number()
   .int("must be a whole number of centavos")
   .min(0, "cannot be negative")
-  .max(10_000_000, "is too large");
+  .max(10_000_000, "is too large")
+  // A paid price must be payable online: 0 (free) or at least the minimum (PHP 20.00).
+  .refine((v) => v === 0 || v >= MIN_PAID_PRICE_CENTS, `must be 0 (free) or at least ${MIN_PAID_PRICE_CENTS} centavos (PHP ${MIN_PAID_PRICE_CENTS / 100})`);
 
 export const tierSchema = z.object({
   name: z.string().trim().min(1, "must be 1-60 characters").max(60, "must be 1-60 characters"),

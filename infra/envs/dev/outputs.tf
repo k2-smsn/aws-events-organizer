@@ -29,3 +29,7 @@ output "web_bucket" {
 output "web_distribution_id" {
   value = aws_cloudfront_distribution.web.id
 }
+
+output "paymongo_webhook_url" {
+  value = "${aws_apigatewayv2_api.main.api_endpoint}/webhooks/paymongo"
+}

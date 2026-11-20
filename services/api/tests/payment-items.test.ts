@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { needsRefundGsi1, paymentKey } from "../src/lib/keys";
+import { confirmFailure, confirmItems, CONFIRM_ITEM, extraPaymentUpdate, needsRefundUpdate, sessionSavedUpdate, startPaymentItems, START_ITEM } from "../src/lib/payment-items";
+import { unaliasedReserved } from "./reserved-words";
+
+const NOW = "2030-01-01T00:10:00.000Z";
+const F = "ConditionalCheckFailed";
+
+describe("transaction items", () => {
+  const start = startPaymentItems({ paymentId: "p1", eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", amountCents: 15000, holdExpiresAt: "h", now: NOW });
+  const confirm = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
+
+  it("start: creates a pending payment and links it to the same live hold, once", () => {
+    const put = start[START_ITEM.payment]!.Put!;
+    expect({ PK: put.Item!.PK, SK: put.Item!.SK }).toEqual(paymentKey("p1"));
+    expect(put.Item).toMatchObject({ status: "pending", amountCents: 15000, userId: "u1", eventId: "e1", tierId: "t1" });
+    expect(put.ConditionExpression).toBe("attribute_not_exists(PK)");
+    const upd = start[START_ITEM.ticket]!.Update!;
+    expect(upd.Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
+    expect(upd.ConditionExpression).toContain("attribute_not_exists(#paymentId)");
+    expect(upd.ExpressionAttributeValues).toMatchObject({ ":held": "held", ":seen": "h", ":paymentId": "p1" });
+  });
+
+  it("confirm: pays the payment, confirms the ticket, sells the slot, checks the event", () => {
+    expect(confirm).toHaveLength(4);
+    const [pay, ticket, tier, event] = [confirm[CONFIRM_ITEM.payment]!.Update!, confirm[CONFIRM_ITEM.ticket]!.Update!, confirm[CONFIRM_ITEM.tier]!.Update!, confirm[CONFIRM_ITEM.event]!.ConditionCheck!];
+    expect(pay.Key).toEqual(paymentKey("p1"));
+    expect(pay.ConditionExpression).toBe("#status = :pending");
+    expect(pay.ExpressionAttributeValues).toMatchObject({ ":paid": "paid", ":pmPaymentId": "pay_1", ":sessionId": "cs_1" });
+    expect(ticket.Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
+    expect(ticket.UpdateExpression).toContain("REMOVE #ttl, #gsi3pk, #gsi3sk");
+    expect(ticket.ConditionExpression).toBe("#status = :held AND #paymentId = :paymentId");
+    expect(tier.Key).toEqual({ PK: "EVENT#e1", SK: "TIER#t1" });
+    expect(tier.UpdateExpression).toBe("SET #sold = #sold + :one");
+    expect(tier.ConditionExpression).toBe("#sold < #taken");
+    expect(event.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+  });
+
+  it("confirm: leaves out the pay id and session id when the event did not carry them", () => {
+    const bare = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
+    const pay = bare[0]!.Update!;
+    expect(pay.UpdateExpression).toBe("SET #status = :paid, #paidAt = :now, #updatedAt = :now");
+    expect(Object.keys(pay.ExpressionAttributeValues!).sort()).toEqual([":now", ":paid", ":pending"]);
+  });
+
+  it("confirmFailure: names the first thing that went wrong", () => {
+    expect(confirmFailure([F, "None", "None", "None"])).toBe("duplicate");
+    expect(confirmFailure([F, F, F, F])).toBe("duplicate");
+    expect(confirmFailure(["None", F, "None", "None"])).toBe("no_hold");
+    expect(confirmFailure(["None", F, "None", F])).toBe("no_hold");
+    expect(confirmFailure(["None", "None", "None", F])).toBe("event_not_published");
+    expect(confirmFailure(["None", "None", F, "None"])).toBe("counters");
+    expect(confirmFailure(["None", "None", "None", "None"])).toBe("conflict");
+    expect(confirmFailure([undefined, undefined, undefined, undefined])).toBe("conflict");
+  });
+
+  it("needsRefundUpdate: flags a pending payment and lists it on the sparse GSI1", () => {
+    const u = needsRefundUpdate({ paymentId: "p1", reason: "no_hold", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
+    const gsi = needsRefundGsi1(NOW, "p1");
+    expect(u.Key).toEqual(paymentKey("p1"));
+    expect(u.ConditionExpression).toBe("#status = :pending");
+    expect(u.ExpressionAttributeValues).toMatchObject({ ":needs": "needs_refund", ":reason": "no_hold", ":gsi1pk": gsi.GSI1PK, ":gsi1sk": gsi.GSI1SK, ":pmPaymentId": "pay_1" });
+    expect(gsi.GSI1PK).toBe("PAYMENTS#needs_refund");
+  });
+
+  it("every expression aliases DynamoDB reserved words (status, ttl, ...)", () => {
+    const all = [
+      ...start.map((i) => i.Put ?? i.Update),
+      ...confirm.map((i) => i.Update ?? i.ConditionCheck),
+      sessionSavedUpdate({ paymentId: "p", sessionId: "s", checkoutUrl: "u", now: NOW }),
+      needsRefundUpdate({ paymentId: "p", reason: "counters", paymongoPaymentId: null, checkoutSessionId: null, now: NOW }),
+      extraPaymentUpdate({ paymentId: "p", paymongoPaymentId: "pay_2", now: NOW }),
+    ];
+    for (const part of all) {
+      for (const key of ["UpdateExpression", "ConditionExpression"] as const) {
+        const expr = (part as Record<string, unknown>)[key];
+        if (typeof expr === "string") expect(unaliasedReserved(expr), expr).toEqual([]);
+      }
+    }
+  });
+});
