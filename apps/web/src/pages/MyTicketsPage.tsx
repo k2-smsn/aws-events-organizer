@@ -5,7 +5,7 @@ import { useCancelTicket } from "../api/mutations";
 import { useMyTickets } from "../api/queries";
 import type { TicketRow } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
-import { Badge, ErrorBox, secondaryButton, Spinner } from "../components/ui";
+import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
 import { cancelConfirmText, cancelLabel, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
 
@@ -31,11 +31,19 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
         <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />
       </p>
     )}
-    {ticket.canCancel && (
-      <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
-        {cancelLabel(ticket.status)}
-      </button>
-    )}
+    <div className="flex flex-wrap gap-2">
+      {/* Paying happens on the event page: it asks the API for the PayMongo page. */}
+      {ticket.status === "held" && (
+        <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
+          Pay now
+        </Link>
+      )}
+      {ticket.canCancel && (
+        <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
+          {cancelLabel(ticket.status)}
+        </button>
+      )}
+    </div>
   </li>
 );
 

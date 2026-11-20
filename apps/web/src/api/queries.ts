@@ -1,4 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
 import type { EventDetail, EventList, MembershipList, OrgList, TicketList } from "./types";
 
@@ -19,11 +21,18 @@ export const useEvents = (past: boolean) =>
   });
 
 // GET /events/{eventId}
-export const useEvent = (eventId: string) =>
-  useQuery({
+// pollWhileHeld: the student just came back from paying. The ticket turns confirmed when PayMongo's webhook arrives
+// (a few seconds), so ask again every couple of seconds while the ticket is still "held", for at most a minute and a half.
+export const useEvent = (eventId: string, pollWhileHeld = false) => {
+  const [startedAt] = useState(() => Date.now());
+  return useQuery({
     queryKey: ["event", eventId],
     queryFn: () => apiFetch<EventDetail>(`/events/${encodeURIComponent(eventId)}`),
+    refetchInterval: pollWhileHeld
+      ? (query) => (query.state.data?.myTicket?.status === "held" && Date.now() - startedAt < PAYMENT_POLL_LIMIT_MS ? PAYMENT_POLL_MS : false)
+      : false,
   });
+};
 
 // GET /me/tickets: the caller's tickets, soonest event first (past = latest first), 20 at a time.
 // The list reads an eventually consistent index, so a ticket claimed a second ago may take a moment to show.

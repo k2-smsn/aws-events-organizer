@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./client";
-import type { ClaimResult } from "./types";
+import type { CheckoutResult, ClaimResult } from "./types";
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
 // (sold-out badges) are out of date: mark them stale so they are fetched again.
@@ -27,6 +27,17 @@ export const useCancelTicket = () => {
   return useMutation({
     mutationFn: (eventId: string) => apiFetch<unknown>(`/events/${encodeURIComponent(eventId)}/tickets`, { method: "DELETE" }),
     onSettled: (_data, _err, eventId) => refreshTicketData(queryClient, eventId),
+  });
+};
+
+// POST /events/{eventId}/tickets/checkout: asks the API for the PayMongo page that pays the student's held ticket.
+// The caller sends the browser to checkoutUrl. Only an error refreshes the page data (the hold may have ended);
+// after a success the browser leaves, and the ticket is confirmed by PayMongo's webhook, not by this call.
+export const useStartCheckout = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (eventId: string) => apiFetch<CheckoutResult>(`/events/${encodeURIComponent(eventId)}/tickets/checkout`, { method: "POST" }),
+    onError: (_err, eventId) => refreshTicketData(queryClient, eventId),
   });
 };
 

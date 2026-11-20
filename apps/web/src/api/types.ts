@@ -94,6 +94,9 @@ export type TicketList = { tickets: TicketRow[]; nextCursor: string | null };
 // The answer of POST /events/{eventId}/tickets: free = confirmed at once, paid = a timed hold.
 export type ClaimResult = { eventId: string; tierId: string; status: "confirmed" | "held"; holdExpiresAt?: string };
 
+// The answer of POST /events/{eventId}/tickets/checkout: the PayMongo page to send the browser to.
+export type CheckoutResult = { checkoutUrl: string; holdExpiresAt: string };
+
 export type Org = {
   orgId: string;
   name: string;

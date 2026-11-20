@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useCancelTicket, useClaimTicket } from "../api/mutations";
+import { useCancelTicket, useClaimTicket, useStartCheckout } from "../api/mutations";
 import { useEvent } from "../api/queries";
 import type { EventDetail, Tier } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
-import { cancelConfirmText, cancelLabel, isActiveTicket, tierAction } from "../lib/tickets";
+import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
 
 const priceText = (tier: Tier): string => {
   if (tier.priceCents === null) return "Not available to you";
@@ -26,7 +26,21 @@ const availabilityText = (tier: Tier): string => {
 };
 
 // The viewer's own ticket for this event, with what they can do about it.
-const YourTicket = ({ event, onCancel, onExpired, busy }: { event: EventDetail; onCancel: () => void; onExpired: () => void; busy: boolean }) => {
+const YourTicket = ({
+  event,
+  onCancel,
+  onPay,
+  onExpired,
+  busy,
+  paying,
+}: {
+  event: EventDetail;
+  onCancel: () => void;
+  onPay: () => void;
+  onExpired: () => void;
+  busy: boolean;
+  paying: boolean;
+}) => {
   const ticket = event.myTicket;
   if (!ticket) return null;
   const tierName = event.tiers.find((t) => t.tierId === ticket.tierId)?.name ?? "your tier";
@@ -38,9 +52,8 @@ const YourTicket = ({ event, onCancel, onExpired, busy }: { event: EventDetail; 
         <p className="text-sm">Amount due: {formatPrice(ticket.pricePaidCents)}</p>
         <p className="text-sm">{ticket.holdExpiresAt && <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />}</p>
         <div className="flex flex-wrap gap-2">
-          {/* Payments arrive with Step 8; until then a hold can only be released or left to expire. */}
-          <button type="button" className={primaryButton} disabled title="Online payment is not available yet">
-            Pay (coming soon)
+          <button type="button" className={primaryButton} disabled={busy} onClick={onPay}>
+            {payLabel(ticket.pricePaidCents, paying)}
           </button>
           {ticket.canCancel && (
             <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
@@ -82,9 +95,11 @@ const YourTicket = ({ event, onCancel, onExpired, busy }: { event: EventDetail; 
 // One event: details, the price THIS viewer pays per tier, how many tickets are left, and the viewer's own ticket.
 export const EventDetailPage = () => {
   const { eventId = "" } = useParams();
-  const { data: event, error, isPending } = useEvent(eventId);
+  const returned = checkoutReturn(useLocation().search);
+  const { data: event, error, isPending } = useEvent(eventId, returned === "success");
   const claim = useClaimTicket();
   const cancel = useCancelTicket();
+  const pay = useStartCheckout();
   const queryClient = useQueryClient();
 
   // The countdown reached 0: reload now, and once more shortly after in case this computer's clock runs ahead of the server's.
@@ -112,16 +127,25 @@ export const EventDetailPage = () => {
 
   const now = Date.now();
   const started = new Date(event.startsAt).getTime() <= now;
-  const busy = claim.isPending || cancel.isPending;
-  const actionError = claim.error ?? cancel.error;
+  const busy = claim.isPending || cancel.isPending || pay.isPending;
+  const actionError = claim.error ?? cancel.error ?? pay.error;
+  const notice = checkoutNotice(returned, event.myTicket);
+
+  // Only one action's error is shown at a time: starting an action clears the errors of the other two.
+  const clearOthers = (current: { reset: () => void }) => [claim, cancel, pay].forEach((m) => m !== current && m.reset());
 
   const handleCancel = () => {
     if (!event.myTicket || !window.confirm(cancelConfirmText(event.myTicket.status))) return;
-    claim.reset();
+    clearOthers(cancel);
     cancel.mutate(eventId);
   };
+  // The server makes (or finds) the PayMongo page; the browser then leaves for it. A success return brings the student back here.
+  const handlePay = () => {
+    clearOthers(pay);
+    pay.mutate(eventId, { onSuccess: (result) => window.location.assign(result.checkoutUrl) });
+  };
   const handleClaim = (tierId: string) => {
-    cancel.reset();
+    clearOthers(claim);
     claim.mutate({ eventId, tierId });
   };
 
@@ -169,7 +193,15 @@ export const EventDetailPage = () => {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Tickets</h2>
         {actionError && <ErrorBox>{errorMessage(actionError)}</ErrorBox>}
-        <YourTicket event={event} onCancel={handleCancel} onExpired={reload} busy={busy} />
+        {notice && (
+          <div
+            className={`rounded-lg border p-4 text-sm ${notice.tone === "green" ? "border-green-300 bg-green-50" : "border-amber-300 bg-amber-50"}`}
+            role="status"
+          >
+            {notice.text}
+          </div>
+        )}
+        <YourTicket event={event} onCancel={handleCancel} onPay={handlePay} onExpired={reload} busy={busy} paying={pay.isPending} />
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {event.tiers.map((tier) => {
             const action = tierAction(event, tier, now);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventDetail, MyTicket, Tier } from "../src/api/types";
-import { cancelConfirmText, cancelLabel, formatCountdown, isActiveTicket, msLeft, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
+import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, formatCountdown, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
 
 const NOW = Date.parse("2030-06-15T12:00:00Z");
 
@@ -80,5 +80,30 @@ describe("labels", () => {
     expect(cancelLabel("confirmed")).toBe("Cancel ticket");
     expect(cancelConfirmText("held")).toContain("hold");
     expect(cancelConfirmText("confirmed")).toContain("Cancel this ticket");
+  });
+});
+
+describe("coming back from PayMongo", () => {
+  it("reads ?checkout= and ignores anything else", () => {
+    expect(checkoutReturn("?checkout=success")).toBe("success");
+    expect(checkoutReturn("?x=1&checkout=cancelled")).toBe("cancelled");
+    expect(checkoutReturn("?checkout=hacked")).toBeNull();
+    expect(checkoutReturn("")).toBeNull();
+  });
+  it("pay button text", () => {
+    expect(payLabel(15000, false)).toBe("Pay \u20B1150");
+    expect(payLabel(15000, true)).toBe("Opening payment...");
+  });
+  it("a success return: confirmed = green, still held = waiting, no ticket = do not pay again", () => {
+    expect(checkoutNotice("success", ticket({ status: "confirmed" }))).toMatchObject({ tone: "green" });
+    expect(checkoutNotice("success", ticket({ status: "held" }))?.text).toContain("Confirming");
+    for (const t of [null, ticket({ status: "cancelled" })]) {
+      expect(checkoutNotice("success", t)?.text).toContain("do not pay again");
+    }
+  });
+  it("a cancelled return only speaks while the hold is alive; no return says nothing", () => {
+    expect(checkoutNotice("cancelled", ticket({ status: "held" }))?.text).toContain("still on hold");
+    expect(checkoutNotice("cancelled", null)).toBeNull();
+    expect(checkoutNotice(null, ticket({ status: "held" }))).toBeNull();
   });
 });
