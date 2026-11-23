@@ -42,7 +42,8 @@ resource "aws_iam_role_policy" "process_recall" {
       },
       {
         # Query: all the tickets of the recalled event. GetItem: read one ticket again when it changed meanwhile.
-        # UpdateItem: ticket (cancelled / refund_pending), tier counters and the job item. DeleteItem: an unpaid hold
+        # UpdateItem: ticket (cancelled / refund_pending), a paid ticket's payment (flagged for a refund), tier counters and
+        # the job item. DeleteItem: an unpaid hold
         # is deleted (its release is a transaction of a delete and an update; a transaction has no IAM action of its own).
         Effect = "Allow"
         Action = [

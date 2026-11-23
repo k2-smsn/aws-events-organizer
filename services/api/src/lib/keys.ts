@@ -93,3 +93,9 @@ export const paymentKey = (paymentId: string) => ({ PK: `${PAYMENT_PREFIX}${paym
 // (oldest first). The refund worker of the next step reads it.
 export const NEEDS_REFUND_PK = "PAYMENTS#needs_refund";
 export const needsRefundGsi1 = (since: string, paymentId: string) => ({ GSI1PK: NEEDS_REFUND_PK, GSI1SK: `${since}#${paymentId}` });
+
+// GSI2 attributes of a payment that knows PayMongo's payment id (pay_xxx): PayMongo's refund updates name the payment only
+// by that id, so this lets the webhook find our payment from it. (GSI2 also lists published events; the PAYID# partition
+// is separate from theirs.)
+export const PAYID_PREFIX = "PAYID#";
+export const payIdGsi2 = (paymongoPaymentId: string) => ({ GSI2PK: `${PAYID_PREFIX}${paymongoPaymentId}`, GSI2SK: "PAYMENT" });

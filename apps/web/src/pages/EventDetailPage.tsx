@@ -8,7 +8,7 @@ import type { EventDetail, Tier } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
-import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
+import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, isActiveTicket, payLabel, refundNote, tierAction } from "../lib/tickets";
 
 const priceText = (tier: Tier): string => {
   if (tier.priceCents === null) return "Not available to you";
@@ -57,7 +57,7 @@ const YourTicket = ({
           </button>
           {ticket.canCancel && (
             <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
-              {cancelLabel(ticket.status)}
+              {cancelLabel(ticket)}
             </button>
           )}
         </div>
@@ -66,28 +66,33 @@ const YourTicket = ({
   }
 
   if (ticket.status === "confirmed") {
+    const note = refundNote(ticket);
     return (
       <div className="space-y-2 rounded-lg border border-green-300 bg-green-50 p-4">
         <p className="font-medium">You have a ticket ({tierName})</p>
         <p className="text-sm">{ticket.pricePaidCents === 0 ? "Free ticket" : `Paid ${formatPrice(ticket.pricePaidCents)}`}</p>
         {ticket.canCancel && (
           <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
-            {cancelLabel(ticket.status)}
+            {cancelLabel(ticket)}
           </button>
         )}
-        {!ticket.canCancel && ticket.pricePaidCents > 0 && <p className="text-sm text-slate-600">Cancelling a paid ticket needs a refund, which is not available yet.</p>}
+        {note && <p className="text-sm text-slate-600">{note}</p>}
       </div>
     );
   }
 
   if (ticket.status === "refund_pending") {
-    return <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">Your refund for the {tierName} ticket is being processed.</div>;
+    return (
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+        Your refund of {formatPrice(ticket.pricePaidCents)} for the {tierName} ticket is being processed. It can take a few days to reach you.
+      </div>
+    );
   }
 
   // cancelled or refunded: a history note; a new ticket can be bought below
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
-      {ticket.status === "refunded" ? "Your ticket was refunded." : `Your ticket was cancelled${ticket.cancelledAt ? ` on ${formatDateTime(ticket.cancelledAt)}` : ""}.`}
+      {ticket.status === "refunded" ? "Your ticket was refunded. The money can take a few days to reach you." : `Your ticket was cancelled${ticket.cancelledAt ? ` on ${formatDateTime(ticket.cancelledAt)}` : ""}.`}
     </div>
   );
 };
@@ -135,7 +140,7 @@ export const EventDetailPage = () => {
   const clearOthers = (current: { reset: () => void }) => [claim, cancel, pay].forEach((m) => m !== current && m.reset());
 
   const handleCancel = () => {
-    if (!event.myTicket || !window.confirm(cancelConfirmText(event.myTicket.status))) return;
+    if (!event.myTicket || !window.confirm(cancelConfirmText(event.myTicket))) return;
     clearOthers(cancel);
     cancel.mutate(eventId);
   };

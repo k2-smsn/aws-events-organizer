@@ -9,7 +9,7 @@ vi.mock("../src/lib/db", async (importOriginal) => ({
 }));
 vi.mock("../src/lib/sold-out", () => ({ syncSoldOut }));
 
-import { processPaidEvent } from "../src/lib/payment-webhook";
+import { processPaidEvent, processRefundEvent } from "../src/lib/payment-webhook";
 
 const NOW = "2030-01-01T00:10:00.000Z";
 const F = "ConditionalCheckFailed";
@@ -99,5 +99,41 @@ describe("processPaidEvent", () => {
   it("a real failure is thrown so PayMongo retries", async () => {
     send.mockResolvedValueOnce({ Item: pending }).mockRejectedValueOnce(new Error("throttled"));
     await expect(processPaidEvent(paid, NOW)).rejects.toThrow("throttled");
+  });
+});
+
+describe("processRefundEvent", () => {
+  const refund = { paymongoPaymentId: "pay_1", refundId: "ref_1", status: "succeeded" };
+
+  beforeEach(() => {
+    send.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("finds the payment by PayMongo's pay_ id (GSI2) and records the new status", async () => {
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }] }).mockResolvedValueOnce({});
+    expect(await processRefundEvent(refund, NOW)).toBe("recorded");
+    const query = send.mock.calls[0]![0].input;
+    expect(query.IndexName).toBe("GSI2");
+    expect(query.ExpressionAttributeValues).toEqual({ ":pk": "PAYID#pay_1", ":sk": "PAYMENT" });
+    expect(send.mock.calls[1]![0].input.Key).toEqual({ PK: "PAYMENT#p1", SK: "META" });
+  });
+  it("a refund of a payment we do not know is acknowledged", async () => {
+    send.mockResolvedValueOnce({ Items: [] });
+    expect(await processRefundEvent(refund, NOW)).toBe("unknown_payment");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("a payment that is not settled yet (the worker is still deciding) is left alone", async () => {
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }] }).mockRejectedValueOnce(condFailed());
+    expect(await processRefundEvent(refund, NOW)).toBe("ignored");
+  });
+  it("a failed refund is recorded and logged loudly", async () => {
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }] }).mockResolvedValueOnce({});
+    expect(await processRefundEvent({ ...refund, status: "failed" }, NOW)).toBe("recorded");
+    expect(console.error).toHaveBeenCalled();
+  });
+  it("a real failure is thrown so PayMongo retries", async () => {
+    send.mockRejectedValueOnce(new Error("throttled"));
+    await expect(processRefundEvent(refund, NOW)).rejects.toThrow("throttled");
   });
 });

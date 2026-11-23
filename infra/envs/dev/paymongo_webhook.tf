@@ -46,6 +46,12 @@ resource "aws_iam_role_policy" "paymongo_webhook" {
         Resource = aws_dynamodb_table.main.arn
       },
       {
+        # Query on GSI2: a refund update names the payment by PayMongo's pay_ id, found through the PAYID# lookup key.
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = "${aws_dynamodb_table.main.arn}/index/GSI2"
+      },
+      {
         # Only the WEBHOOK SIGNING SECRET.
         Effect   = "Allow"
         Action   = ["ssm:GetParameter"]

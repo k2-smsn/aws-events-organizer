@@ -24,10 +24,31 @@ describe("planCancel", () => {
     expect(planCancel(freeTicket, published, NOW)).toEqual({ action: "cancel" });
   });
 
-  it("a confirmed paid ticket is refused until refunds exist", () => {
-    const plan = planCancel({ status: "confirmed", pricePaidCents: 5000 }, published, NOW);
-    expect(plan).toMatchObject({ action: "refuse", status: 409 });
-    expect((plan as { error: string }).error).toContain("paid ticket");
+  describe("a confirmed PAID ticket", () => {
+    const paid = (over: Record<string, unknown> = {}) => ({ status: "confirmed", pricePaidCents: 5000, paymentId: "p1", refundableUntil: FUTURE, ...over });
+    const error = (plan: unknown) => (plan as { error: string }).error;
+
+    it("inside its refund window it is refunded, naming its payment", () => {
+      expect(planCancel(paid(), published, NOW)).toEqual({ action: "refund", paymentId: "p1" });
+      expect(planCancel(paid({ refundableUntil: NOW }), published, NOW)).toEqual({ action: "refund", paymentId: "p1" });
+    });
+    it("after the window: 409", () => {
+      const plan = planCancel(paid({ refundableUntil: PAST }), published, NOW);
+      expect(plan).toMatchObject({ action: "refuse", status: 409 });
+      expect(error(plan)).toContain("refund window");
+    });
+    it("a policy of 'no refunds' (no refundableUntil): 409", () => {
+      const plan = planCancel(paid({ refundableUntil: undefined }), published, NOW);
+      expect(error(plan)).toContain("not refundable");
+    });
+    it("without an online payment on record: 409 and a pointer to the organizers", () => {
+      expect(error(planCancel(paid({ paymentId: undefined }), published, NOW))).toContain("contact the organizers");
+    });
+    it("a recalled, unpublished or started event is refused first (a recall refunds by itself)", () => {
+      expect(planCancel(paid(), { status: "recalled", startsAt: FUTURE }, NOW)).toMatchObject({ action: "refuse", status: 409 });
+      expect(planCancel(paid(), { status: "published", startsAt: PAST }, NOW)).toMatchObject({ action: "refuse", status: 409 });
+      expect(planCancel(paid(), undefined, NOW)).toMatchObject({ action: "refuse", status: 404 });
+    });
   });
 
   it("a free ticket of an event that started, was recalled or was unpublished is refused", () => {

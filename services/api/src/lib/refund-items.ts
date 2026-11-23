@@ -1,0 +1,242 @@
+import type { QueryCommandInput, TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { TABLE } from "./db";
+import { eventMetaKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import { refundFlagParts } from "./payment-items";
+import type { RefundKind } from "./payment-rules";
+
+type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
+
+// One update, shaped so it works both as an UpdateCommand and as an item of a transaction.
+export type UpdateInput = {
+  TableName: string;
+  Key: Record<string, string>;
+  UpdateExpression: string;
+  ConditionExpression: string;
+  ExpressionAttributeNames: Record<string, string>;
+  ExpressionAttributeValues: Record<string, unknown>;
+};
+
+// ---- Asking for a refund (the student cancels, or the event is recalled) ----
+
+// The ticket leaves "confirmed" for "refund_pending" and its payment is flagged for a refund, in ONE transaction, so a
+// paid ticket can never be refund_pending without a refund being owed (or the other way round). The tier counters stay as
+// they are: until the refund is accepted it is still a paid sale.
+const ticketToRefundPending = (p: { eventId: string; userId: string; paymentId: string; now: string; extraCondition?: string }): UpdateInput => ({
+  TableName: TABLE,
+  Key: ticketKey(p.eventId, p.userId),
+  UpdateExpression: "SET #status = :pending, #refundPendingAt = :now",
+  ConditionExpression: `#status = :confirmed AND #price > :zero AND #paymentId = :paymentId${p.extraCondition ?? ""}`,
+  ExpressionAttributeNames: { "#status": "status", "#refundPendingAt": "refundPendingAt", "#price": "pricePaidCents", "#paymentId": "paymentId", ...(p.extraCondition && { "#refundableUntil": "refundableUntil" }) },
+  ExpressionAttributeValues: { ":pending": "refund_pending", ":confirmed": "confirmed", ":zero": 0, ":now": p.now, ":paymentId": p.paymentId },
+});
+
+const paymentToNeedsRefund = (p: { paymentId: string; reason: "student_cancel" | "event_recalled"; now: string }): UpdateInput => {
+  const flag = refundFlagParts({ paymentId: p.paymentId, reason: p.reason, kind: "sale", now: p.now });
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: `SET ${flag.sets.join(", ")}`,
+    ConditionExpression: "#status = :paid",
+    ExpressionAttributeNames: flag.names,
+    ExpressionAttributeValues: { ...flag.values, ":paid": "paid" },
+  };
+};
+
+// Positions of the items in the student's refund request.
+export const REQUEST_ITEM = { ticket: 0, payment: 1, event: 2 } as const;
+
+//   0 ticket:  confirmed paid ticket of THIS payment -> refund_pending, only while the refund window is open
+//              (refundableUntil was fixed at purchase from the event's refund policy; missing means "no refunds")
+//   1 payment: paid -> needs_refund (kind sale, reason student_cancel)
+//   2 event:   ConditionCheck that the event is still published and has not started
+export const studentRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
+  { Update: ticketToRefundPending({ ...p, extraCondition: " AND #refundableUntil >= :now" }) },
+  { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "student_cancel", now: p.now }) },
+  {
+    ConditionCheck: {
+      TableName: TABLE,
+      Key: eventMetaKey(p.eventId),
+      ConditionExpression: "#status = :published AND #startsAt > :now",
+      ExpressionAttributeNames: { "#status": "status", "#startsAt": "startsAt" },
+      ExpressionAttributeValues: { ":published": "published", ":now": p.now },
+    },
+  },
+];
+
+// Positions of the items in a recall's refund request.
+export const RECALL_REFUND_ITEM = { ticket: 0, payment: 1 } as const;
+
+// The same two writes for a paid ticket of a recalled event (no window and no event check: the event is recalled).
+export const recallRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
+  { Update: ticketToRefundPending(p) },
+  { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "event_recalled", now: p.now }) },
+];
+
+// ---- The refund queue ----
+
+// Payments waiting for a refund (GSI1 partition PAYMENTS#needs_refund, oldest first). One small page per sweep.
+export const SWEEP_PAGE = 25;
+export const needsRefundQuery = (): QueryCommandInput => ({
+  TableName: TABLE,
+  IndexName: "GSI1",
+  KeyConditionExpression: "#pk = :pk",
+  ProjectionExpression: "#paymentId, #queuedAt",
+  ExpressionAttributeNames: { "#pk": "GSI1PK", "#paymentId": "paymentId", "#queuedAt": "queuedAt" },
+  ExpressionAttributeValues: { ":pk": NEEDS_REFUND_PK },
+  Limit: SWEEP_PAGE,
+});
+
+// The sweeper puts a payment on the queue at most once per QUEUE_RETRY_MS (a message that went wrong comes back through the
+// queue's own retries and the dead-letter queue; this only covers a message that was never sent).
+export const QUEUE_RETRY_MS = 10 * 60_000;
+export const queuedUpdate = (p: { paymentId: string; now: string; retryBefore: string }): UpdateInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: "SET #queuedAt = :now",
+  ConditionExpression: "#status = :needs AND (attribute_not_exists(#queuedAt) OR #queuedAt < :retryBefore)",
+  ExpressionAttributeNames: { "#status": "status", "#queuedAt": "queuedAt" },
+  ExpressionAttributeValues: { ":needs": "needs_refund", ":now": p.now, ":retryBefore": p.retryBefore },
+});
+
+// ---- The refund worker ----
+
+// A worker that claimed a payment but died leaves it "refunding"; after this long another attempt may take it over. It is
+// shorter than the queue's visibility timeout (90 s), so every retry from the queue is a real attempt, and longer than the
+// worker's own timeout (15 s), so a live worker is never taken over.
+export const STALE_CLAIM_MS = 45_000;
+
+// The worker takes the payment: needs_refund -> refunding (or a refunding one whose claim went stale). Leaving GSI1 stops
+// the sweeper from queueing it again; refundAttempts counts the tries.
+export const claimUpdate = (p: { paymentId: string; now: string; staleBefore: string }): UpdateInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: "SET #status = :refunding, #claimedAt = :now, #updatedAt = :now ADD #attempts :one REMOVE #gsi1pk, #gsi1sk",
+  ConditionExpression: "#status = :needs OR (#status = :refunding AND #claimedAt < :staleBefore)",
+  ExpressionAttributeNames: {
+    "#status": "status",
+    "#claimedAt": "refundClaimedAt",
+    "#updatedAt": "updatedAt",
+    "#attempts": "refundAttempts",
+    "#gsi1pk": "GSI1PK",
+    "#gsi1sk": "GSI1SK",
+  },
+  ExpressionAttributeValues: { ":refunding": "refunding", ":needs": "needs_refund", ":now": p.now, ":staleBefore": p.staleBefore, ":one": 1 },
+});
+
+// The payment is refunded (PayMongo accepted the refund: its status is pending, processing or succeeded).
+const paymentRefundedUpdate = (p: { paymentId: string; refundId: string | null; refundStatus: string; now: string }): UpdateInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: `SET #status = :refunded, #refundedAt = :now, #updatedAt = :now, #refundStatus = :refundStatus${p.refundId ? ", #refundId = :refundId" : ""}`,
+  ConditionExpression: "#status = :refunding",
+  ExpressionAttributeNames: {
+    "#status": "status",
+    "#refundedAt": "refundedAt",
+    "#updatedAt": "updatedAt",
+    "#refundStatus": "refundStatus",
+    ...(p.refundId && { "#refundId": "refundId" }),
+  },
+  ExpressionAttributeValues: { ":refunded": "refunded", ":refunding": "refunding", ":now": p.now, ":refundStatus": p.refundStatus, ...(p.refundId && { ":refundId": p.refundId }) },
+});
+
+export const paymentOnlyRefundedItems = (p: { paymentId: string; refundId: string | null; refundStatus: string; now: string }): TransactItem[] => [
+  { Update: paymentRefundedUpdate(p) },
+];
+
+// Positions of the items in the finalize transaction of a SALE.
+export const FINALIZE_ITEM = { payment: 0, ticket: 1, tier: 2 } as const;
+
+// PayMongo accepted the refund of a real sale. All three or none:
+//   0 payment: refunding -> refunded (with PayMongo's refund id and status)
+//   1 ticket:  refund_pending -> refunded, only the ticket THIS payment paid for
+//   2 tier:    taken - 1 and sold - 1: the seat goes back on sale (guards refuse to go below zero)
+export const saleRefundedItems = (p: {
+  paymentId: string;
+  eventId: string;
+  userId: string;
+  tierId: string;
+  refundId: string | null;
+  refundStatus: string;
+  now: string;
+}): TransactItem[] => [
+  { Update: paymentRefundedUpdate(p) },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: ticketKey(p.eventId, p.userId),
+      UpdateExpression: "SET #status = :refunded, #refundedAt = :now",
+      ConditionExpression: "#status = :pending AND #paymentId = :paymentId",
+      ExpressionAttributeNames: { "#status": "status", "#refundedAt": "refundedAt", "#paymentId": "paymentId" },
+      ExpressionAttributeValues: { ":refunded": "refunded", ":pending": "refund_pending", ":now": p.now, ":paymentId": p.paymentId },
+    },
+  },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: tierKey(p.eventId, p.tierId),
+      UpdateExpression: "SET #taken = #taken - :one, #sold = #sold - :one",
+      ConditionExpression: "#taken >= :one AND #sold >= :one",
+      ExpressionAttributeNames: { "#taken": "taken", "#sold": "sold" },
+      ExpressionAttributeValues: { ":one": 1 },
+    },
+  },
+];
+
+// PayMongo itself reports the refund as failed (or the payment cannot be refunded at all): a person has to look.
+// When PayMongo itself answered, its refund id and status are kept with the failure.
+export const refundFailedUpdate = (p: { paymentId: string; reason: string; now: string; refundId?: string; refundStatus?: string }): UpdateInput => {
+  const answer = p.refundId && p.refundStatus ? { sets: ", #refundId = :refundId, #refundStatus = :refundStatus", names: { "#refundId": "refundId", "#refundStatus": "refundStatus" }, values: { ":refundId": p.refundId, ":refundStatus": p.refundStatus } } : null;
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: `SET #status = :failed, #refundError = :reason, #updatedAt = :now${answer?.sets ?? ""}`,
+    ConditionExpression: "#status = :refunding",
+    ExpressionAttributeNames: { "#status": "status", "#refundError": "refundError", "#updatedAt": "updatedAt", ...answer?.names },
+    ExpressionAttributeValues: { ":failed": "refund_failed", ":refunding": "refunding", ":reason": p.reason, ":now": p.now, ...answer?.values },
+  };
+};
+
+// The worker found the payment's PayMongo id by asking PayMongo (the paid webhook had not carried it). It is stored, with
+// the GSI2 lookup key, exactly as the webhook would have stored it.
+export const paymentIdFoundUpdate = (p: { paymentId: string; paymongoPaymentId: string; now: string }): UpdateInput => {
+  const lookup = payIdGsi2(p.paymongoPaymentId);
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: "SET #pmPaymentId = :pmPaymentId, #gsi2pk = :gsi2pk, #gsi2sk = :gsi2sk, #updatedAt = :now",
+    ConditionExpression: "attribute_exists(PK)",
+    ExpressionAttributeNames: { "#pmPaymentId": "paymongoPaymentId", "#gsi2pk": "GSI2PK", "#gsi2sk": "GSI2SK", "#updatedAt": "updatedAt" },
+    ExpressionAttributeValues: { ":pmPaymentId": p.paymongoPaymentId, ":gsi2pk": lookup.GSI2PK, ":gsi2sk": lookup.GSI2SK, ":now": p.now },
+  };
+};
+
+// A failed attempt leaves its message on the payment so a person reading it sees why (the queue retries it).
+export const refundErrorNote = (p: { paymentId: string; message: string; now: string }): UpdateInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: "SET #lastError = :message, #updatedAt = :now",
+  ConditionExpression: "attribute_exists(PK)",
+  ExpressionAttributeNames: { "#lastError": "lastRefundError", "#updatedAt": "updatedAt" },
+  ExpressionAttributeValues: { ":message": p.message.slice(0, 300), ":now": p.now },
+});
+
+// ---- PayMongo's later refund updates (webhook) ----
+
+// A refund update names the payment by its pay_ id. Only a payment we have already settled is touched (a payment still
+// "refunding" is being decided by the worker's own call; its answer wins).
+//   failed    -> a refunded payment becomes refund_failed (a person must look)
+//   otherwise -> refundStatus is recorded on a refunded or refund_failed payment
+export const refundStatusUpdate = (p: { paymentId: string; refundStatus: string; now: string }): UpdateInput => {
+  const failed = p.refundStatus === "failed";
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: `SET #refundStatus = :refundStatus, #updatedAt = :now${failed ? ", #status = :failed" : ""}`,
+    ConditionExpression: failed ? "#status = :refunded" : "#status = :refunded OR #status = :failed",
+    ExpressionAttributeNames: { "#status": "status", "#refundStatus": "refundStatus", "#updatedAt": "updatedAt" },
+    ExpressionAttributeValues: { ":refundStatus": p.refundStatus, ":now": p.now, ":refunded": "refunded", ":failed": "refund_failed" },
+  };
+};
+
+// What a payment's kind is, with the old default.
+export const kindOf = (payment: Record<string, unknown>): RefundKind => (payment.refundKind === "sale" ? "sale" : "orphan");

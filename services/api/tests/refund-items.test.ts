@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { paymentKey } from "../src/lib/keys";
+import {
+  claimUpdate, FINALIZE_ITEM, kindOf, needsRefundQuery, paymentOnlyRefundedItems, queuedUpdate, RECALL_REFUND_ITEM, recallRefundItems, refundErrorNote,
+  paymentIdFoundUpdate, refundFailedUpdate, refundStatusUpdate, REQUEST_ITEM, saleRefundedItems, STALE_CLAIM_MS, studentRefundItems, type UpdateInput,
+} from "../src/lib/refund-items";
+import { unaliasedReserved } from "./reserved-words";
+
+const NOW = "2030-01-01T00:10:00.000Z";
+const ids = { eventId: "e1", userId: "u1", paymentId: "p1", now: NOW };
+const upd = (item: { Update?: unknown } | undefined) => item!.Update as UpdateInput;
+
+describe("studentRefundItems", () => {
+  const items = studentRefundItems(ids);
+
+  it("keeps the three items in the order REQUEST_ITEM names", () => {
+    expect(items).toHaveLength(3);
+    expect(upd(items[REQUEST_ITEM.ticket]).Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
+    expect(upd(items[REQUEST_ITEM.payment]).Key).toEqual(paymentKey("p1"));
+    expect(items[REQUEST_ITEM.event]!.ConditionCheck!.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+  });
+  it("ticket: only a confirmed paid ticket of THIS payment, inside the window, becomes refund_pending", () => {
+    const t = upd(items[0]);
+    expect(t.UpdateExpression).toBe("SET #status = :pending, #refundPendingAt = :now");
+    expect(t.ConditionExpression).toBe("#status = :confirmed AND #price > :zero AND #paymentId = :paymentId AND #refundableUntil >= :now");
+    expect(t.ExpressionAttributeValues).toMatchObject({ ":pending": "refund_pending", ":paymentId": "p1" });
+    expect(t.ExpressionAttributeNames).toHaveProperty("#refundableUntil", "refundableUntil");
+  });
+  it("payment: paid -> needs_refund as a SALE refund, listed for the sweeper", () => {
+    const p = upd(items[1]);
+    expect(p.ConditionExpression).toBe("#status = :paid");
+    expect(p.ExpressionAttributeValues).toMatchObject({ ":needs": "needs_refund", ":reason": "student_cancel", ":kind": "sale", ":gsi1pk": "PAYMENTS#needs_refund" });
+  });
+  it("event: still published and not started", () => {
+    expect(items[2]!.ConditionCheck!.ConditionExpression).toBe("#status = :published AND #startsAt > :now");
+  });
+});
+
+describe("recallRefundItems", () => {
+  const items = recallRefundItems(ids);
+  it("two items: the ticket and its payment, with no window and no event check", () => {
+    expect(items).toHaveLength(2);
+    const t = upd(items[RECALL_REFUND_ITEM.ticket]);
+    expect(t.ConditionExpression).toBe("#status = :confirmed AND #price > :zero AND #paymentId = :paymentId");
+    expect(t.ExpressionAttributeNames).not.toHaveProperty("#refundableUntil");
+    expect(upd(items[RECALL_REFUND_ITEM.payment]).ExpressionAttributeValues).toMatchObject({ ":reason": "event_recalled", ":kind": "sale" });
+  });
+});
+
+describe("the sweeper and the worker's claim", () => {
+  it("lists the needs_refund partition of GSI1, one small page", () => {
+    const q = needsRefundQuery();
+    expect(q.IndexName).toBe("GSI1");
+    expect(q.ExpressionAttributeValues).toEqual({ ":pk": "PAYMENTS#needs_refund" });
+    expect(q.Limit).toBeGreaterThan(0);
+  });
+  it("queues a payment at most once per retry window, and only while it is waiting", () => {
+    const u = queuedUpdate({ paymentId: "p1", now: NOW, retryBefore: "2030-01-01T00:00:00.000Z" });
+    expect(u.ConditionExpression).toBe("#status = :needs AND (attribute_not_exists(#queuedAt) OR #queuedAt < :retryBefore)");
+    expect(u.Key).toEqual(paymentKey("p1"));
+  });
+  it("claim: needs_refund (or a stale refunding) -> refunding, off the sweeper's list, attempts counted", () => {
+    const u = claimUpdate({ paymentId: "p1", now: NOW, staleBefore: "x" });
+    expect(u.ConditionExpression).toBe("#status = :needs OR (#status = :refunding AND #claimedAt < :staleBefore)");
+    expect(u.UpdateExpression).toContain("ADD #attempts :one REMOVE #gsi1pk, #gsi1sk");
+    expect(u.ExpressionAttributeValues).toMatchObject({ ":refunding": "refunding", ":needs": "needs_refund" });
+  });
+  it("a stale claim is shorter than the queue's 90 s visibility and longer than the worker's 15 s timeout", () => {
+    expect(STALE_CLAIM_MS).toBeLessThan(90_000);
+    expect(STALE_CLAIM_MS).toBeGreaterThan(15_000);
+  });
+});
+
+describe("recording a refund", () => {
+  const base = { paymentId: "p1", refundId: "ref_1", refundStatus: "pending", now: NOW };
+
+  it("a SALE: payment refunded, ticket refunded, the seat given back (taken and sold - 1)", () => {
+    const items = saleRefundedItems({ ...base, eventId: "e1", userId: "u1", tierId: "t1" });
+    expect(items).toHaveLength(3);
+    const [pay, ticket, tier] = [upd(items[FINALIZE_ITEM.payment]), upd(items[FINALIZE_ITEM.ticket]), upd(items[FINALIZE_ITEM.tier])];
+    expect(pay.ConditionExpression).toBe("#status = :refunding");
+    expect(pay.ExpressionAttributeValues).toMatchObject({ ":refunded": "refunded", ":refundStatus": "pending", ":refundId": "ref_1" });
+    expect(ticket.Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
+    expect(ticket.ConditionExpression).toBe("#status = :pending AND #paymentId = :paymentId");
+    expect(tier.Key).toEqual({ PK: "EVENT#e1", SK: "TIER#t1" });
+    expect(tier.UpdateExpression).toBe("SET #taken = #taken - :one, #sold = #sold - :one");
+    expect(tier.ConditionExpression).toBe("#taken >= :one AND #sold >= :one");
+  });
+  it("an ORPHAN touches only the payment; no refund id is written when PayMongo gave none", () => {
+    const items = paymentOnlyRefundedItems({ ...base, refundId: null });
+    expect(items).toHaveLength(1);
+    const pay = upd(items[0]);
+    expect(pay.UpdateExpression).not.toContain("refundId");
+    expect(pay.ExpressionAttributeNames).not.toHaveProperty("#refundId");
+  });
+  it("a failure keeps PayMongo's refund id and status when it gave them", () => {
+    const withAnswer = refundFailedUpdate({ paymentId: "p1", reason: "r", now: NOW, refundId: "ref_1", refundStatus: "failed" });
+    expect(withAnswer.UpdateExpression).toContain("#refundId = :refundId, #refundStatus = :refundStatus");
+    expect(withAnswer.ExpressionAttributeValues).toMatchObject({ ":refundId": "ref_1", ":refundStatus": "failed" });
+    expect(refundFailedUpdate({ paymentId: "p1", reason: "r", now: NOW }).UpdateExpression).not.toContain("refundId");
+  });
+  it("a pay id found by asking PayMongo is stored with the GSI2 lookup key", () => {
+    const u = paymentIdFoundUpdate({ paymentId: "p1", paymongoPaymentId: "pay_9", now: NOW });
+    expect(u.ExpressionAttributeValues).toMatchObject({ ":pmPaymentId": "pay_9", ":gsi2pk": "PAYID#pay_9", ":gsi2sk": "PAYMENT" });
+    expect(u.Key).toEqual(paymentKey("p1"));
+  });
+  it("failed and error-note updates", () => {
+    expect(refundFailedUpdate({ paymentId: "p1", reason: "r", now: NOW }).ConditionExpression).toBe("#status = :refunding");
+    expect(refundErrorNote({ paymentId: "p1", message: "x".repeat(500), now: NOW }).ExpressionAttributeValues[":message"]).toHaveLength(300);
+  });
+  it("a later refund status: failed flips a refunded payment, other statuses only record themselves", () => {
+    const failed = refundStatusUpdate({ paymentId: "p1", refundStatus: "failed", now: NOW });
+    expect(failed.UpdateExpression).toContain("#status = :failed");
+    expect(failed.ConditionExpression).toBe("#status = :refunded");
+    const ok = refundStatusUpdate({ paymentId: "p1", refundStatus: "succeeded", now: NOW });
+    expect(ok.UpdateExpression).not.toContain("#status =");
+    expect(ok.ConditionExpression).toBe("#status = :refunded OR #status = :failed");
+  });
+  it("kindOf: only an explicit 'sale' frees a seat; an older flagged payment is an orphan", () => {
+    expect(kindOf({ refundKind: "sale" })).toBe("sale");
+    expect(kindOf({ refundKind: "orphan" })).toBe("orphan");
+    expect(kindOf({})).toBe("orphan");
+  });
+});
+
+describe("every refund expression aliases DynamoDB reserved words", () => {
+  it("has no bare reserved word", () => {
+    const all: UpdateInput[] = [
+      ...studentRefundItems(ids).map((i) => (i.Update ?? i.ConditionCheck) as UpdateInput),
+      ...recallRefundItems(ids).map((i) => i.Update as UpdateInput),
+      queuedUpdate({ paymentId: "p", now: NOW, retryBefore: NOW }),
+      claimUpdate({ paymentId: "p", now: NOW, staleBefore: NOW }),
+      ...saleRefundedItems({ paymentId: "p", refundId: "r", refundStatus: "pending", now: NOW, eventId: "e", userId: "u", tierId: "t" }).map((i) => i.Update as UpdateInput),
+      refundFailedUpdate({ paymentId: "p", reason: "r", now: NOW, refundId: "ref", refundStatus: "failed" }),
+      paymentIdFoundUpdate({ paymentId: "p", paymongoPaymentId: "pay_1", now: NOW }),
+      refundErrorNote({ paymentId: "p", message: "m", now: NOW }),
+      refundStatusUpdate({ paymentId: "p", refundStatus: "failed", now: NOW }),
+    ];
+    for (const part of all) {
+      for (const key of ["UpdateExpression", "ConditionExpression"] as const) {
+        const expr = part[key];
+        if (typeof expr === "string") expect(unaliasedReserved(expr), expr).toEqual([]);
+      }
+    }
+  });
+});

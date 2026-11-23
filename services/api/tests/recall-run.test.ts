@@ -44,6 +44,26 @@ describe("processRecall", () => {
     expect(await processRecall("e1", NOW)).toEqual({ released: 1, cancelled: 1, refundPending: 1, skipped: 1, failed: 0 });
   });
 
+  it("a paid ticket WITH a payment is marked refund_pending and its payment flagged, in one transaction", async () => {
+    queue("QueryCommand", { ok: { Items: [{ ...paid, paymentId: "p1" }] } });
+    queue("TransactWriteCommand", { ok: {} });
+    expect(await processRecall("e1", NOW)).toMatchObject({ refundPending: 1, failed: 0 });
+    expect(kindsSeen()).toEqual(["QueryCommand", "TransactWriteCommand"]);
+  });
+
+  it("a payment that is not in the paid state is reported, not retried", async () => {
+    queue("QueryCommand", { ok: { Items: [{ ...paid, paymentId: "p1" }] } });
+    queue("TransactWriteCommand", { fail: canceled("None", "ConditionalCheckFailed") });
+    expect(await processRecall("e1", NOW)).toMatchObject({ refundPending: 0, failed: 1 });
+  });
+
+  it("a ticket that changed meanwhile is read again before its refund is asked for", async () => {
+    queue("QueryCommand", { ok: { Items: [{ ...paid, paymentId: "p1" }] } });
+    queue("TransactWriteCommand", { fail: canceled("ConditionalCheckFailed", "None") }, { ok: {} });
+    queue("GetCommand", { ok: { Item: { ...paid, paymentId: "p1" } } });
+    expect(await processRecall("e1", NOW)).toMatchObject({ refundPending: 1, failed: 0 });
+  });
+
   it("reads every page of tickets", async () => {
     queue("QueryCommand", { ok: { Items: [free], LastEvaluatedKey: { k: 1 } } }, { ok: { Items: [{ ...free, userId: "u9" }] } });
     queue("TransactWriteCommand", { ok: {} }, { ok: {} });

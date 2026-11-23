@@ -1,9 +1,10 @@
-import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
-import { paymentKey } from "./keys";
+import { payIdGsi2, paymentKey } from "./keys";
 import { confirmFailure, confirmItems, extraPaymentUpdate, needsRefundUpdate } from "./payment-items";
 import { amountMatches, type RefundReason } from "./payment-rules";
-import type { PaidEvent } from "./paymongo-events";
+import type { PaidEvent, RefundEvent } from "./paymongo-events";
+import { refundStatusUpdate } from "./refund-items";
 import { syncSoldOut } from "./sold-out";
 
 // What happened to a verified "paid" webhook. Every outcome except a thrown error is answered with 200 (PayMongo must not
@@ -93,4 +94,33 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
     }
   }
   throw new Error("confirm: too many conflicts, PayMongo will retry");
+};
+
+// What happened to a refund update from PayMongo.
+export type RefundUpdateOutcome = "recorded" | "unknown_payment" | "ignored";
+
+// PayMongo says the status of a refund changed. The payment is found by PayMongo's pay_ id (GSI2 lookup) and only a payment
+// we already settled (refunded / refund_failed) is touched. One still being refunded keeps the worker's own answer.
+export const processRefundEvent = async (refund: RefundEvent, now: string): Promise<RefundUpdateOutcome> => {
+  const lookup = payIdGsi2(refund.paymongoPaymentId);
+  const found = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE,
+      IndexName: "GSI2",
+      KeyConditionExpression: "#pk = :pk AND #sk = :sk",
+      ExpressionAttributeNames: { "#pk": "GSI2PK", "#sk": "GSI2SK" },
+      ExpressionAttributeValues: { ":pk": lookup.GSI2PK, ":sk": lookup.GSI2SK },
+      Limit: 1,
+    })
+  );
+  const payment = found.Items?.[0];
+  if (!payment) return "unknown_payment";
+  try {
+    await ddb.send(new UpdateCommand(refundStatusUpdate({ paymentId: payment.paymentId as string, refundStatus: refund.status, now })));
+  } catch (err) {
+    if (!isConditionFailed(err)) throw err;
+    return "ignored";
+  }
+  if (refund.status === "failed") console.error("PayMongo reports a refund as FAILED", payment.paymentId);
+  return "recorded";
 };

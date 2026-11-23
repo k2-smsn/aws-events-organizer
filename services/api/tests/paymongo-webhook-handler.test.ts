@@ -4,8 +4,9 @@ import { computeSignature } from "../src/lib/paymongo-signature";
 // The handler is tested as API Gateway would call it: the secret store and the payment processor are replaced.
 const getSecret = vi.hoisted(() => vi.fn());
 const processPaidEvent = vi.hoisted(() => vi.fn());
+const processRefundEvent = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/secrets", () => ({ getSecret }));
-vi.mock("../src/lib/payment-webhook", () => ({ processPaidEvent }));
+vi.mock("../src/lib/payment-webhook", () => ({ processPaidEvent, processRefundEvent }));
 import { handler } from "../src/handlers/paymongo-webhook";
 
 const SECRET = "whsk_test";
@@ -19,6 +20,7 @@ const call = (body: string | undefined, header: string | undefined, extra: Recor
 beforeEach(() => {
   getSecret.mockReset().mockResolvedValue(SECRET);
   processPaidEvent.mockReset();
+  processRefundEvent.mockReset();
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -61,6 +63,33 @@ describe("paymongo webhook handler", () => {
     expect(line).toContain("event | payment.paid");
     expect(line).toContain("billing:{email:string}");
     expect(line).not.toContain("secret@example.com");
+  });
+
+  it("logs the outline (no values) of a paid event that carries no pay_ id, so the real shape can be seen", async () => {
+    processPaidEvent.mockResolvedValueOnce({ outcome: "confirmed" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const noPay = JSON.stringify({ data: { type: "event", attributes: { type: "checkout_session.payment.paid", data: { id: "cs_1", attributes: { reference_number: "p1", billing: { email: "secret@example.com" }, payments: [] } } } } });
+    expect((await call(noPay, signed(noPay))).statusCode).toBe(200);
+    const line = log.mock.calls.map((c) => c.join(" ")).find((l) => l.startsWith("paid event without a pay_ id"));
+    expect(line).toContain("reference_number:string");
+    expect(line).toContain("payments:[]");
+    expect(line).not.toContain("secret@example.com");
+  });
+
+  it("a signed refund update from PayMongo is recorded (whatever the event is called)", async () => {
+    processRefundEvent.mockResolvedValueOnce("recorded");
+    const body = JSON.stringify({ data: { type: "event", attributes: { type: "payment.refund.updated", data: { id: "ref_1", type: "refund", attributes: { payment_id: "pay_1", status: "succeeded" } } } } });
+    const res = await call(body, signed(body));
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ received: true, handled: true, outcome: "recorded" });
+    expect(processRefundEvent).toHaveBeenCalledWith({ paymongoPaymentId: "pay_1", refundId: "ref_1", status: "succeeded" }, expect.any(String));
+    expect(processPaidEvent).not.toHaveBeenCalled();
+  });
+
+  it("a failure while recording a refund update is a 500 so PayMongo retries", async () => {
+    processRefundEvent.mockRejectedValueOnce(new Error("throttled"));
+    const body = JSON.stringify({ data: { type: "event", attributes: { type: "x", data: { id: "ref_1", type: "refund", attributes: { payment_id: "pay_1", status: "failed" } } } } });
+    expect((await call(body, signed(body))).statusCode).toBe(500);
   });
 
   it("processes a signed paid event and reports the outcome", async () => {
