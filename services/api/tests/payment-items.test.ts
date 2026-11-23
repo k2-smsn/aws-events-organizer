@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { needsRefundGsi1, paymentKey } from "../src/lib/keys";
-import { confirmFailure, confirmItems, CONFIRM_ITEM, extraPaymentUpdate, needsRefundUpdate, sessionSavedUpdate, startPaymentItems, START_ITEM } from "../src/lib/payment-items";
+import { confirmFailure, confirmItems, CONFIRM_ITEM, extraPaymentUpdate, needsRefundUpdate, refundFlagParts, sessionSavedUpdate, startPaymentItems, START_ITEM } from "../src/lib/payment-items";
 import { unaliasedReserved } from "./reserved-words";
 
 const NOW = "2030-01-01T00:10:00.000Z";
@@ -77,5 +77,29 @@ describe("transaction items", () => {
         if (typeof expr === "string") expect(unaliasedReserved(expr), expr).toEqual([]);
       }
     }
+  });
+});
+
+describe("PayMongo's pay_ id becomes a lookup key", () => {
+  it("confirm and needs-refund both store GSI2 PAYID#<pay_id> so a refund update can find the payment", () => {
+    const confirm = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: "pay_1", checkoutSessionId: null, now: NOW })[0]!.Update!;
+    expect(confirm.ExpressionAttributeValues).toMatchObject({ ":gsi2pk": "PAYID#pay_1", ":gsi2sk": "PAYMENT" });
+    const flagged = needsRefundUpdate({ paymentId: "p1", reason: "no_hold", paymongoPaymentId: "pay_1", checkoutSessionId: null, now: NOW });
+    expect(flagged.ExpressionAttributeValues).toMatchObject({ ":gsi2pk": "PAYID#pay_1", ":gsi2sk": "PAYMENT" });
+  });
+  it("no pay_ id, no lookup key", () => {
+    const confirm = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: null, checkoutSessionId: null, now: NOW })[0]!.Update!;
+    expect(Object.keys(confirm.ExpressionAttributeValues!)).not.toContain(":gsi2pk");
+  });
+});
+
+describe("refundFlagParts", () => {
+  it("an orphan payment (late or wrong amount) is flagged as an 'orphan'", () => {
+    const u = needsRefundUpdate({ paymentId: "p1", reason: "no_hold", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
+    expect(u.ExpressionAttributeValues).toMatchObject({ ":kind": "orphan", ":reason": "no_hold" });
+  });
+  it("lists the payment on the sparse GSI1 partition, oldest first", () => {
+    const flag = refundFlagParts({ paymentId: "p1", reason: "student_cancel", kind: "sale", now: NOW });
+    expect(flag.values).toMatchObject({ ":needs": "needs_refund", ":kind": "sale", ":gsi1pk": "PAYMENTS#needs_refund", ":gsi1sk": `${NOW}#p1` });
   });
 });

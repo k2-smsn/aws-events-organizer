@@ -43,6 +43,12 @@ resource "aws_iam_role_policy" "cancel_ticket" {
         ]
         Resource = aws_dynamodb_table.main.arn
       },
+      {
+        # A student's refund request is queued at once (the sweeper is the fallback if this send fails).
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = aws_sqs_queue.refunds.arn
+      },
     ]
   })
 }
@@ -59,7 +65,8 @@ resource "aws_lambda_function" "cancel_ticket" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.main.name
+      TABLE_NAME       = aws_dynamodb_table.main.name
+      REFUND_QUEUE_URL = aws_sqs_queue.refunds.url
     }
   }
 }

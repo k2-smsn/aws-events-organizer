@@ -1,5 +1,5 @@
 import type { EventDetail, MyTicket, Tier, TicketStatus } from "../api/types";
-import { formatPrice } from "./format";
+import { formatDateTime, formatPrice } from "./format";
 
 // Statuses that BLOCK a new purchase (one ticket per student per event). A cancelled or refunded ticket does not.
 const ACTIVE: TicketStatus[] = ["held", "confirmed", "refund_pending"];
@@ -81,7 +81,23 @@ export const ticketStatusLabel = (status: TicketStatus): string => {
 export const ticketStatusTone = (status: TicketStatus): "green" | "amber" | "slate" =>
   status === "confirmed" ? "green" : status === "held" || status === "refund_pending" ? "amber" : "slate";
 
-export const cancelLabel = (status: TicketStatus): string => (status === "held" ? "Release hold" : "Cancel ticket");
+// What the cancel button is called and asks, by what the ticket is: an unpaid hold, a free ticket, or a paid ticket (a refund).
+type CancelTicket = Pick<MyTicket, "status" | "pricePaidCents">;
+const isPaidConfirmed = (ticket: CancelTicket): boolean => ticket.status === "confirmed" && ticket.pricePaidCents > 0;
 
-export const cancelConfirmText = (status: TicketStatus): string =>
-  status === "held" ? "Release this hold? The ticket goes back on sale." : "Cancel this ticket? You can buy again later if tickets remain.";
+export const cancelLabel = (ticket: CancelTicket): string => (ticket.status === "held" ? "Release hold" : isPaidConfirmed(ticket) ? "Cancel and refund" : "Cancel ticket");
+
+export const cancelConfirmText = (ticket: CancelTicket): string => {
+  if (ticket.status === "held") return "Release this hold? The ticket goes back on sale.";
+  if (isPaidConfirmed(ticket)) {
+    return `Cancel this ticket and get ${formatPrice(ticket.pricePaidCents)} back? The refund goes to the payment method you used and can take a few days to arrive. The seat goes back on sale.`;
+  }
+  return "Cancel this ticket? You can buy again later if tickets remain.";
+};
+
+// The line under a confirmed PAID ticket about refunds (null for anything else). The server decides canCancel; this only explains it.
+export const refundNote = (ticket: Pick<MyTicket, "status" | "pricePaidCents" | "canCancel" | "refundableUntil">): string | null => {
+  if (!isPaidConfirmed(ticket)) return null;
+  if (ticket.canCancel && ticket.refundableUntil) return `You can cancel for a full refund until ${formatDateTime(ticket.refundableUntil)}.`;
+  return ticket.refundableUntil === undefined ? "This ticket is not refundable." : "Refunds are closed for this ticket.";
+};

@@ -2,6 +2,7 @@ import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
 import { releaseHold } from "./hold-release";
 import { ticketKey } from "./keys";
+import { RECALL_REFUND_ITEM, recallRefundItems } from "./refund-items";
 import { emptyCounts, planRecallTicket, RECALL_CANCEL_ITEM, recallCancelItems, refundPendingUpdate, ticketsQuery, type RecallCounts } from "./recall-rules";
 
 // A ticket that keeps changing under us (a payment confirming, another run) is re-read and decided again, this many times.
@@ -43,12 +44,27 @@ const processTicket = async (eventId: string, first: Record<string, unknown>, no
         }
       }
     } else {
+      const paymentId = ticket.paymentId as string | undefined;
       try {
-        await ddb.send(new UpdateCommand(refundPendingUpdate({ eventId, userId, now })));
+        if (paymentId) {
+          // The ticket and its payment change together: a refund_pending ticket always has a refund owed.
+          await ddb.send(new TransactWriteCommand({ TransactItems: recallRefundItems({ eventId, userId, paymentId, now }) }));
+        } else {
+          console.warn("recall: paid ticket without a payment record, marked refund_pending only", eventId, userId);
+          await ddb.send(new UpdateCommand(refundPendingUpdate({ eventId, userId, now })));
+        }
         counts.refundPending++;
         return;
       } catch (err) {
-        if (!isConditionFailed(err)) throw err;
+        if (paymentId && isTransactionCanceled(err)) {
+          const codes = cancellationCodes(err);
+          if (codes[RECALL_REFUND_ITEM.payment] === "ConditionalCheckFailed" && codes[RECALL_REFUND_ITEM.ticket] !== "ConditionalCheckFailed") {
+            // The ticket is fine but its payment is not "paid" (already flagged or refunded): nothing a retry can fix.
+            console.error("recall: payment not in the paid state, ticket left as it is", eventId, userId);
+            counts.failed++;
+            return;
+          }
+        } else if (!isConditionFailed(err)) throw err;
       }
     }
 

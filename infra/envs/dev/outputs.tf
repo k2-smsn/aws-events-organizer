@@ -33,3 +33,11 @@ output "web_distribution_id" {
 output "paymongo_webhook_url" {
   value = "${aws_apigatewayv2_api.main.api_endpoint}/webhooks/paymongo"
 }
+
+output "refunds_queue_url" {
+  value = aws_sqs_queue.refunds.url
+}
+
+output "refunds_dlq_url" {
+  value = aws_sqs_queue.refunds_dlq.url
+}

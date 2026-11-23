@@ -28,7 +28,7 @@ export const parseRecallJob = (record: RecallRecord): { eventId: string } | null
 
 //   release = an unpaid HOLD: delete it and give its capacity back
 //   cancel  = a confirmed FREE ticket: mark it cancelled and give its capacity back
-//   refund  = a confirmed PAID ticket: mark it refund_pending (the money goes back in the payments step)
+//   refund  = a confirmed PAID ticket: mark it refund_pending and flag its payment for a refund (recallRefundItems)
 //   skip    = already cancelled, refunded or in a refund: nothing to do
 export type RecallAction = "release" | "cancel" | "refund" | "skip";
 
@@ -48,7 +48,7 @@ export const emptyCounts = (): RecallCounts => ({ released: 0, cancelled: 0, ref
 export const ticketsQuery = (eventId: string, startKey?: Record<string, unknown>): QueryCommandInput => ({
   TableName: TABLE,
   KeyConditionExpression: "#pk = :pk AND begins_with(#sk, :prefix)",
-  ProjectionExpression: "#userId, #tierId, #status, #price, #holdExpiresAt",
+  ProjectionExpression: "#userId, #tierId, #status, #price, #holdExpiresAt, #paymentId",
   ExpressionAttributeNames: {
     "#pk": "PK",
     "#sk": "SK",
@@ -57,6 +57,7 @@ export const ticketsQuery = (eventId: string, startKey?: Record<string, unknown>
     "#status": "status",
     "#price": "pricePaidCents",
     "#holdExpiresAt": "holdExpiresAt",
+    "#paymentId": "paymentId",
   },
   ExpressionAttributeValues: { ":pk": eventPk(eventId), ":prefix": TICKET_PREFIX },
   ConsistentRead: true,
@@ -93,8 +94,9 @@ export const recallCancelItems = (p: { eventId: string; userId: string; tierId: 
   },
 ];
 
-// A confirmed PAID ticket of a recalled event: refund_pending. The tier counters stay as they are: it is still a paid sale
-// until the money is returned (the payments step does that, and updates the counts then).
+// A confirmed PAID ticket WITHOUT an online payment on record (it predates payments): refund_pending only, there is nothing
+// to refund through PayMongo. The tier counters stay as they are: it is still a paid sale. A ticket that has a payment goes
+// through recallRefundItems (lib/refund-items.ts) instead, which also flags the payment.
 export const refundPendingUpdate = (p: { eventId: string; userId: string; now: string }): UpdateCommandInput => ({
   TableName: TABLE,
   Key: ticketKey(p.eventId, p.userId),

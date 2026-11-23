@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeShape, parsePaidEvent, peekEventNames } from "../src/lib/paymongo-events";
+import { describeShape, findPaymentId, parsePaidEvent, parseRefundEvent, peekEventNames } from "../src/lib/paymongo-events";
 
 describe("parsePaidEvent", () => {
   const session = { id: "cs_1", attributes: { reference_number: "pay-1", payments: [{ id: "pay_9", attributes: { amount: 15000 } }] } };
@@ -54,5 +54,53 @@ describe("describing an unknown body for the log", () => {
     expect(peekEventNames({ data: { type: "checkout_session.payment.paid" } })).toBe("checkout_session.payment.paid");
     expect(peekEventNames(null)).toBe("none");
     expect(peekEventNames({ data: {} })).toBe("none");
+  });
+});
+
+describe("parseRefundEvent", () => {
+  const refund = { id: "ref_1", type: "refund", attributes: { payment_id: "pay_1", status: "succeeded", amount: 15000 } };
+  const expected = { paymongoPaymentId: "pay_1", refundId: "ref_1", status: "succeeded" };
+
+  it("reads the classic layout whatever the event is called", () => {
+    for (const name of ["payment.refund.updated", "payment.refunded", "refund.succeeded", "anything.else"]) {
+      expect(parseRefundEvent({ data: { id: "evt_1", type: "event", attributes: { type: name, data: refund } } }), name).toEqual(expected);
+    }
+  });
+  it("reads the other layout too", () => {
+    expect(parseRefundEvent({ data: { type: "payment.refund.updated", data: refund } })).toEqual(expected);
+  });
+  it("ignores anything whose resource is not a refund, or lacks the payment id or status", () => {
+    const session = { id: "cs_1", type: "checkout_session", attributes: { reference_number: "p" } };
+    expect(parseRefundEvent({ data: { type: "event", attributes: { type: "checkout_session.payment.paid", data: session } } })).toBeNull();
+    expect(parseRefundEvent({ data: { type: "event", attributes: { type: "x", data: { ...refund, attributes: { status: "pending" } } } } })).toBeNull();
+    expect(parseRefundEvent({ data: { type: "event", attributes: { type: "x", data: { ...refund, attributes: { payment_id: "pay_1" } } } } })).toBeNull();
+    for (const junk of [null, 5, [], {}, { data: {} }]) expect(parseRefundEvent(junk)).toBeNull();
+  });
+  it("a refund event is not a paid event, and a paid event is not a refund event", () => {
+    const body = { data: { type: "event", attributes: { type: "payment.refund.updated", data: refund } } };
+    expect(parsePaidEvent(body)).toBeNull();
+    expect(peekEventNames(body)).toBe("event | payment.refund.updated");
+  });
+});
+
+describe("findPaymentId", () => {
+  it("finds a pay_ id wherever it sits", () => {
+    expect(findPaymentId({ payments: [{ id: "pay_abc123" }] })).toBe("pay_abc123");
+    expect(findPaymentId({ payment_intent: { attributes: { payments: [{ id: "pay_xyz" }] } } })).toBe("pay_xyz");
+    expect(findPaymentId(["x", { deep: { deeper: "pay_999" } }])).toBe("pay_999");
+  });
+  it("only a string that really is a PayMongo payment id counts", () => {
+    for (const v of [null, 5, "cs_123", "pay_", "xpay_123", "pay_12 34", { a: "pi_123", b: "ref_1" }, []]) expect(findPaymentId(v), JSON.stringify(v)).toBeNull();
+  });
+  it("gives up at a safe depth", () => {
+    let deep: unknown = "pay_deep";
+    for (let i = 0; i < 12; i++) deep = { k: deep };
+    expect(findPaymentId(deep)).toBeNull();
+  });
+  it("a paid event keeps its pay id when it is not in payments[0] (the real card event had none there)", () => {
+    const session = { id: "cs_1", attributes: { reference_number: "p1", payments: [], payment_intent: { attributes: { payments: [{ id: "pay_real1" }] } } } };
+    expect(parsePaidEvent({ data: { type: "event", attributes: { type: "checkout_session.payment.paid", data: session } } })).toEqual({
+      paymentRef: "p1", checkoutSessionId: "cs_1", paymongoPaymentId: "pay_real1", amountCents: null,
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { PAYMENT_METHODS } from "./payment-rules";
+import { findPaymentId } from "./paymongo-events";
 
 // The one place that talks to PayMongo's REST API (Hosted Checkout, v2: the Payment Intent is created only when the
 // student actually pays). Authentication is HTTP Basic with the SECRET key as the user name and an empty password.
@@ -33,13 +34,19 @@ export const checkoutBody = (p: CheckoutInput) => ({
 });
 
 export class PayMongoError extends Error {
-  constructor(message: string) {
+  // code = the first error code PayMongo gave (for example "refund_amount_exceeds_payment"), when it gave one.
+  constructor(
+    message: string,
+    public code?: string
+  ) {
     super(message);
     this.name = "PayMongoError";
   }
 }
 
 const basicAuth = (secretKey: string): string => `Basic ${Buffer.from(`${secretKey}:`).toString("base64")}`;
+
+const firstCode = (payload: unknown): string | undefined => (payload as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
 
 // Short text of a PayMongo error answer ({ errors: [{ code, detail }] }). Never includes the request or any key.
 export const errorSummary = (payload: unknown): string => {
@@ -60,10 +67,60 @@ export const createCheckoutSession = async (
     signal: AbortSignal.timeout(8000),
   });
   const payload: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new PayMongoError(`PayMongo refused the checkout (${res.status}): ${errorSummary(payload)}`);
+  if (!res.ok) throw new PayMongoError(`PayMongo refused the checkout (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
   const data = (payload as { data?: { id?: unknown; attributes?: { checkout_url?: unknown } } } | null)?.data;
   const sessionId = data?.id;
   const checkoutUrl = data?.attributes?.checkout_url;
   if (typeof sessionId !== "string" || typeof checkoutUrl !== "string") throw new PayMongoError("PayMongo answered without a checkout address");
   return { sessionId, checkoutUrl };
+};
+
+// ---- Refunds ----
+
+// A refund is ALWAYS for the full amount of the payment. That is what makes retries safe: PayMongo has no idempotency key
+// for refunds, but a second full refund of the same payment is refused (the amount is more than what is left), and the
+// worker reads that refusal as "already refunded".
+export const refundBody = (p: { paymongoPaymentId: string; amountCents: number; note: string }) => ({
+  data: { attributes: { amount: p.amountCents, payment_id: p.paymongoPaymentId, reason: "others", notes: p.note } },
+});
+
+// PayMongo's refusal of a refund that would exceed what is left of the payment.
+export const isAlreadyRefunded = (err: unknown): boolean => err instanceof PayMongoError && err.code === "refund_amount_exceeds_payment";
+
+// status is pending, processing, succeeded or failed (the first three mean PayMongo accepted the refund).
+export const createRefund = async (
+  secretKey: string,
+  input: { paymongoPaymentId: string; amountCents: number; note: string },
+  fetchImpl: typeof fetch = fetch
+): Promise<{ refundId: string; status: string }> => {
+  const res = await fetchImpl(`${API}/v1/refunds`, {
+    method: "POST",
+    headers: { Authorization: basicAuth(secretKey), "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(refundBody(input)),
+    signal: AbortSignal.timeout(8000),
+  });
+  const payload: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new PayMongoError(`PayMongo refused the refund (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
+  const data = (payload as { data?: { id?: unknown; attributes?: { status?: unknown } } } | null)?.data;
+  if (typeof data?.id !== "string" || typeof data.attributes?.status !== "string") throw new PayMongoError("PayMongo answered the refund without an id or status");
+  return { refundId: data.id, status: data.attributes.status };
+};
+
+// The payment id (pay_xxx) of a paid checkout session, read from PayMongo itself. Used by the refund worker when the paid
+// webhook did not carry it. Returns null when the session lists no payment. Both API versions' addresses are tried, because
+// the docs do not say which one serves sessions made through the v2 checkout.
+export const fetchSessionPaymentId = async (secretKey: string, sessionId: string, fetchImpl: typeof fetch = fetch): Promise<string | null> => {
+  let lastError: PayMongoError | null = null;
+  for (const path of [`/v2/checkout_sessions/${encodeURIComponent(sessionId)}`, `/v1/checkout_sessions/${encodeURIComponent(sessionId)}`]) {
+    const res = await fetchImpl(`${API}${path}`, { headers: { Authorization: basicAuth(secretKey), Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    const payload: unknown = await res.json().catch(() => null);
+    if (res.ok) {
+      const found = findPaymentId(payload);
+      if (found) return found;
+      continue; // a valid answer with no payment in it: the other version will say the same, but ask it too
+    }
+    lastError = new PayMongoError(`PayMongo refused the checkout session lookup (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
+  }
+  if (lastError) throw lastError;
+  return null;
 };

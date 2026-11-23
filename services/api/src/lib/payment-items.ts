@@ -1,20 +1,26 @@
 import type { TransactWriteCommandInput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
-import { eventMetaKey, needsRefundGsi1, paymentKey, ticketKey, tierKey } from "./keys";
-import type { RefundReason } from "./payment-rules";
+import { eventMetaKey, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import type { RefundKind, RefundReason, SaleRefundReason } from "./payment-rules";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 
 // The two ids PayMongo gives a payment (pay_xxx to refund it, cs_xxx for the checkout page) as extra SET clauses. Both
-// are optional: the webhook may not carry them. Shared by every update that records a webhook outcome.
+// are optional: the webhook may not carry them. Shared by every update that records a webhook outcome. The pay_ id also
+// becomes the payment's GSI2 key, so PayMongo's later refund updates (which name only that id) can find the payment.
 const paymongoIdParts = (p: { paymongoPaymentId: string | null; checkoutSessionId: string | null }) => {
   const sets: string[] = [];
   const names: Record<string, string> = {};
   const values: Record<string, unknown> = {};
   if (p.paymongoPaymentId) {
-    sets.push("#pmPaymentId = :pmPaymentId");
+    const lookup = payIdGsi2(p.paymongoPaymentId);
+    sets.push("#pmPaymentId = :pmPaymentId", "#gsi2pk = :gsi2pk", "#gsi2sk = :gsi2sk");
     names["#pmPaymentId"] = "paymongoPaymentId";
+    names["#gsi2pk"] = "GSI2PK";
+    names["#gsi2sk"] = "GSI2SK";
     values[":pmPaymentId"] = p.paymongoPaymentId;
+    values[":gsi2pk"] = lookup.GSI2PK;
+    values[":gsi2sk"] = lookup.GSI2SK;
   }
   if (p.checkoutSessionId) {
     sets.push("#sessionId = :sessionId");
@@ -177,6 +183,26 @@ export const confirmFailure = (codes: readonly (string | undefined)[]): ConfirmF
   return "conflict";
 };
 
+// ---- Flagging a payment for a refund ----
+
+// What flagging does to a payment, whatever the reason: status needs_refund, why, the kind (see RefundKind), and the sparse
+// GSI1 keys that list it for the refund sweeper. The caller adds the condition on the status it is moving away from.
+export const refundFlagParts = (p: { paymentId: string; reason: RefundReason | SaleRefundReason; kind: RefundKind; now: string }) => {
+  const gsi = needsRefundGsi1(p.now, p.paymentId);
+  return {
+    sets: ["#status = :needs", "#reason = :reason", "#kind = :kind", "#updatedAt = :now", "#gsi1pk = :gsi1pk", "#gsi1sk = :gsi1sk"],
+    names: {
+      "#status": "status",
+      "#reason": "refundReason",
+      "#kind": "refundKind",
+      "#updatedAt": "updatedAt",
+      "#gsi1pk": "GSI1PK",
+      "#gsi1sk": "GSI1SK",
+    } as Record<string, string>,
+    values: { ":needs": "needs_refund", ":reason": p.reason, ":kind": p.kind, ":now": p.now, ":gsi1pk": gsi.GSI1PK, ":gsi1sk": gsi.GSI1SK } as Record<string, unknown>,
+  };
+};
+
 // ---- A verified payment that cannot be turned into a ticket ----
 
 // The payment is real money we hold but cannot give a ticket for (the hold was released or expired before the payment
@@ -189,31 +215,15 @@ export const needsRefundUpdate = (p: {
   checkoutSessionId: string | null;
   now: string;
 }): UpdateCommandInput => {
-  const gsi = needsRefundGsi1(p.now, p.paymentId);
+  const flag = refundFlagParts({ paymentId: p.paymentId, reason: p.reason, kind: "orphan", now: p.now });
   const ids = paymongoIdParts(p);
-  const sets = ["#status = :needs", "#reason = :reason", "#updatedAt = :now", "#gsi1pk = :gsi1pk", "#gsi1sk = :gsi1sk", ...ids.sets];
   return {
     TableName: TABLE,
     Key: paymentKey(p.paymentId),
-    UpdateExpression: `SET ${sets.join(", ")}`,
+    UpdateExpression: `SET ${[...flag.sets, ...ids.sets].join(", ")}`,
     ConditionExpression: "#status = :pending",
-    ExpressionAttributeNames: {
-      "#status": "status",
-      "#reason": "refundReason",
-      "#updatedAt": "updatedAt",
-      "#gsi1pk": "GSI1PK",
-      "#gsi1sk": "GSI1SK",
-      ...ids.names,
-    },
-    ExpressionAttributeValues: {
-      ":needs": "needs_refund",
-      ":pending": "pending",
-      ":reason": p.reason,
-      ":now": p.now,
-      ":gsi1pk": gsi.GSI1PK,
-      ":gsi1sk": gsi.GSI1SK,
-      ...ids.values,
-    },
+    ExpressionAttributeNames: { ...flag.names, ...ids.names },
+    ExpressionAttributeValues: { ...flag.values, ":pending": "pending", ...ids.values },
   };
 };
 

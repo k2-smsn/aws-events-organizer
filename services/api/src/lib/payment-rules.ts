@@ -58,5 +58,12 @@ export const planCheckout = (ticket: Item | undefined, event: Item | undefined, 
 // Why a verified "paid" webhook could not turn its hold into a ticket. The payment is then flagged for a refund.
 export type RefundReason = "no_hold" | "event_not_published" | "counters" | "amount_mismatch";
 
+// Why a payment of a real SALE (a confirmed ticket) is refunded.
+export type SaleRefundReason = "student_cancel" | "event_recalled";
+
+// orphan = money with no ticket behind it (nothing to give back but the money); sale = a confirmed ticket was sold, so the
+// seat goes back on sale when the refund is accepted. A payment flagged before refunds existed has no kind: it is an orphan.
+export type RefundKind = "orphan" | "sale";
+
 // The amount PayMongo says it took must equal the amount we asked for (null = the event did not say: nothing to compare).
 export const amountMatches = (paid: PaidEvent, payment: Item): boolean => paid.amountCents === null || paid.amountCents === payment.amountCents;

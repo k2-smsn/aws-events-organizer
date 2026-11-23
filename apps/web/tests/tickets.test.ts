@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventDetail, MyTicket, Tier } from "../src/api/types";
-import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, formatCountdown, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
+import { cancelConfirmText, cancelLabel, refundNote, checkoutNotice, checkoutReturn, formatCountdown, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
 
 const NOW = Date.parse("2030-06-15T12:00:00Z");
 
@@ -76,10 +76,12 @@ describe("labels", () => {
     expect(ticketStatusTone("cancelled")).toBe("slate");
   });
   it("cancel wording depends on the status", () => {
-    expect(cancelLabel("held")).toBe("Release hold");
-    expect(cancelLabel("confirmed")).toBe("Cancel ticket");
-    expect(cancelConfirmText("held")).toContain("hold");
-    expect(cancelConfirmText("confirmed")).toContain("Cancel this ticket");
+    expect(cancelLabel({ status: "held", pricePaidCents: 15000 })).toBe("Release hold");
+    expect(cancelLabel({ status: "confirmed", pricePaidCents: 0 })).toBe("Cancel ticket");
+    expect(cancelLabel({ status: "confirmed", pricePaidCents: 15000 })).toBe("Cancel and refund");
+    expect(cancelConfirmText({ status: "held", pricePaidCents: 15000 })).toContain("hold");
+    expect(cancelConfirmText({ status: "confirmed", pricePaidCents: 0 })).toContain("Cancel this ticket?");
+    expect(cancelConfirmText({ status: "confirmed", pricePaidCents: 15000 })).toContain("get \u20B1150 back");
   });
 });
 
@@ -105,5 +107,21 @@ describe("coming back from PayMongo", () => {
     expect(checkoutNotice("cancelled", ticket({ status: "held" }))?.text).toContain("still on hold");
     expect(checkoutNotice("cancelled", null)).toBeNull();
     expect(checkoutNotice(null, ticket({ status: "held" }))).toBeNull();
+  });
+});
+
+describe("refundNote", () => {
+  const paid = (over: Record<string, unknown> = {}) => ({ status: "confirmed" as const, pricePaidCents: 15000, canCancel: true, refundableUntil: "2030-01-05T00:00:00.000Z", ...over });
+  it("says until when a paid ticket can be refunded", () => {
+    expect(refundNote(paid())).toContain("full refund until");
+  });
+  it("explains why a paid ticket cannot be", () => {
+    expect(refundNote(paid({ canCancel: false, refundableUntil: undefined }))).toBe("This ticket is not refundable.");
+    expect(refundNote(paid({ canCancel: false }))).toBe("Refunds are closed for this ticket.");
+  });
+  it("says nothing about holds, free tickets or tickets already in a refund", () => {
+    expect(refundNote(paid({ status: "held" }))).toBeNull();
+    expect(refundNote(paid({ pricePaidCents: 0 }))).toBeNull();
+    expect(refundNote(paid({ status: "refund_pending" }))).toBeNull();
   });
 });

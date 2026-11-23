@@ -8,10 +8,13 @@ type Item = Record<string, unknown>;
 // What cancelling a ticket means for the student's ticket, decided from the ticket and its event.
 //   release = the ticket is an unpaid HOLD: delete it and give its capacity back (always allowed, even after the event started)
 //   cancel  = a confirmed FREE ticket: mark it cancelled and give the capacity back
+//   refund  = a confirmed PAID ticket inside its refund window: it becomes refund_pending and its payment is queued for a
+//             full refund (the seat goes back on sale when PayMongo accepts the refund, not now)
 //   refuse  = nothing to do; status/error are the HTTP answer
 export type CancelPlan =
   | { action: "release" }
   | { action: "cancel" }
+  | { action: "refund"; paymentId: string }
   | { action: "refuse"; status: 404 | 409; error: string };
 
 // ONE rule, used by DELETE /events/{eventId}/tickets and by the canCancel flag of the ticket list, so they can never disagree.
@@ -28,17 +31,23 @@ export const planCancel = (ticket: Item | undefined, event: Item | undefined, no
       return { action: "refuse", status: 409, error: "A refund for this ticket is already in progress" };
     case "confirmed": {
       if (!event) return { action: "refuse", status: 404, error: "Event not found" };
-      // A paid ticket is given back through a refund (Step 8 of the build: payments), not here.
-      if ((ticket.pricePaidCents as number) > 0) {
-        return { action: "refuse", status: 409, error: "Cancelling a paid ticket needs a refund, which is not available yet" };
-      }
       if (event.status !== "published") {
         return { action: "refuse", status: 409, error: "This event is no longer on sale, so its tickets cannot be cancelled here" };
       }
       if ((event.startsAt as string) <= now) {
         return { action: "refuse", status: 409, error: "This event has already started; tickets can no longer be cancelled" };
       }
-      return { action: "cancel" };
+      if ((ticket.pricePaidCents as number) === 0) return { action: "cancel" };
+
+      // A paid ticket: refundableUntil was fixed at purchase from the event's refund policy (missing = "no refunds").
+      const until = ticket.refundableUntil as string | undefined;
+      if (until === undefined) return { action: "refuse", status: 409, error: "This ticket is not refundable" };
+      if (until < now) return { action: "refuse", status: 409, error: "The refund window for this ticket has ended" };
+      const paymentId = ticket.paymentId as string | undefined;
+      if (paymentId === undefined) {
+        return { action: "refuse", status: 409, error: "This ticket has no online payment on record, so it cannot be refunded here. Please contact the organizers" };
+      }
+      return { action: "refund", paymentId };
     }
     default:
       return { action: "refuse", status: 409, error: "This ticket cannot be cancelled" };

@@ -4,6 +4,8 @@ import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db"
 import { releaseHold } from "../lib/hold-release";
 import { json } from "../lib/http";
 import { eventMetaKey, ticketKey } from "../lib/keys";
+import { enqueueRefunds } from "../lib/refund-queue";
+import { studentRefundItems } from "../lib/refund-items";
 import { syncSoldOut } from "../lib/sold-out";
 import { CANCEL_ITEM, cancelFreeItems, planCancel } from "../lib/ticket-cancel";
 
@@ -15,7 +17,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // so no ticket id is needed and nobody can touch another student's ticket).
 //   unpaid hold            -> deleted, its capacity goes back at once (200 "released")
 //   confirmed FREE ticket  -> marked cancelled, its capacity goes back at once (200 "cancelled")
-//   confirmed PAID ticket  -> 409 until refunds exist (payments step)
+//   confirmed PAID ticket  -> inside its refund window: refund_pending, and its payment is queued for a full refund
+//                             (200 "refund_pending"; the seat goes back on sale when PayMongo accepts the refund);
+//                             outside the window, or with no refund policy: 409
 // The decision is made by planCancel (lib/ticket-cancel.ts), the same rule the ticket list uses for canCancel.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
@@ -43,6 +47,20 @@ export const handler = async (event: ApiEvent) => {
       if (outcome === "released") return json(200, { eventId, status: "released" });
       // "gone": the hold was confirmed or released by someone else meanwhile; "conflict": another writer was in the way.
       // Either way read again and decide again.
+    } else if (plan.action === "refund") {
+      try {
+        await ddb.send(new TransactWriteCommand({ TransactItems: studentRefundItems({ eventId, userId, paymentId: plan.paymentId, now }) }));
+        // Fast path: queue the refund now. If this fails the payment is still flagged, and the sweeper queues it within minutes.
+        try {
+          await enqueueRefunds(process.env.REFUND_QUEUE_URL as string, [plan.paymentId]);
+        } catch (err) {
+          console.error("could not queue the refund, the sweeper will", plan.paymentId, err);
+        }
+        return json(200, { eventId, status: "refund_pending" });
+      } catch (err) {
+        if (!isTransactionCanceled(err)) throw err;
+        // The ticket, its payment or the event changed (or a conflict): the next round re-reads and explains it.
+      }
     } else {
       try {
         await ddb.send(new TransactWriteCommand({ TransactItems: cancelFreeItems({ eventId, userId, tierId, now }) }));
