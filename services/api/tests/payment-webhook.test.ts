@@ -47,6 +47,36 @@ describe("processPaidEvent", () => {
     expect(await processPaidEvent(paid, NOW)).toEqual({ outcome: "confirmed" });
   });
 
+  describe("a MEMBERSHIP fee payment", () => {
+    const fee = { status: "pending", purpose: "membership", orgId: "o1", userId: "u1", amountCents: 25000, termEndsAt: "2030-06-01T00:00:00.000Z" };
+    const feePaid = { ...paid, amountCents: 25000 };
+
+    it("pays up the member in one transaction of three items, and does not touch ticket sales", async () => {
+      send.mockResolvedValueOnce({ Item: fee }).mockResolvedValueOnce({});
+      expect(await processPaidEvent(feePaid, NOW)).toEqual({ outcome: "confirmed" });
+      const items = send.mock.calls[1]![0].input.TransactItems;
+      expect(items).toHaveLength(3);
+      expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
+      expect(items[1].Update.ExpressionAttributeValues[":termEndsAt"]).toBe("2030-06-01T00:00:00.000Z");
+      expect(syncSoldOut).not.toHaveBeenCalled();
+    });
+    it("a membership that is no longer what this payment was for is flagged for a refund, as an orphan", async () => {
+      send.mockResolvedValueOnce({ Item: fee }).mockRejectedValueOnce(canceled("None", F, "None")).mockResolvedValueOnce({});
+      expect(await processPaidEvent(feePaid, NOW)).toEqual({ outcome: "needs_refund", reason: "no_membership" });
+      expect(send.mock.calls[2]![0].input.ExpressionAttributeValues).toMatchObject({ ":kind": "orphan", ":reason": "no_membership" });
+    });
+    it("an inactive org is flagged the same way", async () => {
+      send.mockResolvedValueOnce({ Item: fee }).mockRejectedValueOnce(canceled("None", "None", F)).mockResolvedValueOnce({});
+      expect(await processPaidEvent(feePaid, NOW)).toEqual({ outcome: "needs_refund", reason: "no_membership" });
+    });
+    it("a duplicate delivery changes nothing, and the amount is checked like a ticket's", async () => {
+      send.mockResolvedValueOnce({ Item: { ...fee, status: "paid", paymongoPaymentId: "pay_1" } });
+      expect(await processPaidEvent(feePaid, NOW)).toEqual({ outcome: "duplicate" });
+      send.mockResolvedValueOnce({ Item: fee }).mockResolvedValueOnce({});
+      expect(await processPaidEvent({ ...feePaid, amountCents: 100 }, NOW)).toEqual({ outcome: "needs_refund", reason: "amount_mismatch" });
+    });
+  });
+
   it("a payment that is already paid is a duplicate: no transaction", async () => {
     send.mockResolvedValueOnce({ Item: { ...pending, status: "paid", paymongoPaymentId: "pay_1" } });
     expect(await processPaidEvent(paid, NOW)).toEqual({ outcome: "duplicate" });

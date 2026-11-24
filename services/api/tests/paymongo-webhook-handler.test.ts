@@ -65,15 +65,13 @@ describe("paymongo webhook handler", () => {
     expect(line).not.toContain("secret@example.com");
   });
 
-  it("logs the outline (no values) of a paid event that carries no pay_ id, so the real shape can be seen", async () => {
+  it("a paid event with no payment id is processed all the same (the refund worker looks the id up later)", async () => {
     processPaidEvent.mockResolvedValueOnce({ outcome: "confirmed" });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const noPay = JSON.stringify({ data: { type: "event", attributes: { type: "checkout_session.payment.paid", data: { id: "cs_1", attributes: { reference_number: "p1", billing: { email: "secret@example.com" }, payments: [] } } } } });
+    const noPay = JSON.stringify({ data: { type: "event", attributes: { type: "checkout_session.payment.paid", data: { id: "cs_1", attributes: { reference_number: "p1", payments: [] } } } } });
     expect((await call(noPay, signed(noPay))).statusCode).toBe(200);
-    const line = log.mock.calls.map((c) => c.join(" ")).find((l) => l.startsWith("paid event without a pay_ id"));
-    expect(line).toContain("reference_number:string");
-    expect(line).toContain("payments:[]");
-    expect(line).not.toContain("secret@example.com");
+    expect(processPaidEvent).toHaveBeenCalledWith({ paymentRef: "p1", checkoutSessionId: "cs_1", paymongoPaymentId: null, amountCents: null }, expect.any(String));
+    expect(log.mock.calls.map((c) => c.join(" ")).some((l) => l.includes("pay-id-absent"))).toBe(true);
   });
 
   it("a signed refund update from PayMongo is recorded (whatever the event is called)", async () => {

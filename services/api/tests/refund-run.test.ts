@@ -55,6 +55,18 @@ describe("processRefund", () => {
     expect(syncSoldOut).toHaveBeenCalledWith("e1");
   });
 
+  it("a MEMBERSHIP fee: the payment is refunded and the membership ends in the same transaction, no seat to give back", async () => {
+    queue("GetCommand", { ok: { Item: { ...sale, refundKind: "membership", orgId: "o1", eventId: undefined, tierId: undefined, refundReason: "membership_refund" } } });
+    queue("UpdateCommand", { ok: {} });
+    queue("TransactWriteCommand", { ok: {} });
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "succeeded" });
+    expect(await processRefund("p1", "sk", NOW, create, lookup)).toBe("refunded");
+    const items = send.mock.calls[2]![0].input.TransactItems;
+    expect(items).toHaveLength(2);
+    expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
+    expect(syncSoldOut).not.toHaveBeenCalled();
+  });
+
   it("an ORPHAN payment (also: one flagged before kinds existed) only changes the payment: no seat, no sold-out refresh", async () => {
     queue("GetCommand", { ok: { Item: orphan } });
     queue("UpdateCommand", { ok: {} });

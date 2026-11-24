@@ -16,9 +16,10 @@ export const returnOrigin = (requestOrigin: string | undefined, webUrl: string):
   return requestOrigin !== undefined && allowed.includes(requestOrigin) ? requestOrigin : webUrl;
 };
 
-// Where PayMongo sends the student after paying or after backing out. The event page reads ?checkout= and reacts.
-export const returnUrls = (origin: string, eventId: string): { successUrl: string; cancelUrl: string } => {
-  const base = `${origin}/events/${encodeURIComponent(eventId)}`;
+// Where PayMongo sends the student after paying or after backing out. The page at `path` reads ?checkout= and reacts
+// (the event page for a ticket, the organizations page for a membership fee).
+export const returnUrls = (origin: string, path: string): { successUrl: string; cancelUrl: string } => {
+  const base = `${origin}${path}`;
   return { successUrl: `${base}?checkout=success`, cancelUrl: `${base}?checkout=cancelled` };
 };
 
@@ -56,14 +57,19 @@ export const planCheckout = (ticket: Item | undefined, event: Item | undefined, 
 };
 
 // Why a verified "paid" webhook could not turn its hold into a ticket. The payment is then flagged for a refund.
-export type RefundReason = "no_hold" | "event_not_published" | "counters" | "amount_mismatch";
+export type RefundReason = "no_hold" | "event_not_published" | "counters" | "amount_mismatch" | "no_membership";
 
-// Why a payment of a real SALE (a confirmed ticket) is refunded.
-export type SaleRefundReason = "student_cancel" | "event_recalled";
+// Why a payment that DID turn into a ticket or a membership is refunded (a person or an event asked for it).
+export type RequestedRefundReason = "student_cancel" | "event_recalled" | "membership_refund";
 
-// orphan = money with no ticket behind it (nothing to give back but the money); sale = a confirmed ticket was sold, so the
-// seat goes back on sale when the refund is accepted. A payment flagged before refunds existed has no kind: it is an orphan.
-export type RefundKind = "orphan" | "sale";
+// orphan = money with nothing behind it (nothing to give back but the money); sale = a confirmed ticket was sold, so the seat
+// goes back on sale when the refund is accepted; membership = a paid membership term, which ends when the refund is accepted.
+// A payment flagged before refunds existed has no kind: it is an orphan.
+export type RefundKind = "orphan" | "sale" | "membership";
+
+// What a payment paid for. A payment made before memberships existed has no purpose: it is a ticket.
+export type PaymentPurpose = "ticket" | "membership";
+export const purposeOf = (payment: Record<string, unknown>): PaymentPurpose => (payment.purpose === "membership" ? "membership" : "ticket");
 
 // The amount PayMongo says it took must equal the amount we asked for (null = the event did not say: nothing to compare).
 export const amountMatches = (paid: PaidEvent, payment: Item): boolean => paid.amountCents === null || paid.amountCents === payment.amountCents;

@@ -80,6 +80,10 @@ export const handler = async (event: ApiEvent) => {
       roleTitle: roleTitle(m),
       appliedAt: m.appliedAt,
       decidedAt: m.decidedAt ?? null,
+      // The membership fee: paid up until (null = no expiry), and whether an officer may still refund the last fee.
+      expiresAt: m.expiresAt ?? null,
+      canRefundFee: Boolean(m.lastPaymentId) && !m.refundRequestedAt,
+      refundRequested: Boolean(m.refundRequestedAt),
     }));
   return json(200, { members: full });
 };

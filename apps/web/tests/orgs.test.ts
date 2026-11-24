@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Membership } from "../src/api/types";
-import { applyState, membershipFor, windowText } from "../src/lib/orgs";
+import { applyState, feeDue, feeText, membershipFeeNote, membershipFor, membershipReturnNotice, payFeeLabel, windowText } from "../src/lib/orgs";
 
 const NOW = "2030-06-15T00:00:00.000Z";
 
@@ -24,9 +24,45 @@ describe("windowText", () => {
 });
 
 describe("membershipFor", () => {
-  const m = (orgId: string): Membership => ({ orgId, orgName: "X", status: "approved", appliedAt: NOW, decidedAt: null, roleId: null, roleTitle: null, isDirector: false, permissions: [] });
+  const m = (orgId: string): Membership => ({ orgId, orgName: "X", status: "approved", appliedAt: NOW, decidedAt: null, roleId: null, roleTitle: null, isDirector: false, permissions: [], expiresAt: null, active: true, feeCents: null, termEndsAt: null, canPay: false });
   it("finds the membership of an org, or undefined", () => {
     expect(membershipFor([m("a"), m("b")], "b")?.orgId).toBe("b");
     expect(membershipFor([m("a")], "z")).toBeUndefined();
+  });
+});
+
+describe("membership fees", () => {
+  const member = (over: Record<string, unknown> = {}) =>
+    ({ status: "approved", active: true, expiresAt: "2030-06-01T00:00:00.000Z", canPay: false, feeCents: 25000, termEndsAt: "2030-06-01T00:00:00.000Z", ...over }) as never;
+
+  it("feeText shows the fee and until when, and nothing for a free org", () => {
+    expect(feeText({ membershipFeeCents: 25000, membershipExpiresAt: "2030-06-01T00:00:00.000Z" })).toContain("fee \u20B1250, valid until");
+    expect(feeText({ membershipFeeCents: 25000, membershipExpiresAt: null })).toBe("Membership fee \u20B1250");
+    expect(feeText({ membershipFeeCents: null, membershipExpiresAt: null })).toBeNull();
+  });
+  it("feeDue: an approved member who is not active", () => {
+    expect(feeDue(member({ active: false }))).toBe(true);
+    expect(feeDue(member())).toBe(false);
+    expect(feeDue(member({ status: "pending", active: false }))).toBe(false);
+  });
+  it("the note: pay now, expired for good, paid up until, or nothing", () => {
+    expect(membershipFeeNote(member({ active: false, canPay: true }))).toContain("Pay the membership fee");
+    expect(membershipFeeNote(member({ active: false, canPay: false }))).toContain("expired");
+    expect(membershipFeeNote(member())).toContain("Paid up until");
+    expect(membershipFeeNote(member({ expiresAt: null }))).toBeNull();
+    expect(membershipFeeNote(member({ status: "pending", active: false }))).toBeNull();
+  });
+  it("the button: pay when due, renew when active but renewable, busy text, none when nothing to pay", () => {
+    expect(payFeeLabel(member({ active: false, canPay: true }), false)).toBe("Pay \u20B1250 membership fee");
+    expect(payFeeLabel(member({ canPay: true }), false)).toBe("Renew for \u20B1250");
+    expect(payFeeLabel(member({ active: false, canPay: true }), true)).toBe("Opening payment...");
+    expect(payFeeLabel(member(), false)).toBeNull();
+    expect(payFeeLabel(member({ canPay: true, feeCents: null }), false)).toBeNull();
+  });
+  it("the return notice: waiting while a fee can still be paid, done otherwise, cancelled, none", () => {
+    expect(membershipReturnNotice("success", [{ canPay: true }])?.text).toContain("Confirming");
+    expect(membershipReturnNotice("success", [{ canPay: false }])).toMatchObject({ tone: "green" });
+    expect(membershipReturnNotice("cancelled", [])?.text).toContain("not been charged");
+    expect(membershipReturnNotice(null, [{ canPay: true }])).toBeNull();
   });
 });

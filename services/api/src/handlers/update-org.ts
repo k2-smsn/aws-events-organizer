@@ -5,6 +5,7 @@ import { parseDate } from "../lib/dates";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { normalizeName, orgMetaKey, orgNameKey } from "../lib/keys";
+import { feeOf, feeSettingsError } from "../lib/membership-fee";
 import { requireOrgAccess } from "../lib/org-access";
 import { orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
@@ -17,6 +18,9 @@ const bodySchema = z
     description: z.string().trim().max(500, "must be at most 500 characters").optional(),
     applicationsOpenAt: z.unknown().optional(),
     applicationsCloseAt: z.unknown().optional(),
+    // The membership fee in centavos (null or 0 = free) and the date every paid membership ends (null clears it).
+    membershipFeeCents: z.number().int("must be a whole number of centavos").min(0, "cannot be negative").max(10_000_000, "is too large").nullable().optional(),
+    membershipExpiresAt: z.unknown().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), "provide at least one field to change");
 
@@ -57,6 +61,23 @@ export const handler = async (event: ApiEvent) => {
 
   const now = new Date().toISOString();
 
+  // The membership fee and its end date are checked as a pair, but only when one of them is being changed (so editing the
+  // description of an org whose term has ended still works).
+  const sentFee = parsed.data.membershipFeeCents;
+  const sentEnds = parsed.data.membershipExpiresAt;
+  let feeCents = feeOf(org.Item);
+  let endsAt: string | null = org.Item.membershipExpiresAt ?? null;
+  if (sentFee !== undefined) feeCents = sentFee ?? 0;
+  if (sentEnds !== undefined) {
+    const d = parseDate(sentEnds);
+    if (d === undefined) return json(400, { error: "membershipExpiresAt must be a valid date string or null" });
+    endsAt = d;
+  }
+  if (sentFee !== undefined || sentEnds !== undefined) {
+    const problem = feeSettingsError(feeCents, endsAt, now);
+    if (problem) return json(400, { error: problem });
+  }
+
   // Build the update from only the fields that were sent.
   // "name" and "description" are aliased (#n, #d) to stay clear of reserved words.
   // updatedAt is aliased (#u) so ExpressionAttributeNames is never empty (DynamoDB rejects an empty map).
@@ -81,6 +102,14 @@ export const handler = async (event: ApiEvent) => {
   if (sentClose !== undefined) {
     sets.push("applicationsCloseAt = :close");
     values[":close"] = closesAt;
+  }
+  if (sentFee !== undefined) {
+    sets.push("membershipFeeCents = :fee");
+    values[":fee"] = feeCents;
+  }
+  if (sentEnds !== undefined) {
+    sets.push("membershipExpiresAt = :ends");
+    values[":ends"] = endsAt;
   }
 
   // The org update is always the FIRST transaction item (the error handling below relies on that).
@@ -135,6 +164,8 @@ export const handler = async (event: ApiEvent) => {
     description: description ?? org.Item.description,
     applicationsOpenAt: opensAt,
     applicationsCloseAt: closesAt,
+    membershipFeeCents: feeCents || null,
+    membershipExpiresAt: endsAt,
     updatedAt: now,
   });
 };

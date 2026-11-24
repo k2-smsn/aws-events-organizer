@@ -2,7 +2,8 @@ import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dy
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
 import { paymentKey } from "./keys";
 import { createRefund, fetchSessionPaymentId, isAlreadyRefunded } from "./paymongo-api";
-import { claimUpdate, FINALIZE_ITEM, kindOf, paymentIdFoundUpdate, paymentOnlyRefundedItems, refundErrorNote, refundFailedUpdate, saleRefundedItems, STALE_CLAIM_MS } from "./refund-items";
+import type { TransactItem } from "./ddb-types";
+import { claimUpdate, FINALIZE_ITEM, kindOf, membershipRefundedItems, paymentIdFoundUpdate, paymentOnlyRefundedItems, refundErrorNote, refundFailedUpdate, saleRefundedItems, STALE_CLAIM_MS } from "./refund-items";
 import { syncSoldOut } from "./sold-out";
 
 // What one run of the worker did with one payment.
@@ -15,19 +16,28 @@ type Item = Record<string, unknown>;
 type CreateRefund = typeof createRefund;
 type LookupPaymentId = typeof fetchSessionPaymentId;
 
-// Records the refund on our side. The seat of a real sale goes back on sale in the same transaction. If the ticket or tier
-// is not in the state we expect (it should always be), the payment is still marked refunded on its own: the money HAS been
-// returned, and our records must say so; the mismatch is logged for a person.
+// The transaction that records a refund on our side, by what the payment was for (see refund-items.ts for each).
+const finalizeItems = (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): TransactItem[] => {
+  const base = { paymentId: payment.paymentId as string, ...refund, now };
+  switch (kindOf(payment)) {
+    case "sale":
+      return saleRefundedItems({ ...base, eventId: payment.eventId as string, userId: payment.userId as string, tierId: payment.tierId as string });
+    case "membership":
+      return membershipRefundedItems({ ...base, orgId: payment.orgId as string, userId: payment.userId as string });
+    default:
+      return paymentOnlyRefundedItems(base);
+  }
+};
+
+// Records the refund on our side: the payment is refunded and whatever it paid for is given back in the same transaction (the
+// seat of a sale goes back on sale, a paid membership ends). If that is not in the state we expect (it should always be), the
+// payment is still marked refunded on its own: the money HAS been returned, and our records must say so; the mismatch is
+// logged for a person.
 const finalize = async (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): Promise<void> => {
   const paymentId = payment.paymentId as string;
-  const base = { paymentId, ...refund, now };
-  const sale = kindOf(payment) === "sale";
-  const items = sale
-    ? saleRefundedItems({ ...base, eventId: payment.eventId as string, userId: payment.userId as string, tierId: payment.tierId as string })
-    : paymentOnlyRefundedItems(base);
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: items }));
-    if (sale) {
+    await ddb.send(new TransactWriteCommand({ TransactItems: finalizeItems(payment, refund, now) }));
+    if (kindOf(payment) === "sale") {
       try {
         await syncSoldOut(payment.eventId as string);
       } catch (err) {
@@ -39,10 +49,10 @@ const finalize = async (payment: Item, refund: { refundId: string | null; refund
     if (!isTransactionCanceled(err)) throw err;
     const codes = cancellationCodes(err);
     if (codes[FINALIZE_ITEM.payment] === "ConditionalCheckFailed") return; // someone else recorded it already
-    console.error("refund recorded without freeing the seat: ticket or tier not in the expected state", paymentId, codes);
+    console.error("refund recorded without giving the purchase back: it was not in the expected state", paymentId, codes);
   }
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: paymentOnlyRefundedItems(base) }));
+    await ddb.send(new TransactWriteCommand({ TransactItems: paymentOnlyRefundedItems({ paymentId, ...refund, now }) }));
   } catch (err) {
     if (!isTransactionCanceled(err)) throw err;
   }

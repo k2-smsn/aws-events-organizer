@@ -61,10 +61,9 @@ export const handler = async (event: APIGatewayProxyEventV2) => {
   try {
     const result = await processPaidEvent(paid, new Date().toISOString());
     const reason = "reason" in result ? result.reason : "";
-    const ids = `${paid.paymongoPaymentId ? "pay-id-found" : "pay-id-MISSING"} ${paid.amountCents === null ? "amount-MISSING" : "amount-found"}`;
+    // The real paid event has neither (see PaidEvent): the refund worker looks the payment id up when a refund is due.
+    const ids = `${paid.paymongoPaymentId ? "pay-id-found" : "pay-id-absent"} ${paid.amountCents === null ? "amount-absent" : "amount-found"}`;
     console.log("paid webhook", paid.paymentRef, result.outcome, reason, ids);
-    // The refund needs the pay_ id. If the event had none, leave the outline of its body (keys and types only) to see why.
-    if (!paid.paymongoPaymentId) console.log("paid event without a pay_ id, outline:", describeShape(body).slice(0, 1500));
     return json(200, { received: true, handled: true, outcome: result.outcome, ...("reason" in result && { reason: result.reason }) });
   } catch (err) {
     console.error("paid webhook failed", paid.paymentRef, err instanceof Error ? err.message : err);

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./client";
-import type { CheckoutResult, ClaimResult } from "./types";
+import type { CheckoutResult, ClaimResult, MembershipCheckoutResult } from "./types";
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
 // (sold-out badges) are out of date: mark them stale so they are fetched again.
@@ -38,6 +38,17 @@ export const useStartCheckout = () => {
   return useMutation({
     mutationFn: (eventId: string) => apiFetch<CheckoutResult>(`/events/${encodeURIComponent(eventId)}/tickets/checkout`, { method: "POST" }),
     onError: (_err, eventId) => refreshTicketData(queryClient, eventId),
+  });
+};
+
+// POST /orgs/{orgId}/membership/checkout: asks the API for the PayMongo page that pays the org's membership fee. The caller
+// sends the browser to checkoutUrl. Only an error refreshes the page data (the membership may have changed); after a success
+// the browser leaves, and the membership is paid up by PayMongo's webhook, not by this call.
+export const useStartMembershipCheckout = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orgId: string) => apiFetch<MembershipCheckoutResult>(`/orgs/${encodeURIComponent(orgId)}/membership/checkout`, { method: "POST" }),
+    onError: () => queryClient.invalidateQueries({ queryKey: ["memberships"] }),
   });
 };
 

@@ -4,7 +4,10 @@
 export type PaidEvent = {
   paymentRef: string; // the reference_number we sent = our paymentId
   checkoutSessionId: string | null;
-  paymongoPaymentId: string | null; // pay_xxx, needed later to refund
+  // pay_xxx, needed to refund. The real paid event does NOT carry it: the checkout session inside it is a snapshot taken before
+  // the payment was recorded on it (payments is empty, paid_at is null). It is read here only if PayMongo ever fills it in;
+  // otherwise the refund worker asks PayMongo for it when a refund is due.
+  paymongoPaymentId: string | null;
   amountCents: number | null; // what PayMongo says it took (null = not in the event)
 };
 
@@ -24,8 +27,8 @@ const eventParts = (body: unknown): { names: string[]; resource: Record<string, 
   return { names: [text(ev.type), text(attrs.type)].filter((n): n is string => n !== null), resource };
 };
 
-// The first PayMongo payment id (pay_xxx) found anywhere inside a value, or null. Used where the exact place of the id is not
-// known for sure (it differs between payment methods and API versions): only a string that starts with "pay_" counts, so
+// The first PayMongo payment id (pay_xxx) found anywhere inside a value, or null. Used to read a checkout session that PayMongo
+// returned when asked (refund-run.ts), whose exact shape is not documented: only a string that starts with "pay_" counts, so
 // nothing else can be mistaken for it. Depth-limited, so a strange body cannot make it loop.
 export const findPaymentId = (value: unknown, depth = 0): string | null => {
   if (typeof value === "string") return /^pay_[A-Za-z0-9]+$/.test(value) ? value : null;
@@ -50,7 +53,7 @@ export const parsePaidEvent = (body: unknown): PaidEvent | null => {
   return {
     paymentRef,
     checkoutSessionId: text(session.id),
-    paymongoPaymentId: (first ? text(first.id) : null) ?? findPaymentId(sa),
+    paymongoPaymentId: first ? text(first.id) : null,
     amountCents: typeof firstAttrs.amount === "number" && Number.isInteger(firstAttrs.amount) ? firstAttrs.amount : null,
   };
 };

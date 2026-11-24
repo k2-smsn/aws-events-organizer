@@ -4,7 +4,7 @@ import { checkoutBody, createCheckoutSession, createRefund, errorSummary, fetchS
 
 describe("checkout request", () => {
   const input = {
-    eventTitle: "Tech Fair", tierName: "General", amountCents: 15000, paymentId: "pay-1", eventId: "e1", userId: "u1", tierId: "t1",
+    itemName: "Tech Fair - General", amountCents: 15000, paymentId: "pay-1", metadata: { eventId: "e1", userId: "u1", tierId: "t1" },
     successUrl: "https://x/ok", cancelUrl: "https://x/no",
   };
 
@@ -21,7 +21,7 @@ describe("checkout request", () => {
     expect(PAYMENT_METHODS).not.toContain("dob");
   });
   it("shortens a very long line item name", () => {
-    expect(checkoutBody({ ...input, eventTitle: "x".repeat(300) }).data.attributes.line_items[0]!.name.length).toBe(100);
+    expect(checkoutBody({ ...input, itemName: "x".repeat(300) }).data.attributes.line_items[0]!.name.length).toBe(100);
   });
 
   const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;

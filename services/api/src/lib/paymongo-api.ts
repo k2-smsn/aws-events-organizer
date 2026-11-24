@@ -6,14 +6,12 @@ import { findPaymentId } from "./paymongo-events";
 const API = "https://api.paymongo.com";
 const TIMEOUT_MS = 8000;
 
+// itemName is what the student sees on PayMongo's page; metadata (string values) comes back in the webhook.
 export type CheckoutInput = {
-  eventTitle: string;
-  tierName: string;
+  itemName: string;
   amountCents: number;
   paymentId: string;
-  eventId: string;
-  userId: string;
-  tierId: string;
+  metadata: Record<string, string>;
   successUrl: string;
   cancelUrl: string;
 };
@@ -26,12 +24,12 @@ const clip = (value: string, max: number): string => (value.length > max ? `${va
 export const checkoutBody = (p: CheckoutInput) => ({
   data: {
     attributes: {
-      line_items: [{ name: clip(`${p.eventTitle} - ${p.tierName}`, 100), amount: p.amountCents, currency: "PHP", quantity: 1 }],
+      line_items: [{ name: clip(p.itemName, 100), amount: p.amountCents, currency: "PHP", quantity: 1 }],
       payment_method_types: [...PAYMENT_METHODS],
       success_url: p.successUrl,
       cancel_url: p.cancelUrl,
       reference_number: p.paymentId,
-      metadata: { paymentId: p.paymentId, eventId: p.eventId, userId: p.userId, tierId: p.tierId },
+      metadata: { paymentId: p.paymentId, ...p.metadata },
     },
   },
 });
