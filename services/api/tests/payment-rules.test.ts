@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountMatches, MIN_PAID_PRICE_CENTS, planCheckout, returnOrigin, returnUrls } from "../src/lib/payment-rules";
+import { amountMatches, MIN_PAID_PRICE_CENTS, planCheckout, purposeOf, returnOrigin, returnUrls } from "../src/lib/payment-rules";
 
 const NOW = "2030-01-01T00:10:00.000Z";
 
@@ -11,8 +11,9 @@ describe("return addresses", () => {
     expect(returnOrigin("https://evil.example", web)).toBe(web);
     expect(returnOrigin(undefined, web)).toBe(web);
   });
-  it("builds the success and cancel addresses of the event page", () => {
-    expect(returnUrls("https://w", "e 1")).toEqual({ successUrl: "https://w/events/e%201?checkout=success", cancelUrl: "https://w/events/e%201?checkout=cancelled" });
+  it("builds the success and cancel addresses of the page that asked", () => {
+    expect(returnUrls("https://w", "/events/e%201")).toEqual({ successUrl: "https://w/events/e%201?checkout=success", cancelUrl: "https://w/events/e%201?checkout=cancelled" });
+    expect(returnUrls("https://w", "/orgs")).toEqual({ successUrl: "https://w/orgs?checkout=success", cancelUrl: "https://w/orgs?checkout=cancelled" });
   });
 });
 
@@ -49,5 +50,12 @@ describe("amountMatches", () => {
     expect(amountMatches(paid(15000), { amountCents: 15000 })).toBe(true);
     expect(amountMatches(paid(14000), { amountCents: 15000 })).toBe(false);
     expect(amountMatches(paid(null), { amountCents: 15000 })).toBe(true);
+  });
+});
+
+describe("purposeOf", () => {
+  it("a payment is a membership only when it says so (older payments are tickets)", () => {
+    expect(purposeOf({ purpose: "membership" })).toBe("membership");
+    for (const p of [{}, { purpose: "ticket" }, { purpose: "other" }]) expect(purposeOf(p)).toBe("ticket");
   });
 });

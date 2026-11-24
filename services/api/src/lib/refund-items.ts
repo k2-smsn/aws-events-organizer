@@ -1,20 +1,9 @@
-import type { QueryCommandInput, TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import type { QueryCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
-import { eventMetaKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import type { TransactItem, UpdateInput } from "./ddb-types";
+import { eventMetaKey, memberKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
 import { refundFlagParts } from "./payment-items";
 import type { RefundKind } from "./payment-rules";
-
-type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
-
-// One update, shaped so it works both as an UpdateCommand and as an item of a transaction.
-export type UpdateInput = {
-  TableName: string;
-  Key: Record<string, string>;
-  UpdateExpression: string;
-  ConditionExpression: string;
-  ExpressionAttributeNames: Record<string, string>;
-  ExpressionAttributeValues: Record<string, unknown>;
-};
 
 // ---- Asking for a refund (the student cancels, or the event is recalled) ----
 
@@ -189,6 +178,34 @@ export const saleRefundedItems = (p: {
   },
 ];
 
+// Positions of the items in the finalize transaction of a MEMBERSHIP fee.
+export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1 } as const;
+
+// PayMongo accepted the refund of a membership fee. Both or none:
+//   0 payment: refunding -> refunded
+//   1 member:  the term ends now (expiresAt = now) and the fee bookkeeping is cleared, only if this payment is still the
+//              member's last one (a newer payment is never cut short by an old refund)
+export const membershipRefundedItems = (p: {
+  paymentId: string;
+  orgId: string;
+  userId: string;
+  refundId: string | null;
+  refundStatus: string;
+  now: string;
+}): TransactItem[] => [
+  { Update: paymentRefundedUpdate(p) },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: memberKey(p.orgId, p.userId),
+      UpdateExpression: "SET #expiresAt = :now REMOVE #last, #requested",
+      ConditionExpression: "#last = :paymentId",
+      ExpressionAttributeNames: { "#expiresAt": "expiresAt", "#last": "lastPaymentId", "#requested": "refundRequestedAt" },
+      ExpressionAttributeValues: { ":now": p.now, ":paymentId": p.paymentId },
+    },
+  },
+];
+
 // PayMongo itself reports the refund as failed (or the payment cannot be refunded at all): a person has to look.
 // When PayMongo itself answered, its refund id and status are kept with the failure.
 export const refundFailedUpdate = (p: { paymentId: string; reason: string; now: string; refundId?: string; refundStatus?: string }): UpdateInput => {
@@ -257,4 +274,4 @@ export const refundStatusUpdate = (p: { paymentId: string; refundStatus: string;
 };
 
 // What a payment's kind is, with the old default.
-export const kindOf = (payment: Record<string, unknown>): RefundKind => (payment.refundKind === "sale" ? "sale" : "orphan");
+export const kindOf = (payment: Record<string, unknown>): RefundKind => (payment.refundKind === "sale" || payment.refundKind === "membership" ? payment.refundKind : "orphan");

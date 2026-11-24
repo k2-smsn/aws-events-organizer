@@ -34,7 +34,8 @@ export const checkoutReturn = (search: string): CheckoutReturn => {
   return value === "success" || value === "cancelled" ? value : null;
 };
 
-// After a success return the page asks again every PAYMENT_POLL_MS while the ticket is still held, for at most PAYMENT_POLL_LIMIT_MS.
+// After a success return the page asks again every PAYMENT_POLL_MS while the payment is still unconfirmed (a ticket still held, a
+// fee still payable), for at most PAYMENT_POLL_LIMIT_MS.
 export const PAYMENT_POLL_MS = 2000;
 export const PAYMENT_POLL_LIMIT_MS = 90_000;
 

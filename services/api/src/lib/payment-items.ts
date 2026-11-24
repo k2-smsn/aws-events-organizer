@@ -1,9 +1,8 @@
-import type { TransactWriteCommandInput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
+import type { UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
+import type { TransactItem, UpdateInput } from "./ddb-types";
 import { eventMetaKey, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
-import type { RefundKind, RefundReason, SaleRefundReason } from "./payment-rules";
-
-type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
+import type { RefundKind, RefundReason, RequestedRefundReason } from "./payment-rules";
 
 // The two ids PayMongo gives a payment (pay_xxx to refund it, cs_xxx for the checkout page) as extra SET clauses. Both
 // are optional: the webhook may not carry them. Shared by every update that records a webhook outcome. The pay_ id also
@@ -108,6 +107,20 @@ export type ConfirmParams = {
   now: string;
 };
 
+// A pending payment becomes paid (a second delivery of the same webhook fails the condition, which is how duplicates are
+// spotted). Shared by every kind of payment: it records PayMongo's ids and, with the pay_ id, the GSI2 lookup key.
+export const paymentPaidUpdate = (p: { paymentId: string; paymongoPaymentId: string | null; checkoutSessionId: string | null; now: string }): UpdateInput => {
+  const ids = paymongoIdParts(p);
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: `SET ${["#status = :paid", "#paidAt = :now", "#updatedAt = :now", ...ids.sets].join(", ")}`,
+    ConditionExpression: "#status = :pending",
+    ExpressionAttributeNames: { "#status": "status", "#paidAt": "paidAt", "#updatedAt": "updatedAt", ...ids.names },
+    ExpressionAttributeValues: { ":paid": "paid", ":pending": "pending", ":now": p.now, ...ids.values },
+  };
+};
+
 // The held ticket becomes a confirmed ticket, the slot becomes a sale, the payment becomes paid. All four or none:
 //   0 payment: pending -> paid (a second delivery of the same webhook fails here, which is how duplicates are spotted)
 //   1 ticket:  held -> confirmed, only if it is still the hold THIS payment was started for; the hold's ttl and GSI3 keys go
@@ -116,58 +129,46 @@ export type ConfirmParams = {
 //   2 tier:    sold + 1, guarded by sold < taken (the slot is already counted in taken since the hold; never sell a slot that
 //              is not held)
 //   3 event:   ConditionCheck that the event is still published (a recalled event refunds instead; nothing is written)
-export const confirmItems = (p: ConfirmParams): TransactItem[] => {
-  const ids = paymongoIdParts(p);
-  return [
-    {
-      Update: {
-        TableName: TABLE,
-        Key: paymentKey(p.paymentId),
-        UpdateExpression: `SET ${["#status = :paid", "#paidAt = :now", "#updatedAt = :now", ...ids.sets].join(", ")}`,
-        ConditionExpression: "#status = :pending",
-        ExpressionAttributeNames: { "#status": "status", "#paidAt": "paidAt", "#updatedAt": "updatedAt", ...ids.names },
-        ExpressionAttributeValues: { ":paid": "paid", ":pending": "pending", ":now": p.now, ...ids.values },
+export const confirmItems = (p: ConfirmParams): TransactItem[] => [
+  { Update: paymentPaidUpdate(p) },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: ticketKey(p.eventId, p.userId),
+      // "ttl" is reserved, so it is aliased here too.
+      UpdateExpression: "SET #status = :confirmed, #confirmedAt = :now REMOVE #ttl, #gsi3pk, #gsi3sk",
+      ConditionExpression: "#status = :held AND #paymentId = :paymentId",
+      ExpressionAttributeNames: {
+        "#status": "status",
+        "#confirmedAt": "confirmedAt",
+        "#ttl": "ttl",
+        "#gsi3pk": "GSI3PK",
+        "#gsi3sk": "GSI3SK",
+        "#paymentId": "paymentId",
       },
+      ExpressionAttributeValues: { ":confirmed": "confirmed", ":held": "held", ":now": p.now, ":paymentId": p.paymentId },
     },
-    {
-      Update: {
-        TableName: TABLE,
-        Key: ticketKey(p.eventId, p.userId),
-        // "ttl" is reserved, so it is aliased here too.
-        UpdateExpression: "SET #status = :confirmed, #confirmedAt = :now REMOVE #ttl, #gsi3pk, #gsi3sk",
-        ConditionExpression: "#status = :held AND #paymentId = :paymentId",
-        ExpressionAttributeNames: {
-          "#status": "status",
-          "#confirmedAt": "confirmedAt",
-          "#ttl": "ttl",
-          "#gsi3pk": "GSI3PK",
-          "#gsi3sk": "GSI3SK",
-          "#paymentId": "paymentId",
-        },
-        ExpressionAttributeValues: { ":confirmed": "confirmed", ":held": "held", ":now": p.now, ":paymentId": p.paymentId },
-      },
+  },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: tierKey(p.eventId, p.tierId),
+      UpdateExpression: "SET #sold = #sold + :one",
+      ConditionExpression: "#sold < #taken",
+      ExpressionAttributeNames: { "#sold": "sold", "#taken": "taken" },
+      ExpressionAttributeValues: { ":one": 1 },
     },
-    {
-      Update: {
-        TableName: TABLE,
-        Key: tierKey(p.eventId, p.tierId),
-        UpdateExpression: "SET #sold = #sold + :one",
-        ConditionExpression: "#sold < #taken",
-        ExpressionAttributeNames: { "#sold": "sold", "#taken": "taken" },
-        ExpressionAttributeValues: { ":one": 1 },
-      },
+  },
+  {
+    ConditionCheck: {
+      TableName: TABLE,
+      Key: eventMetaKey(p.eventId),
+      ConditionExpression: "#status = :published",
+      ExpressionAttributeNames: { "#status": "status" },
+      ExpressionAttributeValues: { ":published": "published" },
     },
-    {
-      ConditionCheck: {
-        TableName: TABLE,
-        Key: eventMetaKey(p.eventId),
-        ConditionExpression: "#status = :published",
-        ExpressionAttributeNames: { "#status": "status" },
-        ExpressionAttributeValues: { ":published": "published" },
-      },
-    },
-  ];
-};
+  },
+];
 
 export type ConfirmFailure = "duplicate" | "conflict" | Exclude<RefundReason, "amount_mismatch">;
 
@@ -187,7 +188,7 @@ export const confirmFailure = (codes: readonly (string | undefined)[]): ConfirmF
 
 // What flagging does to a payment, whatever the reason: status needs_refund, why, the kind (see RefundKind), and the sparse
 // GSI1 keys that list it for the refund sweeper. The caller adds the condition on the status it is moving away from.
-export const refundFlagParts = (p: { paymentId: string; reason: RefundReason | SaleRefundReason; kind: RefundKind; now: string }) => {
+export const refundFlagParts = (p: { paymentId: string; reason: RefundReason | RequestedRefundReason; kind: RefundKind; now: string }) => {
   const gsi = needsRefundGsi1(p.now, p.paymentId);
   return {
     sets: ["#status = :needs", "#reason = :reason", "#kind = :kind", "#updatedAt = :now", "#gsi1pk = :gsi1pk", "#gsi1sk = :gsi1sk"],

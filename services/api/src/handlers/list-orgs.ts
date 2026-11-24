@@ -4,6 +4,7 @@ import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { applicationWindow } from "../lib/application-window";
 import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
+import { feeOf } from "../lib/membership-fee";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // An org whose application window has not opened yet is visible only to admins and to
@@ -54,6 +55,8 @@ export const handler = async (event: ApiEvent) => {
     status: o.status,
     applicationsOpenAt: o.applicationsOpenAt ?? null,
     applicationsCloseAt: o.applicationsCloseAt ?? null,
+    membershipFeeCents: feeOf(o) || null,
+    membershipExpiresAt: o.membershipExpiresAt ?? null,
   }));
 
   return json(200, { orgs });

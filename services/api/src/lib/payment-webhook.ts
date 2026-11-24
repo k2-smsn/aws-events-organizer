@@ -1,8 +1,10 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
 import { payIdGsi2, paymentKey } from "./keys";
+import type { TransactItem } from "./ddb-types";
+import { membershipConfirmFailure, membershipConfirmItems } from "./membership-items";
 import { confirmFailure, confirmItems, extraPaymentUpdate, needsRefundUpdate } from "./payment-items";
-import { amountMatches, type RefundReason } from "./payment-rules";
+import { amountMatches, purposeOf, type RefundReason } from "./payment-rules";
 import type { PaidEvent, RefundEvent } from "./paymongo-events";
 import { refundStatusUpdate } from "./refund-items";
 import { syncSoldOut } from "./sold-out";
@@ -46,8 +48,53 @@ const flagForRefund = async (paid: PaidEvent, reason: RefundReason, now: string)
   return { outcome: "needs_refund", reason };
 };
 
-// Turns a verified "paid" webhook into a confirmed ticket (see confirmItems for what changes). Safe to run any number
-// of times for the same payment: the payment's own pending -> paid condition lets exactly one run win.
+// What a payment turns into once it is confirmed: the transaction to run, how to read why it was cancelled, and what to do
+// afterwards. One per purpose.
+type Flow = {
+  items: TransactItem[];
+  classify: (codes: readonly (string | undefined)[]) => "duplicate" | "conflict" | RefundReason;
+  afterConfirmed: () => Promise<void>;
+};
+
+// A ticket: the hold becomes a confirmed ticket and the sale is counted (see confirmItems). The sold-out badge is refreshed
+// afterwards, because the sale may have filled the last tier (best effort: the payment is already safe).
+const ticketFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
+  items: confirmItems({
+    paymentId: paid.paymentRef,
+    eventId: payment.eventId as string,
+    userId: payment.userId as string,
+    tierId: payment.tierId as string,
+    paymongoPaymentId: paid.paymongoPaymentId,
+    checkoutSessionId: paid.checkoutSessionId,
+    now,
+  }),
+  classify: confirmFailure,
+  afterConfirmed: async () => {
+    try {
+      await syncSoldOut(payment.eventId as string);
+    } catch (err) {
+      console.error("syncSoldOut failed", err);
+    }
+  },
+});
+
+// A membership fee: the member is paid up until the term end that was charged (see membershipConfirmItems).
+const membershipFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
+  items: membershipConfirmItems({
+    paymentId: paid.paymentRef,
+    orgId: payment.orgId as string,
+    userId: payment.userId as string,
+    termEndsAt: payment.termEndsAt as string,
+    paymongoPaymentId: paid.paymongoPaymentId,
+    checkoutSessionId: paid.checkoutSessionId,
+    now,
+  }),
+  classify: membershipConfirmFailure,
+  afterConfirmed: async () => undefined,
+});
+
+// Turns a verified "paid" webhook into what the payment was for: a confirmed ticket or a paid-up membership. Safe to run any
+// number of times for the same payment: the payment's own pending -> paid condition lets exactly one run win.
 export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<PaidOutcome> => {
   const payment = await readPayment(paid.paymentRef);
   if (!payment) return { outcome: "unknown_payment" };
@@ -57,29 +104,16 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
   }
   if (!amountMatches(paid, payment)) return flagForRefund(paid, "amount_mismatch", now);
 
-  const items = confirmItems({
-    paymentId: paid.paymentRef,
-    eventId: payment.eventId as string,
-    userId: payment.userId as string,
-    tierId: payment.tierId as string,
-    paymongoPaymentId: paid.paymongoPaymentId,
-    checkoutSessionId: paid.checkoutSessionId,
-    now,
-  });
+  const flow = purposeOf(payment) === "membership" ? membershipFlow(payment, paid, now) : ticketFlow(payment, paid, now);
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      await ddb.send(new TransactWriteCommand({ TransactItems: items }));
-      // The sale may have filled the last tier: refresh the sold-out badge. Best effort, the payment is already safe.
-      try {
-        await syncSoldOut(payment.eventId as string);
-      } catch (err) {
-        console.error("syncSoldOut failed", err);
-      }
+      await ddb.send(new TransactWriteCommand({ TransactItems: flow.items }));
+      await flow.afterConfirmed();
       return { outcome: "confirmed" };
     } catch (err) {
       if (!isTransactionCanceled(err)) throw err;
-      const failure = confirmFailure(cancellationCodes(err));
+      const failure = flow.classify(cancellationCodes(err));
       if (failure === "duplicate") {
         const again = await readPayment(paid.paymentRef);
         if (again) await noteDuplicate(again, paid, now);

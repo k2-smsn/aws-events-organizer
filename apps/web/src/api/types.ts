@@ -104,7 +104,13 @@ export type Org = {
   status: string;
   applicationsOpenAt: string | null;
   applicationsCloseAt: string | null;
+  // The membership fee in centavos (null = free) and the date every paid membership ends.
+  membershipFeeCents: number | null;
+  membershipExpiresAt: string | null;
 };
+
+// The answer of POST /orgs/{orgId}/membership/checkout: the PayMongo page to send the browser to.
+export type MembershipCheckoutResult = { checkoutUrl: string };
 
 export type OrgList = { orgs: Org[] };
 
@@ -118,6 +124,13 @@ export type Membership = {
   roleTitle: string | null;
   isDirector: boolean;
   permissions: string[];
+  // The fee: paid up until (null = no expiry), whether this counts as an active membership now, what the org charges and until
+  // when, and whether the pay button should show (the server decides).
+  expiresAt: string | null;
+  active: boolean;
+  feeCents: number | null;
+  termEndsAt: string | null;
+  canPay: boolean;
 };
 
 export type MembershipList = { memberships: Membership[] };

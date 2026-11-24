@@ -1,0 +1,57 @@
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { prepareCheckout } from "../lib/checkout-prepare";
+import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/checkout-session";
+import { ddb, TABLE } from "../lib/db";
+import { json } from "../lib/http";
+import { memberKey, orgMetaKey, paymentKey } from "../lib/keys";
+import { feeOf, planMembershipCheckout } from "../lib/membership-fee";
+import { startMembershipPaymentItems } from "../lib/membership-items";
+import { returnOrigin, returnUrls } from "../lib/payment-rules";
+
+type Item = Record<string, unknown>;
+
+// POST /orgs/{orgId}/membership/checkout: an APPROVED member pays the org's membership fee (or renews it for the current
+// term). Answers { checkoutUrl }: the browser then goes to PayMongo's hosted page. The amount and the term end are the org's
+// own settings, never taken from the client. Calling it again returns the same page. The membership is only paid up when the
+// signed webhook says so (paymongo-webhook.ts).
+export const handler = async (event: ApiEvent) => {
+  const { userId } = getCaller(event);
+  const orgId = event.pathParameters?.orgId;
+  if (!orgId) return json(400, { error: "orgId is required" });
+
+  const load = async () => {
+    const [memberRes, orgRes] = await Promise.all([
+      ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true })),
+      ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId), ConsistentRead: true })),
+    ]);
+    const pending = memberRes.Item?.pendingPaymentId as string | undefined;
+    const payment = pending ? (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(pending), ConsistentRead: true }))).Item : undefined;
+    return { member: memberRes.Item, org: orgRes.Item, payment };
+  };
+
+  const prepared = await prepareCheckout({
+    load,
+    plan: (s, now) => planMembershipCheckout(s.member, s.org, s.payment, now),
+    reuseResponse: (_s, checkoutUrl) => json(200, { checkoutUrl }),
+    // Reached only when planMembershipCheckout saw an approved member and an org with a fee and a term end.
+    startItems: (s, paymentId, now) =>
+      startMembershipPaymentItems({ paymentId, orgId, userId, amountCents: feeOf(s.org as Item), termEndsAt: (s.org as Item).membershipExpiresAt as string, now }),
+  });
+  if ("response" in prepared) return prepared.response;
+
+  const { paymentId, state } = prepared;
+  const org = state.org as Item;
+  const origin = returnOrigin(event.headers?.origin, process.env.WEB_URL as string);
+  const { successUrl, cancelUrl } = returnUrls(origin, "/orgs");
+
+  const checkoutUrl = await openCheckoutPage(paymentId, {
+    itemName: `${org.name as string} membership`,
+    amountCents: feeOf(org),
+    paymentId,
+    metadata: { orgId, userId },
+    successUrl,
+    cancelUrl,
+  });
+  return checkoutUrl ? json(200, { checkoutUrl }) : json(502, { error: CHECKOUT_UNAVAILABLE });
+};

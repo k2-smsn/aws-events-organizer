@@ -53,4 +53,15 @@ export const useMyTickets = (past: boolean) =>
 export const useOrgs = () => useQuery({ queryKey: ["orgs"], queryFn: () => apiFetch<OrgList>("/orgs") });
 
 // GET /me/memberships (the caller's own, any status)
-export const useMyMemberships = () => useQuery({ queryKey: ["memberships"], queryFn: () => apiFetch<MembershipList>("/me/memberships") });
+// pollWhilePayable: the student just came back from paying a membership fee. The membership is paid up when PayMongo's webhook
+// arrives (a few seconds), so ask again every couple of seconds while a fee can still be paid, for at most a minute and a half.
+export const useMyMemberships = (pollWhilePayable = false) => {
+  const [startedAt] = useState(() => Date.now());
+  return useQuery({
+    queryKey: ["memberships"],
+    queryFn: () => apiFetch<MembershipList>("/me/memberships"),
+    refetchInterval: pollWhilePayable
+      ? (query) => (query.state.data?.memberships.some((m) => m.canPay) && Date.now() - startedAt < PAYMENT_POLL_LIMIT_MS ? PAYMENT_POLL_MS : false)
+      : false,
+  });
+};

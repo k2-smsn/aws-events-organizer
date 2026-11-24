@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { paymentKey } from "../src/lib/keys";
 import {
-  claimUpdate, FINALIZE_ITEM, kindOf, needsRefundQuery, paymentOnlyRefundedItems, queuedUpdate, RECALL_REFUND_ITEM, recallRefundItems, refundErrorNote,
-  paymentIdFoundUpdate, refundFailedUpdate, refundStatusUpdate, REQUEST_ITEM, saleRefundedItems, STALE_CLAIM_MS, studentRefundItems, type UpdateInput,
+  claimUpdate, FINALIZE_ITEM, kindOf, MEMBERSHIP_FINALIZE_ITEM, membershipRefundedItems, needsRefundQuery, paymentOnlyRefundedItems, queuedUpdate, RECALL_REFUND_ITEM, recallRefundItems, refundErrorNote,
+  paymentIdFoundUpdate, refundFailedUpdate, refundStatusUpdate, REQUEST_ITEM, saleRefundedItems, STALE_CLAIM_MS, studentRefundItems,
 } from "../src/lib/refund-items";
+import type { UpdateInput } from "../src/lib/ddb-types";
 import { unaliasedReserved } from "./reserved-words";
 
 const NOW = "2030-01-01T00:10:00.000Z";
@@ -116,8 +117,18 @@ describe("recording a refund", () => {
     expect(ok.UpdateExpression).not.toContain("#status =");
     expect(ok.ConditionExpression).toBe("#status = :refunded OR #status = :failed");
   });
-  it("kindOf: only an explicit 'sale' frees a seat; an older flagged payment is an orphan", () => {
+  it("a MEMBERSHIP fee: payment refunded and the term ends now, only if it is still the member's last payment", () => {
+    const items = membershipRefundedItems({ ...base, orgId: "o1", userId: "u1" });
+    expect(items).toHaveLength(2);
+    expect(upd(items[MEMBERSHIP_FINALIZE_ITEM.payment]).ConditionExpression).toBe("#status = :refunding");
+    const member = upd(items[MEMBERSHIP_FINALIZE_ITEM.member]);
+    expect(member.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
+    expect(member.UpdateExpression).toBe("SET #expiresAt = :now REMOVE #last, #requested");
+    expect(member.ConditionExpression).toBe("#last = :paymentId");
+  });
+  it("kindOf: only an explicit 'sale' or 'membership' counts; an older flagged payment is an orphan", () => {
     expect(kindOf({ refundKind: "sale" })).toBe("sale");
+    expect(kindOf({ refundKind: "membership" })).toBe("membership");
     expect(kindOf({ refundKind: "orphan" })).toBe("orphan");
     expect(kindOf({})).toBe("orphan");
   });
@@ -135,6 +146,7 @@ describe("every refund expression aliases DynamoDB reserved words", () => {
       paymentIdFoundUpdate({ paymentId: "p", paymongoPaymentId: "pay_1", now: NOW }),
       refundErrorNote({ paymentId: "p", message: "m", now: NOW }),
       refundStatusUpdate({ paymentId: "p", refundStatus: "failed", now: NOW }),
+      ...membershipRefundedItems({ paymentId: "p", orgId: "o", userId: "u", refundId: "r", refundStatus: "pending", now: NOW }).map((i) => i.Update as UpdateInput),
     ];
     for (const part of all) {
       for (const key of ["UpdateExpression", "ConditionExpression"] as const) {

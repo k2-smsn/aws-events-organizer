@@ -97,10 +97,30 @@ describe("findPaymentId", () => {
     for (let i = 0; i < 12; i++) deep = { k: deep };
     expect(findPaymentId(deep)).toBeNull();
   });
-  it("a paid event keeps its pay id when it is not in payments[0] (the real card event had none there)", () => {
-    const session = { id: "cs_1", attributes: { reference_number: "p1", payments: [], payment_intent: { attributes: { payments: [{ id: "pay_real1" }] } } } };
-    expect(parsePaidEvent({ data: { type: "event", attributes: { type: "checkout_session.payment.paid", data: session } } })).toEqual({
-      paymentRef: "p1", checkoutSessionId: "cs_1", paymongoPaymentId: "pay_real1", amountCents: null,
-    });
+});
+
+describe("the real paid event", () => {
+  // The REAL "paid" event of a card payment (shape taken from the log of a real test payment, values replaced): the checkout
+  // session inside it is a snapshot from before the payment was recorded, so payments is empty and paid_at is null. The payment
+  // id is simply not in the event; the refund worker asks PayMongo for it when a refund is due.
+  it("the real paid event has our reference number but no payment id (payments is empty)", () => {
+    const real = {
+      data: {
+        id: "evt_1", type: "event",
+        attributes: {
+          type: "checkout_session.payment.paid", livemode: false,
+          data: {
+            id: "cs_1", type: "checkout_session",
+            attributes: {
+              status: "active", paid_at: null, payment_method_used: null, payments: [],
+              payment_intent: { id: "pi_1", type: "payment_intent", attributes: { amount: 25000, status: "awaiting_payment_method", payments: [] } },
+              reference_number: "our-payment-id", metadata: { orgId: "o1", paymentId: "our-payment-id", userId: "u1" },
+            },
+          },
+          previous_data: {}, pending_webhooks: 1, created_at: null, updated_at: null,
+        },
+      },
+    };
+    expect(parsePaidEvent(real)).toEqual({ paymentRef: "our-payment-id", checkoutSessionId: "cs_1", paymongoPaymentId: null, amountCents: null });
   });
 });
