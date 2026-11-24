@@ -6,9 +6,10 @@ import { useCancelTicket, useClaimTicket, useStartCheckout } from "../api/mutati
 import { useEvent } from "../api/queries";
 import type { EventDetail, Tier } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
+import { RefundNote } from "../components/RefundNote";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
-import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, isActiveTicket, payLabel, refundNote, tierAction } from "../lib/tickets";
+import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
 
 const priceText = (tier: Tier): string => {
   if (tier.priceCents === null) return "Not available to you";
@@ -66,7 +67,6 @@ const YourTicket = ({
   }
 
   if (ticket.status === "confirmed") {
-    const note = refundNote(ticket);
     return (
       <div className="space-y-2 rounded-lg border border-green-300 bg-green-50 p-4">
         <p className="font-medium">You have a ticket ({tierName})</p>
@@ -76,7 +76,7 @@ const YourTicket = ({
             {cancelLabel(ticket)}
           </button>
         )}
-        {note && <p className="text-sm text-slate-600">{note}</p>}
+        <RefundNote ticket={ticket} />
       </div>
     );
   }

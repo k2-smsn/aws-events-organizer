@@ -5,9 +5,10 @@ import { useCancelTicket } from "../api/mutations";
 import { useMyTickets } from "../api/queries";
 import type { TicketRow } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
+import { RefundNote } from "../components/RefundNote";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
-import { cancelConfirmText, cancelLabel, refundNote, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
+import { cancelConfirmText, cancelLabel, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
 
 const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCancel: () => void; onExpired: () => void; busy: boolean }) => (
   <li className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
@@ -47,11 +48,6 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
     <RefundNote ticket={ticket} />
   </li>
 );
-
-const RefundNote = ({ ticket }: { ticket: TicketRow }) => {
-  const note = refundNote(ticket);
-  return note ? <p className="text-sm text-slate-600">{note}</p> : null;
-};
 
 // The caller's tickets. Upcoming = soonest first, Past = latest first.
 export const MyTicketsPage = () => {

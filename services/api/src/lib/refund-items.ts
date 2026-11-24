@@ -21,12 +21,19 @@ export type UpdateInput = {
 // The ticket leaves "confirmed" for "refund_pending" and its payment is flagged for a refund, in ONE transaction, so a
 // paid ticket can never be refund_pending without a refund being owed (or the other way round). The tier counters stay as
 // they are: until the refund is accepted it is still a paid sale.
-const ticketToRefundPending = (p: { eventId: string; userId: string; paymentId: string; now: string; extraCondition?: string }): UpdateInput => ({
+// withinWindow: a student's own request must also be inside the refund window (a recall is not).
+const ticketToRefundPending = (p: { eventId: string; userId: string; paymentId: string; now: string }, withinWindow: boolean): UpdateInput => ({
   TableName: TABLE,
   Key: ticketKey(p.eventId, p.userId),
   UpdateExpression: "SET #status = :pending, #refundPendingAt = :now",
-  ConditionExpression: `#status = :confirmed AND #price > :zero AND #paymentId = :paymentId${p.extraCondition ?? ""}`,
-  ExpressionAttributeNames: { "#status": "status", "#refundPendingAt": "refundPendingAt", "#price": "pricePaidCents", "#paymentId": "paymentId", ...(p.extraCondition && { "#refundableUntil": "refundableUntil" }) },
+  ConditionExpression: `#status = :confirmed AND #price > :zero AND #paymentId = :paymentId${withinWindow ? " AND #refundableUntil >= :now" : ""}`,
+  ExpressionAttributeNames: {
+    "#status": "status",
+    "#refundPendingAt": "refundPendingAt",
+    "#price": "pricePaidCents",
+    "#paymentId": "paymentId",
+    ...(withinWindow && { "#refundableUntil": "refundableUntil" }),
+  },
   ExpressionAttributeValues: { ":pending": "refund_pending", ":confirmed": "confirmed", ":zero": 0, ":now": p.now, ":paymentId": p.paymentId },
 });
 
@@ -50,7 +57,7 @@ export const REQUEST_ITEM = { ticket: 0, payment: 1, event: 2 } as const;
 //   1 payment: paid -> needs_refund (kind sale, reason student_cancel)
 //   2 event:   ConditionCheck that the event is still published and has not started
 export const studentRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
-  { Update: ticketToRefundPending({ ...p, extraCondition: " AND #refundableUntil >= :now" }) },
+  { Update: ticketToRefundPending(p, true) },
   { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "student_cancel", now: p.now }) },
   {
     ConditionCheck: {
@@ -68,7 +75,7 @@ export const RECALL_REFUND_ITEM = { ticket: 0, payment: 1 } as const;
 
 // The same two writes for a paid ticket of a recalled event (no window and no event check: the event is recalled).
 export const recallRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
-  { Update: ticketToRefundPending(p) },
+  { Update: ticketToRefundPending(p, false) },
   { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "event_recalled", now: p.now }) },
 ];
 
@@ -185,14 +192,25 @@ export const saleRefundedItems = (p: {
 // PayMongo itself reports the refund as failed (or the payment cannot be refunded at all): a person has to look.
 // When PayMongo itself answered, its refund id and status are kept with the failure.
 export const refundFailedUpdate = (p: { paymentId: string; reason: string; now: string; refundId?: string; refundStatus?: string }): UpdateInput => {
-  const answer = p.refundId && p.refundStatus ? { sets: ", #refundId = :refundId, #refundStatus = :refundStatus", names: { "#refundId": "refundId", "#refundStatus": "refundStatus" }, values: { ":refundId": p.refundId, ":refundStatus": p.refundStatus } } : null;
+  const withAnswer = p.refundId !== undefined && p.refundStatus !== undefined;
   return {
     TableName: TABLE,
     Key: paymentKey(p.paymentId),
-    UpdateExpression: `SET #status = :failed, #refundError = :reason, #updatedAt = :now${answer?.sets ?? ""}`,
+    UpdateExpression: `SET #status = :failed, #refundError = :reason, #updatedAt = :now${withAnswer ? ", #refundId = :refundId, #refundStatus = :refundStatus" : ""}`,
     ConditionExpression: "#status = :refunding",
-    ExpressionAttributeNames: { "#status": "status", "#refundError": "refundError", "#updatedAt": "updatedAt", ...answer?.names },
-    ExpressionAttributeValues: { ":failed": "refund_failed", ":refunding": "refunding", ":reason": p.reason, ":now": p.now, ...answer?.values },
+    ExpressionAttributeNames: {
+      "#status": "status",
+      "#refundError": "refundError",
+      "#updatedAt": "updatedAt",
+      ...(withAnswer && { "#refundId": "refundId", "#refundStatus": "refundStatus" }),
+    },
+    ExpressionAttributeValues: {
+      ":failed": "refund_failed",
+      ":refunding": "refunding",
+      ":reason": p.reason,
+      ":now": p.now,
+      ...(withAnswer && { ":refundId": p.refundId, ":refundStatus": p.refundStatus }),
+    },
   };
 };
 

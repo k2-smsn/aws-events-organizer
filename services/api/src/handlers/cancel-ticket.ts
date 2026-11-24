@@ -39,7 +39,7 @@ export const handler = async (event: ApiEvent) => {
     const plan = planCancel(ticket, ev, now);
     if (plan.action === "refuse") return json(plan.status, { error: plan.error });
 
-    // planCancel only returns release/cancel for an existing ticket.
+    // Any plan other than "refuse" means planCancel found a ticket.
     const tierId = ticket!.tierId as string;
 
     if (plan.action === "release") {
