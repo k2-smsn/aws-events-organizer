@@ -4,6 +4,7 @@ import { findPaymentId } from "./paymongo-events";
 // The one place that talks to PayMongo's REST API (Hosted Checkout, v2: the Payment Intent is created only when the
 // student actually pays). Authentication is HTTP Basic with the SECRET key as the user name and an empty password.
 const API = "https://api.paymongo.com";
+const TIMEOUT_MS = 8000;
 
 export type CheckoutInput = {
   eventTitle: string;
@@ -16,6 +17,8 @@ export type CheckoutInput = {
   successUrl: string;
   cancelUrl: string;
 };
+
+const readJson = (res: Response): Promise<unknown> => res.json().catch(() => null);
 
 const clip = (value: string, max: number): string => (value.length > max ? `${value.slice(0, max - 1)}\u2026` : value);
 
@@ -46,6 +49,15 @@ export class PayMongoError extends Error {
 
 const basicAuth = (secretKey: string): string => `Basic ${Buffer.from(`${secretKey}:`).toString("base64")}`;
 
+// Every call: Basic auth with the secret key, JSON in, JSON out, and a time limit (a hung call must not hold the Lambda).
+const request = (secretKey: string, fetchImpl: typeof fetch, path: string, body?: unknown): Promise<Response> =>
+  fetchImpl(`${API}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: basicAuth(secretKey), Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+
 const firstCode = (payload: unknown): string | undefined => (payload as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
 
 // Short text of a PayMongo error answer ({ errors: [{ code, detail }] }). Never includes the request or any key.
@@ -60,13 +72,8 @@ export const createCheckoutSession = async (
   input: CheckoutInput,
   fetchImpl: typeof fetch = fetch
 ): Promise<{ sessionId: string; checkoutUrl: string }> => {
-  const res = await fetchImpl(`${API}/v2/checkout_sessions`, {
-    method: "POST",
-    headers: { Authorization: basicAuth(secretKey), "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(checkoutBody(input)),
-    signal: AbortSignal.timeout(8000),
-  });
-  const payload: unknown = await res.json().catch(() => null);
+  const res = await request(secretKey, fetchImpl, "/v2/checkout_sessions", checkoutBody(input));
+  const payload = await readJson(res);
   if (!res.ok) throw new PayMongoError(`PayMongo refused the checkout (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
   const data = (payload as { data?: { id?: unknown; attributes?: { checkout_url?: unknown } } } | null)?.data;
   const sessionId = data?.id;
@@ -93,13 +100,8 @@ export const createRefund = async (
   input: { paymongoPaymentId: string; amountCents: number; note: string },
   fetchImpl: typeof fetch = fetch
 ): Promise<{ refundId: string; status: string }> => {
-  const res = await fetchImpl(`${API}/v1/refunds`, {
-    method: "POST",
-    headers: { Authorization: basicAuth(secretKey), "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(refundBody(input)),
-    signal: AbortSignal.timeout(8000),
-  });
-  const payload: unknown = await res.json().catch(() => null);
+  const res = await request(secretKey, fetchImpl, "/v1/refunds", refundBody(input));
+  const payload = await readJson(res);
   if (!res.ok) throw new PayMongoError(`PayMongo refused the refund (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
   const data = (payload as { data?: { id?: unknown; attributes?: { status?: unknown } } } | null)?.data;
   if (typeof data?.id !== "string" || typeof data.attributes?.status !== "string") throw new PayMongoError("PayMongo answered the refund without an id or status");
@@ -112,8 +114,8 @@ export const createRefund = async (
 export const fetchSessionPaymentId = async (secretKey: string, sessionId: string, fetchImpl: typeof fetch = fetch): Promise<string | null> => {
   let lastError: PayMongoError | null = null;
   for (const path of [`/v2/checkout_sessions/${encodeURIComponent(sessionId)}`, `/v1/checkout_sessions/${encodeURIComponent(sessionId)}`]) {
-    const res = await fetchImpl(`${API}${path}`, { headers: { Authorization: basicAuth(secretKey), Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
-    const payload: unknown = await res.json().catch(() => null);
+    const res = await request(secretKey, fetchImpl, path);
+    const payload = await readJson(res);
     if (res.ok) {
       const found = findPaymentId(payload);
       if (found) return found;
