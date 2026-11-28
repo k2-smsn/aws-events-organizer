@@ -48,4 +48,10 @@ describe("toTicketRow", () => {
     expect(toTicketRow({ ...base, status: "cancelled", pricePaidCents: 0 }, undefined, null, NOW)).toMatchObject({ title: null, location: null, endsAt: null, eventStatus: null, tierName: null, startsAt: base.startsAt });
     expect(toTicketRow({ ...base, tierId: "gone", status: "cancelled", pricePaidCents: 0 }, event, null, NOW).tierName).toBeNull();
   });
+
+  it("a checked-in ticket shows when it was used and is not cancellable; others have no checkedInAt", () => {
+    const used = toTicketRow({ ...base, status: "confirmed", pricePaidCents: 0, checkedInAt: "2030-01-01T00:00:00.000Z" }, event, null, NOW);
+    expect(used).toMatchObject({ status: "confirmed", checkedInAt: "2030-01-01T00:00:00.000Z", canCancel: false });
+    expect(toTicketRow({ ...base, status: "confirmed", pricePaidCents: 0 }, event, null, NOW)).not.toHaveProperty("checkedInAt");
+  });
 });

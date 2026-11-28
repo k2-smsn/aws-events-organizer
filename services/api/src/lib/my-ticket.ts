@@ -18,6 +18,7 @@ export const toMyTicket = (ticket: Item | undefined, event: Item, now: string) =
     ...(ticket.status === "held" && { holdExpiresAt: ticket.holdExpiresAt as string }),
     ...(ticket.refundableUntil !== undefined && { refundableUntil: ticket.refundableUntil as string }),
     ...(ticket.cancelledAt !== undefined && { cancelledAt: ticket.cancelledAt as string }),
+    ...(ticket.checkedInAt !== undefined && { checkedInAt: ticket.checkedInAt as string }),
     canCancel: planCancel(ticket, event, now).action !== "refuse",
   };
 };

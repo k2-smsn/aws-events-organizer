@@ -52,4 +52,14 @@ describe("toMyTicket", () => {
     expect(row?.status).toBe("refund_pending");
     expect(row?.canCancel).toBe(false);
   });
+
+  it("a checked-in ticket shows when, and can no longer be cancelled", () => {
+    expect(toMyTicket({ ...base, status: "confirmed", checkedInAt: "2030-06-15T11:00:00.000Z" }, event, NOW)).toEqual({
+      tierId: "t1",
+      status: "confirmed",
+      pricePaidCents: 0,
+      checkedInAt: "2030-06-15T11:00:00.000Z",
+      canCancel: false,
+    });
+  });
 });

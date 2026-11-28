@@ -29,6 +29,7 @@ export const toTicketRow = (ticket: Item, event: Item | undefined, orgName: stri
     createdAt: ticket.createdAt as string,
     ...(ticket.confirmedAt !== undefined && { confirmedAt: ticket.confirmedAt as string }),
     ...(ticket.cancelledAt !== undefined && { cancelledAt: ticket.cancelledAt as string }),
+    ...(ticket.checkedInAt !== undefined && { checkedInAt: ticket.checkedInAt as string }),
     canCancel: planCancel(ticket, event, now).action !== "refuse",
   };
-};
+};

@@ -72,7 +72,8 @@ const YourTicket = ({
       <div className="space-y-2 rounded-lg border border-green-300 bg-green-50 p-4">
         <p className="font-medium">You have a ticket ({tierName})</p>
         <p className="text-sm">{ticket.pricePaidCents === 0 ? "Free ticket" : `Paid ${formatPrice(ticket.pricePaidCents)}`}</p>
-        {hasQrCode(ticket.status, event.status) && <TicketQr eventId={event.eventId} />}
+        {ticket.checkedInAt && <p className="text-sm font-medium text-green-800">Checked in {formatDateTime(ticket.checkedInAt)}. Enjoy the event!</p>}
+        {hasQrCode(ticket.status, event.status, ticket.checkedInAt) && <TicketQr eventId={event.eventId} />}
         {ticket.canCancel && (
           <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
             {cancelLabel(ticket)}

@@ -20,6 +20,10 @@ describe("planTicketQr", () => {
     }
   });
 
+  it("a ticket that was already checked in has no code any more", () => {
+    expect(planTicketQr({ ...ticket, checkedInAt: "2030-06-15T12:30:00.000Z" }, event)).toEqual({ ok: false, status: 409, error: "This ticket was already used to check in" });
+  });
+
   it("a draft or recalled event has no codes", () => {
     for (const status of ["draft", "recalled", undefined]) {
       expect(planTicketQr(ticket, { status }), String(status)).toMatchObject({ ok: false, status: 409 });

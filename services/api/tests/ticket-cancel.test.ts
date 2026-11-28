@@ -24,6 +24,15 @@ describe("planCancel", () => {
     expect(planCancel(freeTicket, published, NOW)).toEqual({ action: "cancel" });
   });
 
+  it("a checked-in ticket (free or paid) can no longer be cancelled, whatever the event says", () => {
+    const used = "2030-01-01T00:00:00.000Z";
+    const message = "This ticket was already used to check in, so it cannot be cancelled";
+    expect(planCancel({ ...freeTicket, checkedInAt: used }, published, NOW)).toEqual({ action: "refuse", status: 409, error: message });
+    const paid = { status: "confirmed", pricePaidCents: 5000, paymentId: "p1", refundableUntil: FUTURE, checkedInAt: used };
+    expect(planCancel(paid, published, NOW)).toEqual({ action: "refuse", status: 409, error: message });
+    expect(planCancel({ ...freeTicket, checkedInAt: used }, { status: "recalled", startsAt: PAST }, NOW)).toEqual({ action: "refuse", status: 409, error: message });
+  });
+
   describe("a confirmed PAID ticket", () => {
     const paid = (over: Record<string, unknown> = {}) => ({ status: "confirmed", pricePaidCents: 5000, paymentId: "p1", refundableUntil: FUTURE, ...over });
     const error = (plan: unknown) => (plan as { error: string }).error;
@@ -85,7 +94,7 @@ describe("cancelFreeItems", () => {
     const u = items[CANCEL_ITEM.ticket].Update!;
     expect(u.Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
     expect(u.UpdateExpression).toBe("SET #status = :cancelled, #cancelledAt = :now");
-    expect(u.ConditionExpression).toBe("#status = :confirmed AND #price = :zero");
+    expect(u.ConditionExpression).toBe("#status = :confirmed AND #price = :zero AND attribute_not_exists(#checkedInAt)");
     expect(u.ExpressionAttributeValues).toEqual({ ":cancelled": "cancelled", ":confirmed": "confirmed", ":zero": 0, ":now": NOW });
   });
 
@@ -111,4 +120,4 @@ describe("cancelFreeItems", () => {
       for (const alias of Object.keys(body.ExpressionAttributeNames)) expect(text, alias).toContain(alias);
     }
   });
-});
+});

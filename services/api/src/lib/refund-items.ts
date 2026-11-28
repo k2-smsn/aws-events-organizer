@@ -10,18 +10,19 @@ import type { RefundKind } from "./payment-rules";
 // The ticket leaves "confirmed" for "refund_pending" and its payment is flagged for a refund, in ONE transaction, so a
 // paid ticket can never be refund_pending without a refund being owed (or the other way round). The tier counters stay as
 // they are: until the refund is accepted it is still a paid sale.
-// withinWindow: a student's own request must also be inside the refund window (a recall is not).
-const ticketToRefundPending = (p: { eventId: string; userId: string; paymentId: string; now: string }, withinWindow: boolean): UpdateInput => ({
+// byStudent: a student's own request must also be inside the refund window and the ticket must not be checked in yet
+// (a recall is neither: if the event is withdrawn, everyone who paid is refunded, checked in or not).
+const ticketToRefundPending = (p: { eventId: string; userId: string; paymentId: string; now: string }, byStudent: boolean): UpdateInput => ({
   TableName: TABLE,
   Key: ticketKey(p.eventId, p.userId),
   UpdateExpression: "SET #status = :pending, #refundPendingAt = :now",
-  ConditionExpression: `#status = :confirmed AND #price > :zero AND #paymentId = :paymentId${withinWindow ? " AND #refundableUntil >= :now" : ""}`,
+  ConditionExpression: `#status = :confirmed AND #price > :zero AND #paymentId = :paymentId${byStudent ? " AND #refundableUntil >= :now AND attribute_not_exists(#checkedInAt)" : ""}`,
   ExpressionAttributeNames: {
     "#status": "status",
     "#refundPendingAt": "refundPendingAt",
     "#price": "pricePaidCents",
     "#paymentId": "paymentId",
-    ...(withinWindow && { "#refundableUntil": "refundableUntil" }),
+    ...(byStudent && { "#refundableUntil": "refundableUntil", "#checkedInAt": "checkedInAt" }),
   },
   ExpressionAttributeValues: { ":pending": "refund_pending", ":confirmed": "confirmed", ":zero": 0, ":now": p.now, ":paymentId": p.paymentId },
 });
@@ -41,8 +42,8 @@ const paymentToNeedsRefund = (p: { paymentId: string; reason: "student_cancel" |
 // Positions of the items in the student's refund request.
 export const REQUEST_ITEM = { ticket: 0, payment: 1, event: 2 } as const;
 
-//   0 ticket:  confirmed paid ticket of THIS payment -> refund_pending, only while the refund window is open
-//              (refundableUntil was fixed at purchase from the event's refund policy; missing means "no refunds")
+//   0 ticket:  confirmed paid ticket of THIS payment -> refund_pending, only while the refund window is open and the
+//              ticket is not checked in (refundableUntil was fixed at purchase from the event's refund policy; missing means "no refunds")
 //   1 payment: paid -> needs_refund (kind sale, reason student_cancel)
 //   2 event:   ConditionCheck that the event is still published and has not started
 export const studentRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [

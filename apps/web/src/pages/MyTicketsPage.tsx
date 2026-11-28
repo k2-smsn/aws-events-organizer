@@ -27,6 +27,7 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
       {ticket.tierName ?? "Ticket"} &middot;{" "}
       {ticket.status === "held" ? `Amount due ${formatPrice(ticket.pricePaidCents)}` : formatPrice(ticket.pricePaidCents)}
     </p>
+    {ticket.checkedInAt && <p className="text-sm font-medium text-green-800">Checked in {formatDateTime(ticket.checkedInAt)}</p>}
     {ticket.status === "held" && ticket.holdExpiresAt && (
       <p className="text-sm text-amber-800">
         <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />
@@ -40,7 +41,7 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
         </Link>
       )}
       {/* The QR code is drawn on the event page (it asks the API for the signed code). */}
-      {hasQrCode(ticket.status, ticket.eventStatus) && (
+      {hasQrCode(ticket.status, ticket.eventStatus, ticket.checkedInAt) && (
         <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
           Show QR code
         </Link>

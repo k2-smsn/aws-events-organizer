@@ -132,4 +132,9 @@ describe("hasQrCode", () => {
     for (const status of ["held", "cancelled", "refund_pending", "refunded"] as const) expect(hasQrCode(status, "published"), status).toBe(false);
     for (const eventStatus of ["draft", "recalled", null] as const) expect(hasQrCode("confirmed", eventStatus), String(eventStatus)).toBe(false);
   });
+
+  it("a ticket that was already checked in shows no QR code any more", () => {
+    expect(hasQrCode("confirmed", "published", "2030-06-15T12:30:00.000Z")).toBe(false);
+    expect(hasQrCode("confirmed", "published", undefined)).toBe(true);
+  });
 });

@@ -5,8 +5,10 @@ import { formatDateTime, formatPrice } from "./format";
 const ACTIVE: TicketStatus[] = ["held", "confirmed", "refund_pending"];
 export const isActiveTicket = (ticket: MyTicket | null): ticket is MyTicket => ticket !== null && ACTIVE.includes(ticket.status);
 
-// A confirmed ticket of a published event shows a QR code (the API checks it again and answers 409 otherwise).
-export const hasQrCode = (ticketStatus: TicketStatus, eventStatus: EventStatus | null): boolean => ticketStatus === "confirmed" && eventStatus === "published";
+// A confirmed ticket of a published event shows a QR code, until it has been checked in at the door (the API checks it
+// again and answers 409 otherwise).
+export const hasQrCode = (ticketStatus: TicketStatus, eventStatus: EventStatus | null, checkedInAt?: string): boolean =>
+  ticketStatus === "confirmed" && eventStatus === "published" && checkedInAt === undefined;
 
 // What one tier row of the event page offers this viewer.
 //   buy   = a button (label says what it does)
