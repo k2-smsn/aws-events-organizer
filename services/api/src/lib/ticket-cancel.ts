@@ -30,6 +30,8 @@ export const planCancel = (ticket: Item | undefined, event: Item | undefined, no
     case "refund_pending":
       return { action: "refuse", status: 409, error: "A refund for this ticket is already in progress" };
     case "confirmed": {
+      // Checked in at the door: the ticket was used, so it can no longer be given up (a refund or a recall is a different matter).
+      if (ticket.checkedInAt !== undefined) return { action: "refuse", status: 409, error: "This ticket was already used to check in, so it cannot be cancelled" };
       if (!event) return { action: "refuse", status: 404, error: "Event not found" };
       if (event.status !== "published") {
         return { action: "refuse", status: 409, error: "This event is no longer on sale, so its tickets cannot be cancelled here" };
@@ -58,7 +60,7 @@ export const planCancel = (ticket: Item | undefined, event: Item | undefined, no
 export const CANCEL_ITEM = { ticket: 0, tier: 1, event: 2 } as const;
 
 // The cancel transaction for a confirmed FREE ticket (the exact reverse of a free claim). All three or none:
-//   0 ticket: confirmed AND free -> cancelled. The record stays (it still shows in "my tickets"); a re-buy overwrites it.
+//   0 ticket: confirmed AND free AND not checked in -> cancelled. The record stays (it still shows in "my tickets"); a re-buy overwrites it.
 //   1 tier:   taken - 1 and sold - 1 (a confirmed ticket was counted in both); the guards refuse to go below zero.
 //   2 event:  ConditionCheck that the event is still published and has not started (nothing is written)
 export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: string; now: string }): TransactItem[] => [
@@ -67,8 +69,8 @@ export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: st
       TableName: TABLE,
       Key: ticketKey(p.eventId, p.userId),
       UpdateExpression: "SET #status = :cancelled, #cancelledAt = :now",
-      ConditionExpression: "#status = :confirmed AND #price = :zero",
-      ExpressionAttributeNames: { "#status": "status", "#cancelledAt": "cancelledAt", "#price": "pricePaidCents" },
+      ConditionExpression: "#status = :confirmed AND #price = :zero AND attribute_not_exists(#checkedInAt)",
+      ExpressionAttributeNames: { "#status": "status", "#cancelledAt": "cancelledAt", "#price": "pricePaidCents", "#checkedInAt": "checkedInAt" },
       ExpressionAttributeValues: { ":cancelled": "cancelled", ":confirmed": "confirmed", ":zero": 0, ":now": p.now },
     },
   },
@@ -91,4 +93,4 @@ export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: st
       ExpressionAttributeValues: { ":published": "published", ":now": p.now },
     },
   },
-];
+];

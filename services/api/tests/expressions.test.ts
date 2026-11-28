@@ -7,6 +7,7 @@ import { claimItems } from "../src/lib/ticket-claim";
 import { releaseTierSlot } from "../src/lib/tier-counters";
 import { soldOutSyncInput } from "../src/lib/sold-out";
 import { cancelFreeItems } from "../src/lib/ticket-cancel";
+import { checkInItems } from "../src/lib/check-in";
 import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -112,5 +113,14 @@ describe("reserved words", () => {
       tierUpdate("e", "t", {}, "now"),
     ];
     for (const item of items) for (const expression of expressionsOf(item.Update as Record<string, unknown>)) expect(unaliasedReserved(expression), expression).toEqual([]);
+  });
+
+  it("check-in transaction uses no bare reserved word and no unused alias", () => {
+    for (const item of checkInItems({ eventId: "e", userId: "u", tierId: "t", scannerId: "s", now: "n" })) {
+      const body = (item.Update ?? item.ConditionCheck) as Record<string, unknown> & { ExpressionAttributeNames: Record<string, string> };
+      const text = expressionsOf(body).join(" ");
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(body.ExpressionAttributeNames)) expect(text, alias).toContain(alias);
+    }
   });
 });

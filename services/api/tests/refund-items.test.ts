@@ -23,9 +23,10 @@ describe("studentRefundItems", () => {
   it("ticket: only a confirmed paid ticket of THIS payment, inside the window, becomes refund_pending", () => {
     const t = upd(items[0]);
     expect(t.UpdateExpression).toBe("SET #status = :pending, #refundPendingAt = :now");
-    expect(t.ConditionExpression).toBe("#status = :confirmed AND #price > :zero AND #paymentId = :paymentId AND #refundableUntil >= :now");
+    expect(t.ConditionExpression).toBe("#status = :confirmed AND #price > :zero AND #paymentId = :paymentId AND #refundableUntil >= :now AND attribute_not_exists(#checkedInAt)");
     expect(t.ExpressionAttributeValues).toMatchObject({ ":pending": "refund_pending", ":paymentId": "p1" });
     expect(t.ExpressionAttributeNames).toHaveProperty("#refundableUntil", "refundableUntil");
+    expect(t.ExpressionAttributeNames).toHaveProperty("#checkedInAt", "checkedInAt");
   });
   it("payment: paid -> needs_refund as a SALE refund, listed for the sweeper", () => {
     const p = upd(items[1]);
@@ -44,6 +45,7 @@ describe("recallRefundItems", () => {
     const t = upd(items[RECALL_REFUND_ITEM.ticket]);
     expect(t.ConditionExpression).toBe("#status = :confirmed AND #price > :zero AND #paymentId = :paymentId");
     expect(t.ExpressionAttributeNames).not.toHaveProperty("#refundableUntil");
+    expect(t.ExpressionAttributeNames).not.toHaveProperty("#checkedInAt"); // a recall refunds everyone, checked in or not
     expect(upd(items[RECALL_REFUND_ITEM.payment]).ExpressionAttributeValues).toMatchObject({ ":reason": "event_recalled", ":kind": "sale" });
   });
 });

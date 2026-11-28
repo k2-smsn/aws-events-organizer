@@ -44,6 +44,7 @@ export type MyTicket = {
   holdExpiresAt?: string; // held only
   refundableUntil?: string;
   cancelledAt?: string;
+  checkedInAt?: string; // set when an officer scanned the ticket at the door
   canCancel: boolean;
 };
 
@@ -89,6 +90,7 @@ export type TicketRow = {
   createdAt: string;
   confirmedAt?: string;
   cancelledAt?: string;
+  checkedInAt?: string;
   canCancel: boolean;
 };
 
