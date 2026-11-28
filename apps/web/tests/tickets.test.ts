@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventDetail, MyTicket, Tier } from "../src/api/types";
-import { cancelConfirmText, cancelLabel, refundNote, checkoutNotice, checkoutReturn, formatCountdown, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
+import { cancelConfirmText, cancelLabel, refundNote, checkoutNotice, checkoutReturn, formatCountdown, hasQrCode, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
 
 const NOW = Date.parse("2030-06-15T12:00:00Z");
 
@@ -123,5 +123,13 @@ describe("refundNote", () => {
     expect(refundNote(paid({ status: "held" }))).toBeNull();
     expect(refundNote(paid({ pricePaidCents: 0 }))).toBeNull();
     expect(refundNote(paid({ status: "refund_pending" }))).toBeNull();
+  });
+});
+
+describe("hasQrCode", () => {
+  it("only a confirmed ticket of a published event shows a QR code", () => {
+    expect(hasQrCode("confirmed", "published")).toBe(true);
+    for (const status of ["held", "cancelled", "refund_pending", "refunded"] as const) expect(hasQrCode(status, "published"), status).toBe(false);
+    for (const eventStatus of ["draft", "recalled", null] as const) expect(hasQrCode("confirmed", eventStatus), String(eventStatus)).toBe(false);
   });
 });

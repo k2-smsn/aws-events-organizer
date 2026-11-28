@@ -1,9 +1,12 @@
-import type { EventDetail, MyTicket, Tier, TicketStatus } from "../api/types";
+import type { EventDetail, EventStatus, MyTicket, Tier, TicketStatus } from "../api/types";
 import { formatDateTime, formatPrice } from "./format";
 
 // Statuses that BLOCK a new purchase (one ticket per student per event). A cancelled or refunded ticket does not.
 const ACTIVE: TicketStatus[] = ["held", "confirmed", "refund_pending"];
 export const isActiveTicket = (ticket: MyTicket | null): ticket is MyTicket => ticket !== null && ACTIVE.includes(ticket.status);
+
+// A confirmed ticket of a published event shows a QR code (the API checks it again and answers 409 otherwise).
+export const hasQrCode = (ticketStatus: TicketStatus, eventStatus: EventStatus | null): boolean => ticketStatus === "confirmed" && eventStatus === "published";
 
 // What one tier row of the event page offers this viewer.
 //   buy   = a button (label says what it does)
