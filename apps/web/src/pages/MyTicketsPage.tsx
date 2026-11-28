@@ -8,7 +8,7 @@ import { HoldCountdown } from "../components/HoldCountdown";
 import { RefundNote } from "../components/RefundNote";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
-import { cancelConfirmText, cancelLabel, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
+import { cancelConfirmText, cancelLabel, hasQrCode, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
 
 const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCancel: () => void; onExpired: () => void; busy: boolean }) => (
   <li className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
@@ -37,6 +37,12 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
       {ticket.status === "held" && (
         <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
           Pay now
+        </Link>
+      )}
+      {/* The QR code is drawn on the event page (it asks the API for the signed code). */}
+      {hasQrCode(ticket.status, ticket.eventStatus) && (
+        <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
+          Show QR code
         </Link>
       )}
       {ticket.canCancel && (

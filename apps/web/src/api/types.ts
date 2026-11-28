@@ -47,6 +47,9 @@ export type MyTicket = {
   canCancel: boolean;
 };
 
+// GET /events/{eventId}/tickets/qr: the signed text the ticket's QR code is drawn from.
+export type TicketCode = { code: string };
+
 export type EventDetail = {
   eventId: string;
   orgId: string;

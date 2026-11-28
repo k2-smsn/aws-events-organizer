@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventDetail, EventList, MembershipList, OrgList, TicketList } from "./types";
+import type { EventDetail, EventList, MembershipList, OrgList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -33,6 +33,16 @@ export const useEvent = (eventId: string, pollWhileHeld = false) => {
       : false,
   });
 };
+
+// GET /events/{eventId}/tickets/qr: the signed code of the caller's own confirmed ticket (the browser only draws it).
+// gcTime 0: nothing is kept once the QR is off the screen, so a re-bought ticket never shows the old ticket's code.
+export const useTicketCode = (eventId: string) =>
+  useQuery({
+    queryKey: ["ticket-code", eventId],
+    queryFn: () => apiFetch<TicketCode>(`/events/${encodeURIComponent(eventId)}/tickets/qr`),
+    gcTime: 0,
+    retry: false,
+  });
 
 // GET /me/tickets: the caller's tickets, soonest event first (past = latest first), 20 at a time.
 // The list reads an eventually consistent index, so a ticket claimed a second ago may take a moment to show.

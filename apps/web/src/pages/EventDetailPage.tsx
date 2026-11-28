@@ -7,9 +7,10 @@ import { useEvent } from "../api/queries";
 import type { EventDetail, Tier } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { RefundNote } from "../components/RefundNote";
+import { TicketQr } from "../components/TicketQr";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
-import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
+import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, hasQrCode, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
 
 const priceText = (tier: Tier): string => {
   if (tier.priceCents === null) return "Not available to you";
@@ -71,6 +72,7 @@ const YourTicket = ({
       <div className="space-y-2 rounded-lg border border-green-300 bg-green-50 p-4">
         <p className="font-medium">You have a ticket ({tierName})</p>
         <p className="text-sm">{ticket.pricePaidCents === 0 ? "Free ticket" : `Paid ${formatPrice(ticket.pricePaidCents)}`}</p>
+        {hasQrCode(ticket.status, event.status) && <TicketQr eventId={event.eventId} />}
         {ticket.canCancel && (
           <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
             {cancelLabel(ticket)}

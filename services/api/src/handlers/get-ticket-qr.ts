@@ -1,0 +1,34 @@
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE } from "../lib/db";
+import { json } from "../lib/http";
+import { eventMetaKey, ticketKey } from "../lib/keys";
+import { signTicketCode } from "../lib/qr-code";
+import { getSecret } from "../lib/secrets";
+import { planTicketQr } from "../lib/ticket-qr";
+
+// GET /events/{eventId}/tickets/qr: the QR code of the CALLER'S OWN ticket for this event (one ticket per student per event,
+// so no ticket id is needed and nobody can ask for another student's code). The code is signed here, with a key that never
+// leaves the server; the browser only draws it. Only a confirmed ticket of a published event gets one (planTicketQr).
+//   200 { code }   404 no ticket / no event   409 the ticket or event is not in a state that has a code   500 the key is unavailable
+export const handler = async (event: ApiEvent) => {
+  const { userId } = getCaller(event);
+  const eventId = event.pathParameters?.eventId;
+  if (!eventId) return json(400, { error: "eventId is required" });
+
+  // Consistent reads: a ticket confirmed a moment ago must show, a ticket cancelled a moment ago must not.
+  const [ticketRes, eventRes] = await Promise.all([
+    ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true })),
+    ddb.send(new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ConsistentRead: true })),
+  ]);
+  const plan = planTicketQr(ticketRes.Item, eventRes.Item);
+  if (!plan.ok) return json(plan.status, { error: plan.error });
+
+  try {
+    const key = await getSecret(process.env.QR_KEY_PARAM as string);
+    return json(200, { code: signTicketCode(key, { eventId, userId, createdAtMs: plan.createdAtMs }) });
+  } catch (err) {
+    console.error("could not sign the QR code", err);
+    return json(500, { error: "QR codes are not available right now" });
+  }
+};
