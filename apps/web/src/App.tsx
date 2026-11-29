@@ -6,6 +6,8 @@ import { EventsPage } from "./pages/EventsPage";
 import { MyTicketsPage } from "./pages/MyTicketsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OrgsPage } from "./pages/OrgsPage";
+import { ScanEventPage } from "./pages/ScanEventPage";
+import { ScanPage } from "./pages/ScanPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SignUpPage } from "./pages/SignUpPage";
 
@@ -21,6 +23,8 @@ const App = () => (
           <Route path="/events/:eventId" element={<EventDetailPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
           <Route path="/orgs" element={<OrgsPage />} />
+          <Route path="/scan" element={<ScanPage />} />
+          <Route path="/scan/:eventId" element={<ScanEventPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

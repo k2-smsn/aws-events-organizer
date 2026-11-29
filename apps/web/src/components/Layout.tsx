@@ -1,9 +1,22 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { useMyMemberships } from "../api/queries";
 import { useAuth } from "../auth/AuthContext";
+import { scanOrgIds } from "../lib/scan";
 import { secondaryButton } from "./ui";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:text-slate-900"}`;
+
+// The Scan link: only for people who may check in at least one org (read from their memberships).
+const ScanLink = () => {
+  const { data } = useMyMemberships();
+  if (!data || scanOrgIds(data.memberships).length === 0) return null;
+  return (
+    <NavLink to="/scan" className={navClass}>
+      Scan
+    </NavLink>
+  );
+};
 
 // The frame around every page: top bar with the app name, and the signed-in user with a sign-out button.
 export const Layout = () => {
@@ -34,6 +47,7 @@ export const Layout = () => {
                 <NavLink to="/orgs" className={navClass}>
                   Organizations
                 </NavLink>
+                <ScanLink />
               </nav>
             )}
           </div>
