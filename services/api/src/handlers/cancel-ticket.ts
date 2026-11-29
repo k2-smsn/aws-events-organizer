@@ -16,7 +16,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // DELETE /events/{eventId}/tickets: the caller gives up THEIR OWN ticket for this event (one ticket per student per event,
 // so no ticket id is needed and nobody can touch another student's ticket).
 //   unpaid hold            -> deleted, its capacity goes back at once (200 "released")
-//   confirmed FREE ticket  -> marked cancelled, its capacity goes back at once (200 "cancelled")
+//   confirmed FREE ticket  -> marked cancelled, its capacity goes back at once (200 "cancelled"); 409 once it is checked in
 //   confirmed PAID ticket  -> inside its refund window: refund_pending, and its payment is queued for a full refund
 //                             (200 "refund_pending"; the seat goes back on sale when PayMongo accepts the refund);
 //                             outside the window, or with no refund policy: 409
@@ -91,4 +91,4 @@ export const handler = async (event: ApiEvent) => {
     if (attempt >= MAX_ATTEMPTS) return json(503, { error: "Please try again." });
     await sleep(20 * attempt + Math.random() * 40);
   }
-};
+};

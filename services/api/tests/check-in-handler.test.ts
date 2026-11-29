@@ -199,6 +199,17 @@ describe("check-in handler: the check-in itself", () => {
   });
 });
 
+describe("check-in handler: how often the table is read", () => {
+  it("a normal scan reads the event once and the ticket once; a retry (after a cancelled transaction) reads both again", async () => {
+    await call({ code: codeFor() });
+    expect(reads).toEqual(["META", `TICKET#${STUDENT}`]);
+    reads.length = 0;
+    outcomes.push(cancelled(), "ok");
+    await call({ code: codeFor() });
+    expect(reads).toEqual(["META", `TICKET#${STUDENT}`, `TICKET#${STUDENT}`, "META"]);
+  });
+});
+
 describe("check-in handler: two scanners at the same instant", () => {
   it("the loser's transaction is cancelled; it reads again and answers already_used (with the winner's time), never ok", async () => {
     outcomes.push(() => {
