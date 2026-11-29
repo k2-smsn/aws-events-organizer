@@ -1,13 +1,16 @@
 import { getAccessToken } from "../auth/session";
 import { config } from "../config";
 
-// An error answer from the API. `message` is the API's own "error" text when it sent one.
+// An error answer from the API. `message` is the API's own "error" text when it sent one; `data` is the whole parsed
+// body (a scan answer carries more than the text: the result word and the time of the first check-in).
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly data: unknown;
+  constructor(status: number, message: string, data: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -42,6 +45,6 @@ export const apiFetch = async <T,>(path: string, options: Options = {}): Promise
       data = null; // not JSON (should not happen): fall back to a generic message below
     }
   }
-  if (!res.ok) throw new ApiError(res.status, errorText(data, res.status));
+  if (!res.ok) throw new ApiError(res.status, errorText(data, res.status), data);
   return data as T;
 };

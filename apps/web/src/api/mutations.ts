@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { apiFetch } from "./client";
+import { noConnectionOutcome, scanOutcome, type ScanOutcome } from "../lib/scan";
+import { ApiError, apiFetch } from "./client";
 import type { CheckoutResult, ClaimResult, MembershipCheckoutResult } from "./types";
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
@@ -60,3 +61,17 @@ export const useApply = () => {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["memberships"] }),
   });
 };
+
+// POST /events/{eventId}/check-in {code}: an officer scans a ticket. Never throws: every answer (a refusal is an answer too)
+// and a lost connection become an outcome the scanner screen shows as green or red. Nothing is cached or refetched.
+export const useCheckIn = (eventId: string) =>
+  useMutation({
+    mutationFn: async (code: string): Promise<ScanOutcome> => {
+      try {
+        await apiFetch<unknown>(`/events/${encodeURIComponent(eventId)}/check-in`, { method: "POST", body: { code } });
+        return scanOutcome(200, null);
+      } catch (err) {
+        return err instanceof ApiError ? scanOutcome(err.status, err.data) : noConnectionOutcome;
+      }
+    },
+  });

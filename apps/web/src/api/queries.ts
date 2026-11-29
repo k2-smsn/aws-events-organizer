@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventDetail, EventList, MembershipList, OrgList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, MembershipList, OrgList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -32,6 +32,21 @@ export const useEvent = (eventId: string, pollWhileHeld = false) => {
       ? (query) => (query.state.data?.myTicket?.status === "held" && Date.now() - startedAt < PAYMENT_POLL_LIMIT_MS ? PAYMENT_POLL_MS : false)
       : false,
   });
+};
+
+// GET /orgs/{orgId}/events for each org, upcoming AND already started (10 each): an event in progress is in the
+// "already started" list, and that is when people are scanned. The caller keeps the ones inside the check-in window.
+export const useOrgEventsForScan = (orgIds: string[]) => {
+  const results = useQueries({
+    queries: orgIds.flatMap((orgId) =>
+      [false, true].map((past) => ({
+        queryKey: ["org-events", orgId, { past }],
+        queryFn: () => apiFetch<EventList>(`/orgs/${encodeURIComponent(orgId)}/events?limit=10${past ? "&past=true" : ""}`),
+      }))
+    ),
+  });
+  const events: EventCard[] = results.flatMap((r) => r.data?.events ?? []);
+  return { events, isPending: results.some((r) => r.isPending), error: results.find((r) => r.error)?.error ?? null };
 };
 
 // GET /events/{eventId}/tickets/qr: the signed code of the caller's own confirmed ticket (the browser only draws it).
