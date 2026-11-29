@@ -66,10 +66,7 @@ export const parseCheckInBody = (body: string | undefined): string | null => {
   return typeof code === "string" && code.length > 0 ? code : null;
 };
 
-// Positions of the three items in the check-in transaction.
-export const CHECK_IN_ITEM = { ticket: 0, tier: 1, event: 2 } as const;
-
-// The check-in transaction. All three or none:
+// The check-in transaction. All three or none, in this order (ticket, tier, event):
 //   0 ticket: confirmed AND not checked in yet -> record when and by whom. Two scanners at the same instant cannot both
 //             pass this condition: one of the two transactions is cancelled.
 //   1 tier:   checkedIn + 1 (a tier made before Step 9 has no counter yet, so it starts from 0). The tier must exist

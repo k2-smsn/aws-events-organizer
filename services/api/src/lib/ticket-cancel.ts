@@ -7,7 +7,7 @@ type Item = Record<string, unknown>;
 
 // What cancelling a ticket means for the student's ticket, decided from the ticket and its event.
 //   release = the ticket is an unpaid HOLD: delete it and give its capacity back (always allowed, even after the event started)
-//   cancel  = a confirmed FREE ticket: mark it cancelled and give the capacity back
+//   cancel  = a confirmed FREE ticket (not checked in): mark it cancelled and give the capacity back
 //   refund  = a confirmed PAID ticket inside its refund window: it becomes refund_pending and its payment is queued for a
 //             full refund (the seat goes back on sale when PayMongo accepts the refund, not now)
 //   refuse  = nothing to do; status/error are the HTTP answer
@@ -18,6 +18,7 @@ export type CancelPlan =
   | { action: "refuse"; status: 404 | 409; error: string };
 
 // ONE rule, used by DELETE /events/{eventId}/tickets and by the canCancel flag of the ticket list, so they can never disagree.
+// A ticket that was checked in at the door can no longer be cancelled or refunded by the student.
 export const planCancel = (ticket: Item | undefined, event: Item | undefined, now: string): CancelPlan => {
   if (!ticket) return { action: "refuse", status: 404, error: "Ticket not found" };
   switch (ticket.status) {

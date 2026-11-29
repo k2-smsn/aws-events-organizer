@@ -47,10 +47,11 @@ export const handler = async (event: ApiEvent) => {
   if (parts.eventId !== eventId) return json(409, { result: "wrong_event", error: CHECK_IN_MESSAGES.wrong_event });
 
   for (let attempt = 1; ; attempt++) {
-    // Consistent reads: the decision depends on the ticket's and the event's current state.
+    // Consistent reads: the decision depends on the ticket's and the event's current state. The first round reuses the
+    // event read above; a later round (after a cancelled transaction) reads it again, because a recall may have landed.
     const [ticketRes, ev] = await Promise.all([
       ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, parts.userId), ConsistentRead: true })),
-      readEvent(),
+      attempt === 1 ? firstLook : readEvent(),
     ]);
     const nowMs = Date.now();
     const plan = planCheckIn({ event: ev, ticket: ticketRes.Item, createdAtMs: parts.createdAtMs, nowMs });

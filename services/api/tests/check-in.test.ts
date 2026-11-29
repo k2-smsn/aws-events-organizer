@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECK_IN_ITEM, CHECK_IN_LEAD_HOURS, CHECK_IN_MESSAGES, checkInItems, parseCheckInBody, planCheckIn } from "../src/lib/check-in";
+import { CHECK_IN_LEAD_HOURS, CHECK_IN_MESSAGES, checkInItems, parseCheckInBody, planCheckIn } from "../src/lib/check-in";
 import { unaliasedReserved } from "./reserved-words";
 
 const START = "2030-06-15T12:00:00.000Z";
@@ -76,15 +76,15 @@ describe("parseCheckInBody", () => {
 describe("checkInItems", () => {
   const items = checkInItems({ eventId: "e1", userId: "u1", tierId: "t1", scannerId: "s1", now: "2030-06-15T12:30:00.000Z" });
 
-  it("keeps the three items in the order CHECK_IN_ITEM names", () => {
+  it("has three items, in the order ticket, tier, event", () => {
     expect(items).toHaveLength(3);
-    expect(items[CHECK_IN_ITEM.ticket]!.Update).toBeDefined();
-    expect(items[CHECK_IN_ITEM.tier]!.Update).toBeDefined();
-    expect(items[CHECK_IN_ITEM.event]!.ConditionCheck).toBeDefined();
+    expect(items[0]!.Update!.Key).toMatchObject({ SK: "TICKET#u1" });
+    expect(items[1]!.Update!.Key).toMatchObject({ SK: "TIER#t1" });
+    expect(items[2]!.ConditionCheck!.Key).toMatchObject({ SK: "META" });
   });
 
   it("ticket: only a confirmed ticket that was not checked in yet; records when and by whom", () => {
-    const u = items[CHECK_IN_ITEM.ticket]!.Update!;
+    const u = items[0]!.Update!;
     expect(u.Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
     expect(u.UpdateExpression).toBe("SET #checkedInAt = :now, #checkedInBy = :scanner");
     expect(u.ConditionExpression).toBe("#status = :confirmed AND attribute_not_exists(#checkedInAt)");
@@ -92,7 +92,7 @@ describe("checkInItems", () => {
   });
 
   it("tier: one more checked in (starting from 0 on a tier made before Step 9), and the tier must exist", () => {
-    const u = items[CHECK_IN_ITEM.tier]!.Update!;
+    const u = items[1]!.Update!;
     expect(u.Key).toEqual({ PK: "EVENT#e1", SK: "TIER#t1" });
     expect(u.UpdateExpression).toBe("SET #checkedIn = if_not_exists(#checkedIn, :zero) + :one");
     expect(u.ConditionExpression).toBe("attribute_exists(#pk)");
@@ -100,7 +100,7 @@ describe("checkInItems", () => {
   });
 
   it("event: still published (nothing is written)", () => {
-    const c = items[CHECK_IN_ITEM.event]!.ConditionCheck!;
+    const c = items[2]!.ConditionCheck!;
     expect(c.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
     expect(c.ConditionExpression).toBe("#status = :published");
   });
