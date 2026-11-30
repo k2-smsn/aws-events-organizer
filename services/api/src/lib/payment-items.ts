@@ -2,6 +2,8 @@ import type { UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { eventMetaKey, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import { newNotificationId, notificationPut } from "./notification-items";
+import { ticketConfirmedText } from "./notification-rules";
 import type { RefundKind, RefundReason, RequestedRefundReason } from "./payment-rules";
 
 // The two ids PayMongo gives a payment (pay_xxx to refund it, cs_xxx for the checkout page) as extra SET clauses. Both
@@ -94,8 +96,8 @@ export const sessionSavedUpdate = (p: { paymentId: string; sessionId: string; ch
 
 // ---- Confirming a payment (the verified "paid" webhook) ----
 
-// Positions of the four items in the confirm transaction.
-export const CONFIRM_ITEM = { payment: 0, ticket: 1, tier: 2, event: 3 } as const;
+// Positions of the items in the confirm transaction (note never explains a failure: its id is new).
+export const CONFIRM_ITEM = { payment: 0, ticket: 1, tier: 2, event: 3, note: 4 } as const;
 
 export type ConfirmParams = {
   paymentId: string;
@@ -104,6 +106,8 @@ export type ConfirmParams = {
   tierId: string;
   paymongoPaymentId: string | null;
   checkoutSessionId: string | null;
+  // Read best-effort by the webhook; a note without it is still correct.
+  eventTitle?: string;
   now: string;
 };
 
@@ -121,7 +125,7 @@ export const paymentPaidUpdate = (p: { paymentId: string; paymongoPaymentId: str
   };
 };
 
-// The held ticket becomes a confirmed ticket, the slot becomes a sale, the payment becomes paid. All four or none:
+// The held ticket becomes a confirmed ticket, the slot becomes a sale, the payment becomes paid, the student gets a note. All five or none:
 //   0 payment: pending -> paid (a second delivery of the same webhook fails here, which is how duplicates are spotted)
 //   1 ticket:  held -> confirmed, only if it is still the hold THIS payment was started for; the hold's ttl and GSI3 keys go
 //              (so the TTL backstop and the lazy release can no longer touch it). Not time-checked on purpose: a hold that
@@ -129,6 +133,7 @@ export const paymentPaidUpdate = (p: { paymentId: string; paymongoPaymentId: str
 //   2 tier:    sold + 1, guarded by sold < taken (the slot is already counted in taken since the hold; never sell a slot that
 //              is not held)
 //   3 event:   ConditionCheck that the event is still published (a recalled event refunds instead; nothing is written)
+//   4 note:    the student's inbox note "ticket confirmed" (a second delivery never gets here: item 0 stops it)
 export const confirmItems = (p: ConfirmParams): TransactItem[] => [
   { Update: paymentPaidUpdate(p) },
   {
@@ -168,6 +173,13 @@ export const confirmItems = (p: ConfirmParams): TransactItem[] => [
       ExpressionAttributeValues: { ":published": "published" },
     },
   },
+  notificationPut({
+    userId: p.userId,
+    id: newNotificationId(p.now),
+    now: p.now,
+    text: ticketConfirmedText(p.eventTitle),
+    refs: { eventId: p.eventId },
+  }),
 ];
 
 export type ConfirmFailure = "duplicate" | "conflict" | Exclude<RefundReason, "amount_mismatch">;

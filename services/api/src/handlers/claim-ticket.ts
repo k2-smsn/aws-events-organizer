@@ -111,6 +111,7 @@ export const handler = async (event: ApiEvent) => {
     userId,
     tierId,
     startsAt: ev.startsAt as string,
+    eventTitle: ev.title as string,
     pricePaidCents: price.priceCents,
     now,
     ...(hold && { hold }),

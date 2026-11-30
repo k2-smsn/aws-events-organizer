@@ -8,7 +8,7 @@ const F = "ConditionalCheckFailed";
 
 describe("transaction items", () => {
   const start = startPaymentItems({ paymentId: "p1", eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", amountCents: 15000, holdExpiresAt: "h", now: NOW });
-  const confirm = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
+  const confirm = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", eventTitle: "Intramurals Night", now: NOW });
 
   it("start: creates a pending payment and links it to the same live hold, once", () => {
     const put = start[START_ITEM.payment]!.Put!;
@@ -22,7 +22,7 @@ describe("transaction items", () => {
   });
 
   it("confirm: pays the payment, confirms the ticket, sells the slot, checks the event", () => {
-    expect(confirm).toHaveLength(4);
+    expect(confirm).toHaveLength(5);
     const [pay, ticket, tier, event] = [confirm[CONFIRM_ITEM.payment]!.Update!, confirm[CONFIRM_ITEM.ticket]!.Update!, confirm[CONFIRM_ITEM.tier]!.Update!, confirm[CONFIRM_ITEM.event]!.ConditionCheck!];
     expect(pay.Key).toEqual(paymentKey("p1"));
     expect(pay.ConditionExpression).toBe("#status = :pending");
@@ -34,6 +34,15 @@ describe("transaction items", () => {
     expect(tier.UpdateExpression).toBe("SET #sold = #sold + :one");
     expect(tier.ConditionExpression).toBe("#sold < #taken");
     expect(event.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+  });
+
+  it("confirm: also writes the student's \"ticket confirmed\" note, and a missing title gives the plain wording", () => {
+    const note = confirm[CONFIRM_ITEM.note]!.Put!;
+    expect(note.Item).toMatchObject({ PK: "USER#u1", kind: "ticket_confirmed", body: "Your ticket for Intramurals Night is confirmed.", eventId: "e1", createdAt: NOW });
+    expect(note.Item!.SK).toMatch(/^NOTIF#2030-01-01T00:10:00\.000Z-[0-9a-f]{8}$/);
+    const bare = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
+    expect(bare[CONFIRM_ITEM.note]!.Put!.Item!.body).toBe("Your ticket is confirmed.");
+    expect(Object.values(bare[CONFIRM_ITEM.note]!.Put!.Item!).includes(undefined)).toBe(false);
   });
 
   it("confirm: leaves out the pay id and session id when the event did not carry them", () => {
@@ -66,7 +75,7 @@ describe("transaction items", () => {
   it("every expression aliases DynamoDB reserved words (status, ttl, ...)", () => {
     const all = [
       ...start.map((i) => i.Put ?? i.Update),
-      ...confirm.map((i) => i.Update ?? i.ConditionCheck),
+      ...confirm.map((i) => i.Update ?? i.ConditionCheck ?? i.Put),
       sessionSavedUpdate({ paymentId: "p", sessionId: "s", checkoutUrl: "u", now: NOW }),
       needsRefundUpdate({ paymentId: "p", reason: "counters", paymongoPaymentId: null, checkoutSessionId: null, now: NOW }),
       extraPaymentUpdate({ paymentId: "p", paymongoPaymentId: "pay_2", now: NOW }),
