@@ -9,12 +9,12 @@ import { notificationTtl, type NotificationText } from "./notification-rules";
 // query on the student's partition returns the newest note first; the random part tells two notes of the same millisecond apart.
 export const newNotificationId = (now: string): string => `${now}-${randomUUID().replaceAll("-", "").slice(0, 8)}`;
 
-export type NotificationRefs = { eventId?: string; orgId?: string };
+type NotificationRefs = { eventId?: string; orgId?: string };
 
 // The note as one item of a transaction: it is written together with the change it announces (all or none), so a change can
 // never happen without its note. The condition only guards against writing over an existing item; a repeated delivery is
-// already stopped by the other items of the transaction. "ttl" and "kind" are only ever item attributes here (no expression
-// names them). Never put undefined in an item: the optional refs are added only when present.
+// already stopped by the other items of the transaction. Never put undefined in an item: the optional refs are added only
+// when present.
 export const notificationPut = (p: { userId: string; id: string; now: string; text: NotificationText; refs?: NotificationRefs }): TransactItem => ({
   Put: {
     TableName: TABLE,
