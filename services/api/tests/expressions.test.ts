@@ -9,6 +9,8 @@ import { soldOutSyncInput } from "../src/lib/sold-out";
 import { cancelFreeItems } from "../src/lib/ticket-cancel";
 import { checkInItems } from "../src/lib/check-in";
 import { ttlReleaseItems } from "../src/lib/ttl-release";
+import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/notification-items";
+import { ticketConfirmedText } from "../src/lib/notification-rules";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -37,7 +39,7 @@ describe("reserved words", () => {
   });
 
   it("claim transaction expressions use no bare reserved word", () => {
-    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", pricePaidCents: 0, now: "n" });
+    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", eventTitle: "t", pricePaidCents: 0, now: "n" });
     for (const item of items) {
       const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
@@ -46,7 +48,7 @@ describe("reserved words", () => {
 
   it("paid (hold) claim transaction expressions use no bare reserved word", () => {
     const hold = { expiresAt: "e", ttl: 1, refundableUntil: null };
-    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", pricePaidCents: 100, now: "n", hold });
+    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", eventTitle: "t", pricePaidCents: 100, now: "n", hold });
     for (const item of items) {
       const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
@@ -121,6 +123,21 @@ describe("reserved words", () => {
       const text = expressionsOf(body).join(" ");
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys(body.ExpressionAttributeNames)) expect(text, alias).toContain(alias);
+    }
+  });
+
+  it("inbox note, inbox query and mark-read use no bare reserved word and no unused alias", () => {
+    const put = notificationPut({ userId: "u", id: "i", now: "n", text: ticketConfirmedText("t") }).Put as Record<string, unknown>;
+    const query = notificationsQuery({ userId: "u", limit: 1 });
+    const mark = markReadUpdate({ userId: "u", id: "i", now: "n" });
+    const parts = [
+      { expressions: expressionsOf(put), names: {} as Record<string, string> },
+      { expressions: [query.KeyConditionExpression as string], names: query.ExpressionAttributeNames as Record<string, string> },
+      { expressions: expressionsOf(mark as unknown as Record<string, unknown>), names: mark.ExpressionAttributeNames },
+    ];
+    for (const { expressions, names } of parts) {
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
     }
   });
 });

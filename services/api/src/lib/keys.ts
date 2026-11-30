@@ -14,6 +14,11 @@ export const ROLE_PREFIX = "ROLE#";
 
 // Full item keys (PK + SK).
 export const userProfileKey = (userId: string) => ({ PK: userPk(userId), SK: "PROFILE" });
+
+// A student's inbox notes live in the student's own partition (SK NOTIF#<id>). The id starts with the creation time, so a
+// backwards query returns the newest first. They carry no GSI keys, so no index lists them.
+export const NOTIFICATION_PREFIX = "NOTIF#";
+export const notificationKey = (userId: string, id: string) => ({ PK: userPk(userId), SK: `${NOTIFICATION_PREFIX}${id}` });
 export const orgMetaKey = (orgId: string) => ({ PK: orgPk(orgId), SK: "META" });
 export const memberKey = (orgId: string, userId: string) => ({ PK: orgPk(orgId), SK: `${MEMBER_PREFIX}${userId}` });
 export const roleKey = (orgId: string, roleId: string) => ({ PK: orgPk(orgId), SK: `${ROLE_PREFIX}${roleId}` });

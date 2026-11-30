@@ -20,8 +20,8 @@ export const parseClaimBody = (raw: string | undefined): { ok: true; tierId: str
   return { ok: true, tierId: body.tierId };
 };
 
-// Positions of the three items in the claim transaction (see claimItems in ticket-claim.ts).
-export const CLAIM_ITEM = { tier: 0, ticket: 1, event: 2 } as const;
+// Positions of the items in the claim transaction (note exists for a free claim only; it never explains a failure) (see claimItems in ticket-claim.ts).
+export const CLAIM_ITEM = { tier: 0, ticket: 1, event: 2, note: 3 } as const;
 
 export type ClaimFailure = "event" | "ticket" | "tier" | "conflict";
 

@@ -37,14 +37,30 @@ describe("claimFailure", () => {
 });
 
 describe("claimItems", () => {
-  const p = { eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", pricePaidCents: 0, now: "2030-01-01T00:00:00.000Z" };
+  const p = { eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", eventTitle: "Intramurals Night", pricePaidCents: 0, now: "2030-01-01T00:00:00.000Z" };
   const items = claimItems(p);
 
-  it("has the three items in the order CLAIM_ITEM names", () => {
-    expect(items).toHaveLength(3);
+  it("has the four items in the order CLAIM_ITEM names", () => {
+    expect(items).toHaveLength(4);
     expect(items[CLAIM_ITEM.tier].Update).toBeDefined();
     expect(items[CLAIM_ITEM.ticket].Put).toBeDefined();
     expect(items[CLAIM_ITEM.event].ConditionCheck).toBeDefined();
+    expect(items[CLAIM_ITEM.note].Put).toBeDefined();
+  });
+
+  it("note: the student's own \"ticket confirmed\" note, written with the ticket", () => {
+    const put = items[CLAIM_ITEM.note].Put!;
+    expect(put.Item).toMatchObject({
+      PK: "USER#u1",
+      kind: "ticket_confirmed",
+      title: "Ticket confirmed",
+      body: "Your ticket for Intramurals Night is confirmed.",
+      eventId: "e1",
+      createdAt: p.now,
+    });
+    expect(put.Item!.SK).toMatch(/^NOTIF#2030-01-01T00:00:00\.000Z-[0-9a-f]{8}$/);
+    expect(Object.values(put.Item!).includes(undefined)).toBe(false);
+    expect(put.ConditionExpression).toBe("attribute_not_exists(PK)");
   });
 
   it("tier: both counters +1, only while taken < capacity", () => {
@@ -83,13 +99,14 @@ describe("claimItems", () => {
 
 describe("claimItems for a PAID ticket (hold)", () => {
   const p = {
-    eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z",
+    eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", eventTitle: "Intramurals Night",
     pricePaidCents: 10000, now: "2030-01-01T00:00:00.000Z",
     hold: { expiresAt: "2030-01-01T00:15:00.000Z", ttl: 1893457500, refundableUntil: "2030-05-29T08:00:00.000Z" },
   };
   const items = claimItems(p);
 
-  it("keeps the same three items in the same order", () => {
+  it("keeps the same three items in the same order and writes no note yet (the payment confirms the ticket)", () => {
+    expect(items).toHaveLength(3);
     expect(items[CLAIM_ITEM.tier].Update).toBeDefined();
     expect(items[CLAIM_ITEM.ticket].Put).toBeDefined();
     expect(items[CLAIM_ITEM.event].ConditionCheck).toBeDefined();

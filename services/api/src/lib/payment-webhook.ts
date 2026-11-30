@@ -1,6 +1,6 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
-import { payIdGsi2, paymentKey } from "./keys";
+import { eventMetaKey, payIdGsi2, paymentKey } from "./keys";
 import type { TransactItem } from "./ddb-types";
 import { membershipConfirmFailure, membershipConfirmItems } from "./membership-items";
 import { confirmFailure, confirmItems, extraPaymentUpdate, needsRefundUpdate } from "./payment-items";
@@ -23,6 +23,20 @@ type Item = Record<string, unknown>;
 
 const readPayment = async (paymentId: string): Promise<Item | undefined> =>
   (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(paymentId), ConsistentRead: true }))).Item;
+
+// The event's title for the student's note. Best effort: the payment is more important than the wording of its note, so a
+// failed or empty read gives undefined (the note then says "Your ticket is confirmed.") instead of failing the webhook.
+const readEventTitle = async (eventId: string): Promise<string | undefined> => {
+  try {
+    const found = await ddb.send(
+      new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ProjectionExpression: "#title", ExpressionAttributeNames: { "#title": "title" } })
+    );
+    return found.Item?.title as string | undefined;
+  } catch (err) {
+    console.error("event title read failed", eventId, err);
+    return undefined;
+  }
+};
 
 // A payment that was already settled may be reported again: the same pay_ id (a plain duplicate delivery) is nothing to do.
 // A DIFFERENT pay_ id means a second charge, which is recorded for the refund step.
@@ -56,9 +70,9 @@ type Flow = {
   afterConfirmed: () => Promise<void>;
 };
 
-// A ticket: the hold becomes a confirmed ticket and the sale is counted (see confirmItems). The sold-out badge is refreshed
+// A ticket: the hold becomes a confirmed ticket, the sale is counted and the student gets a note (see confirmItems). The sold-out badge is refreshed
 // afterwards, because the sale may have filled the last tier (best effort: the payment is already safe).
-const ticketFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
+const ticketFlow = (payment: Item, paid: PaidEvent, now: string, eventTitle: string | undefined): Flow => ({
   items: confirmItems({
     paymentId: paid.paymentRef,
     eventId: payment.eventId as string,
@@ -66,6 +80,7 @@ const ticketFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
     tierId: payment.tierId as string,
     paymongoPaymentId: paid.paymongoPaymentId,
     checkoutSessionId: paid.checkoutSessionId,
+    ...(eventTitle !== undefined && { eventTitle }),
     now,
   }),
   classify: confirmFailure,
@@ -104,7 +119,10 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
   }
   if (!amountMatches(paid, payment)) return flagForRefund(paid, "amount_mismatch", now);
 
-  const flow = purposeOf(payment) === "membership" ? membershipFlow(payment, paid, now) : ticketFlow(payment, paid, now);
+  const flow =
+    purposeOf(payment) === "membership"
+      ? membershipFlow(payment, paid, now)
+      : ticketFlow(payment, paid, now, await readEventTitle(payment.eventId as string));
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {

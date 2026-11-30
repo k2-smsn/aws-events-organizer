@@ -1,6 +1,8 @@
 import type { TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import { eventMetaKey, holdGsi3, ticketGsi1, ticketKey, tierKey } from "./keys";
+import { newNotificationId, notificationPut } from "./notification-items";
+import { ticketConfirmedText } from "./notification-rules";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 
@@ -10,6 +12,8 @@ export type ClaimParams = {
   userId: string;
   tierId: string;
   startsAt: string;
+  // The event's title, for the student's "ticket confirmed" note (a FREE claim only).
+  eventTitle: string;
   pricePaidCents: number;
   now: string;
   // Present for a PAID ticket: the claim creates a held ticket (reserves a slot) instead of a confirmed one.
@@ -22,8 +26,10 @@ export type ClaimParams = {
 //   1 ticket: create the student's ticket (confirmed, or held with its expiry); allowed only if none exists, or the
 //             old one was cancelled/refunded (a re-buy replaces it; confirmed, held and refund_pending tickets block)
 //   2 event:  ConditionCheck that the event is still published and has not started (nothing is written)
-// DynamoDB applies all three or none, so two students can never both take the last ticket, and a claim
-// racing an unpublish or recall cannot slip through.
+//   3 note:   FREE claims only (the ticket is confirmed at once): the student's inbox note "ticket confirmed". A paid claim
+//             writes no note: its ticket is only held, and the note comes when the payment confirms it (payment-items.ts).
+// DynamoDB applies all of them or none, so two students can never both take the last ticket, a claim
+// racing an unpublish or recall cannot slip through, and a confirmed ticket always has its note.
 export const claimItems = (p: ClaimParams): TransactItem[] => {
   const base = {
     ...ticketKey(p.eventId, p.userId),
@@ -84,5 +90,16 @@ export const claimItems = (p: ClaimParams): TransactItem[] => {
         ExpressionAttributeValues: { ":published": "published", ":now": p.now },
       },
     },
+    ...(hold
+      ? []
+      : [
+          notificationPut({
+            userId: p.userId,
+            id: newNotificationId(p.now),
+            now: p.now,
+            text: ticketConfirmedText(p.eventTitle),
+            refs: { eventId: p.eventId },
+          }),
+        ]),
   ];
 };
