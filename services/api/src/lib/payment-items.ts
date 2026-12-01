@@ -2,7 +2,7 @@ import type { UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { eventMetaKey, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
-import { newNotificationId, noteItem, notificationPut } from "./notification-items";
+import { noteItem } from "./notification-items";
 import { paymentRefundingText, ticketConfirmedText } from "./notification-rules";
 import type { RefundKind, RefundReason, RequestedRefundReason } from "./payment-rules";
 
@@ -173,13 +173,7 @@ export const confirmItems = (p: ConfirmParams): TransactItem[] => [
       ExpressionAttributeValues: { ":published": "published" },
     },
   },
-  notificationPut({
-    userId: p.userId,
-    id: newNotificationId(p.now),
-    now: p.now,
-    text: ticketConfirmedText(p.eventTitle),
-    refs: { eventId: p.eventId },
-  }),
+  noteItem({ userId: p.userId, now: p.now, text: ticketConfirmedText(p.eventTitle), refs: { eventId: p.eventId } }),
 ];
 
 export type ConfirmFailure = "duplicate" | "conflict" | Exclude<RefundReason, "amount_mismatch">;

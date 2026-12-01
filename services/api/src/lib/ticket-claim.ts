@@ -1,7 +1,7 @@
 import type { TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import { eventMetaKey, holdGsi3, ticketGsi1, ticketKey, tierKey } from "./keys";
-import { newNotificationId, notificationPut } from "./notification-items";
+import { noteItem } from "./notification-items";
 import { ticketConfirmedText } from "./notification-rules";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
@@ -90,16 +90,6 @@ export const claimItems = (p: ClaimParams): TransactItem[] => {
         ExpressionAttributeValues: { ":published": "published", ":now": p.now },
       },
     },
-    ...(hold
-      ? []
-      : [
-          notificationPut({
-            userId: p.userId,
-            id: newNotificationId(p.now),
-            now: p.now,
-            text: ticketConfirmedText(p.eventTitle),
-            refs: { eventId: p.eventId },
-          }),
-        ]),
+    ...(hold ? [] : [noteItem({ userId: p.userId, now: p.now, text: ticketConfirmedText(p.eventTitle), refs: { eventId: p.eventId } })]),
   ];
 };

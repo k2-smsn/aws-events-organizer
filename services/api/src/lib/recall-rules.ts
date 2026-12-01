@@ -66,7 +66,7 @@ export const ticketsQuery = (eventId: string, startKey?: Record<string, unknown>
   ...(startKey && { ExclusiveStartKey: startKey }),
 });
 
-// Positions of the two items in the cancel transaction.
+// Positions of the items in the cancel transaction.
 export const RECALL_CANCEL_ITEM = { ticket: 0, tier: 1, note: 2 } as const;
 
 // A recalled event's confirmed FREE ticket is cancelled. Like a student's own cancellation (ticket-cancel.ts) but there is
