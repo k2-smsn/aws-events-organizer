@@ -2,8 +2,8 @@ import type { UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { eventMetaKey, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
-import { newNotificationId, notificationPut } from "./notification-items";
-import { ticketConfirmedText } from "./notification-rules";
+import { newNotificationId, noteItem, notificationPut } from "./notification-items";
+import { paymentRefundingText, ticketConfirmedText } from "./notification-rules";
 import type { RefundKind, RefundReason, RequestedRefundReason } from "./payment-rules";
 
 // The two ids PayMongo gives a payment (pay_xxx to refund it, cs_xxx for the checkout page) as extra SET clauses. Both
@@ -227,7 +227,7 @@ export const needsRefundUpdate = (p: {
   paymongoPaymentId: string | null;
   checkoutSessionId: string | null;
   now: string;
-}): UpdateCommandInput => {
+}): UpdateInput => {
   const flag = refundFlagParts({ paymentId: p.paymentId, reason: p.reason, kind: "orphan", now: p.now });
   const ids = paymongoIdParts(p);
   return {
@@ -239,6 +239,25 @@ export const needsRefundUpdate = (p: {
     ExpressionAttributeValues: { ...flag.values, ":pending": "pending", ...ids.values },
   };
 };
+
+// The same flagging for the payment of a TICKET, plus the student's note saying the payment is being refunded and why. Both or
+// none. (A membership payment is flagged with needsRefundUpdate alone.)
+//   0 payment: pending -> needs_refund
+//   1 note:    "payment being refunded"
+export const NEEDS_REFUND_ITEM = { payment: 0, note: 1 } as const;
+export const needsRefundItems = (p: {
+  paymentId: string;
+  reason: RefundReason;
+  paymongoPaymentId: string | null;
+  checkoutSessionId: string | null;
+  userId: string;
+  eventId: string;
+  eventTitle?: string;
+  now: string;
+}): TransactItem[] => [
+  { Update: needsRefundUpdate(p) },
+  noteItem({ userId: p.userId, now: p.now, text: paymentRefundingText(p.eventTitle, p.reason), refs: { eventId: p.eventId } }),
+];
 
 // A SECOND PayMongo payment arrived for a payment we already settled with a different pay_ id (should never happen: one
 // checkout page takes one payment). It is recorded so the refund step can return it. ADD on a set is idempotent.

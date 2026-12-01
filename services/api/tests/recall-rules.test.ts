@@ -57,7 +57,7 @@ describe("ticketsQuery", () => {
 });
 
 describe("recallCancelItems", () => {
-  const items = recallCancelItems({ eventId: "e1", userId: "u1", tierId: "t1", now: NOW });
+  const items = recallCancelItems({ eventId: "e1", userId: "u1", tierId: "t1", eventTitle: "Gala", now: NOW });
 
   it("ticket: confirmed AND free becomes cancelled with the reason recalled", () => {
     const u = items[RECALL_CANCEL_ITEM.ticket].Update!;
@@ -67,14 +67,17 @@ describe("recallCancelItems", () => {
     expect(u.ExpressionAttributeValues).toMatchObject({ ":cancelled": "cancelled", ":reason": "recalled", ":zero": 0 });
   });
   it("tier: gives back taken and sold, never below zero, and there is no event check", () => {
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     const u = items[RECALL_CANCEL_ITEM.tier].Update!;
     expect(u.Key).toEqual({ PK: "EVENT#e1", SK: "TIER#t1" });
     expect(u.UpdateExpression).toBe("SET #taken = #taken - :one, #sold = #sold - :one");
     expect(u.ConditionExpression).toBe("#taken >= :one AND #sold >= :one");
   });
+  it("note: \"event recalled, ticket cancelled\" in the student's partition", () => {
+    expect(items[RECALL_CANCEL_ITEM.note].Put!.Item).toMatchObject({ PK: "USER#u1", kind: "event_recalled", body: "Gala was recalled by its organizers. Your ticket is cancelled.", eventId: "e1" });
+  });
   it("uses no bare reserved word and every alias is used", () => {
-    for (const item of items) {
+    for (const item of items.filter((i) => i.Update)) {
       const u = item.Update!;
       const text = `${u.UpdateExpression} ${u.ConditionExpression}`;
       expect(unaliasedReserved(u.UpdateExpression!)).toEqual([]);

@@ -1,6 +1,8 @@
 import type { QueryCommandInput, TransactWriteCommandInput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import { eventPk, recallJobKey, RECALL_PREFIX, ticketKey, TICKET_PREFIX, tierKey } from "./keys";
+import { noteItem } from "./notification-items";
+import { eventRecalledText } from "./notification-rules";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 type Item = Record<string, unknown>;
@@ -65,13 +67,14 @@ export const ticketsQuery = (eventId: string, startKey?: Record<string, unknown>
 });
 
 // Positions of the two items in the cancel transaction.
-export const RECALL_CANCEL_ITEM = { ticket: 0, tier: 1 } as const;
+export const RECALL_CANCEL_ITEM = { ticket: 0, tier: 1, note: 2 } as const;
 
 // A recalled event's confirmed FREE ticket is cancelled. Like a student's own cancellation (ticket-cancel.ts) but there is
 // no "event is still published" check: the event is recalled, that is the whole point.
 //   0 ticket: confirmed AND free -> cancelled, with the reason "recalled"
 //   1 tier:   taken - 1 and sold - 1, never below zero (keeps the counts equal to the real tickets, for reports)
-export const recallCancelItems = (p: { eventId: string; userId: string; tierId: string; now: string }): TransactItem[] => [
+//   2 note:   the student's "event recalled, ticket cancelled" note
+export const recallCancelItems = (p: { eventId: string; userId: string; tierId: string; eventTitle?: string; now: string }): TransactItem[] => [
   {
     Update: {
       TableName: TABLE,
@@ -92,6 +95,7 @@ export const recallCancelItems = (p: { eventId: string; userId: string; tierId: 
       ExpressionAttributeValues: { ":one": 1 },
     },
   },
+  noteItem({ userId: p.userId, now: p.now, text: eventRecalledText(p.eventTitle, { outcome: "cancelled" }), refs: { eventId: p.eventId } }),
 ];
 
 // A confirmed PAID ticket WITHOUT an online payment on record (it predates payments): refund_pending only, there is nothing

@@ -1,5 +1,6 @@
 import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
+import { readEventTitle } from "./event-title";
 import { paymentKey } from "./keys";
 import { createRefund, fetchSessionPaymentId, isAlreadyRefunded } from "./paymongo-api";
 import type { TransactItem } from "./ddb-types";
@@ -17,11 +18,18 @@ type CreateRefund = typeof createRefund;
 type LookupPaymentId = typeof fetchSessionPaymentId;
 
 // The transaction that records a refund on our side, by what the payment was for (see refund-items.ts for each).
-const finalizeItems = (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): TransactItem[] => {
+const finalizeItems = (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string, eventTitle: string | undefined): TransactItem[] => {
   const base = { paymentId: payment.paymentId as string, ...refund, now };
   switch (kindOf(payment)) {
     case "sale":
-      return saleRefundedItems({ ...base, eventId: payment.eventId as string, userId: payment.userId as string, tierId: payment.tierId as string });
+      return saleRefundedItems({
+        ...base,
+        eventId: payment.eventId as string,
+        userId: payment.userId as string,
+        tierId: payment.tierId as string,
+        amountCents: payment.amountCents as number,
+        ...(eventTitle !== undefined && { eventTitle }),
+      });
     case "membership":
       return membershipRefundedItems({ ...base, orgId: payment.orgId as string, userId: payment.userId as string });
     default:
@@ -35,8 +43,10 @@ const finalizeItems = (payment: Item, refund: { refundId: string | null; refundS
 // logged for a person.
 const finalize = async (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): Promise<void> => {
   const paymentId = payment.paymentId as string;
+  // A sale also gives the student a "refund sent" note, which names the event (read best effort).
+  const eventTitle = kindOf(payment) === "sale" ? await readEventTitle(payment.eventId as string) : undefined;
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: finalizeItems(payment, refund, now) }));
+    await ddb.send(new TransactWriteCommand({ TransactItems: finalizeItems(payment, refund, now, eventTitle) }));
     if (kindOf(payment) === "sale") {
       try {
         await syncSoldOut(payment.eventId as string);

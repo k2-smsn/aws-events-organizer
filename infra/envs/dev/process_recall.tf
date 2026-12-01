@@ -45,10 +45,13 @@ resource "aws_iam_role_policy" "process_recall" {
         # UpdateItem: ticket (cancelled / refund_pending), a paid ticket's payment (flagged for a refund), tier counters and
         # the job item. DeleteItem: an unpaid hold
         # is deleted (its release is a transaction of a delete and an update; a transaction has no IAM action of its own).
+        # GetItem also reads the event's title for the notes. PutItem: the student's "event recalled" note, an item of every
+        # ticket's transaction (Step 10b).
         Effect = "Allow"
         Action = [
           "dynamodb:Query",
           "dynamodb:GetItem",
+          "dynamodb:PutItem",
           "dynamodb:UpdateItem",
           "dynamodb:DeleteItem",
         ]

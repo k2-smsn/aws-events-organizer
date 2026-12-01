@@ -43,12 +43,15 @@ resource "aws_iam_role_policy" "process_refund" {
         Resource = aws_sqs_queue.refunds.arn
       },
       {
-        # Base table. GetItem: the payment. UpdateItem + ConditionCheckItem: claim and record the refund (the finalize
-        # transaction updates the payment, the ticket and the tier). Query: re-read the tiers for the sold-out badge.
+        # Base table. GetItem: the payment, and the event's title for the student's note. UpdateItem + ConditionCheckItem:
+        # claim and record the refund (the finalize transaction updates the payment, the ticket and the tier). PutItem: the
+        # fourth item of that transaction, the student's "refund sent" note (Step 10b). Query: re-read the tiers for the
+        # sold-out badge.
         Effect = "Allow"
         Action = [
           "dynamodb:GetItem",
           "dynamodb:Query",
+          "dynamodb:PutItem",
           "dynamodb:UpdateItem",
           "dynamodb:ConditionCheckItem",
         ]

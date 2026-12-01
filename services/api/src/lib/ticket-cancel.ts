@@ -1,6 +1,8 @@
 import type { TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import { eventMetaKey, tierKey, ticketKey } from "./keys";
+import { noteItem } from "./notification-items";
+import { ticketCancelledText } from "./notification-rules";
 
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 type Item = Record<string, unknown>;
@@ -57,14 +59,15 @@ export const planCancel = (ticket: Item | undefined, event: Item | undefined, no
   }
 };
 
-// Positions of the three items in the cancel transaction.
-export const CANCEL_ITEM = { ticket: 0, tier: 1, event: 2 } as const;
+// Positions of the items in the cancel transaction.
+export const CANCEL_ITEM = { ticket: 0, tier: 1, event: 2, note: 3 } as const;
 
-// The cancel transaction for a confirmed FREE ticket (the exact reverse of a free claim). All three or none:
+// The cancel transaction for a confirmed FREE ticket (the exact reverse of a free claim). All four or none:
 //   0 ticket: confirmed AND free AND not checked in -> cancelled. The record stays (it still shows in "my tickets"); a re-buy overwrites it.
 //   1 tier:   taken - 1 and sold - 1 (a confirmed ticket was counted in both); the guards refuse to go below zero.
 //   2 event:  ConditionCheck that the event is still published and has not started (nothing is written)
-export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: string; now: string }): TransactItem[] => [
+//   3 note:   the student's "ticket cancelled" note
+export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: string; eventTitle?: string; now: string }): TransactItem[] => [
   {
     Update: {
       TableName: TABLE,
@@ -94,4 +97,5 @@ export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: st
       ExpressionAttributeValues: { ":published": "published", ":now": p.now },
     },
   },
+  noteItem({ userId: p.userId, now: p.now, text: ticketCancelledText(p.eventTitle), refs: { eventId: p.eventId } }),
 ];

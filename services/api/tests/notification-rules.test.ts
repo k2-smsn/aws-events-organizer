@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, ticketConfirmedText, toNotificationRow } from "../src/lib/notification-rules";
+import {
+  eventRecalledText, formatPhp, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
+} from "../src/lib/notification-rules";
 
 const ID = "2030-01-01T00:00:00.000Z-0a1b2c3d";
 
@@ -10,6 +12,66 @@ describe("ticketConfirmedText", () => {
   it("is still correct without a title", () => {
     expect(ticketConfirmedText().body).toBe("Your ticket is confirmed.");
     expect(ticketConfirmedText("").body).toBe("Your ticket is confirmed.");
+  });
+});
+
+describe("formatPhp", () => {
+  it("shows whole centavos as PHP with two decimals", () => {
+    expect(formatPhp(15000)).toBe("PHP 150.00");
+    expect(formatPhp(2050)).toBe("PHP 20.50");
+    expect(formatPhp(5)).toBe("PHP 0.05");
+  });
+});
+
+describe("ticketCancelledText", () => {
+  it("a free ticket: only the cancellation", () => {
+    expect(ticketCancelledText("Gala")).toEqual({ kind: "ticket_cancelled", title: "Ticket cancelled", body: "You cancelled your ticket for Gala." });
+  });
+  it("a paid ticket also says how much is coming back", () => {
+    expect(ticketCancelledText("Gala", 15000).body).toBe("You cancelled your ticket for Gala. Your refund of PHP 150.00 is on its way.");
+  });
+  it("reads well without a title", () => {
+    expect(ticketCancelledText(undefined).body).toBe("You cancelled your ticket for the event.");
+    expect(ticketCancelledText("", 2000).body).toBe("You cancelled your ticket for the event. Your refund of PHP 20.00 is on its way.");
+  });
+});
+
+describe("refundSentText", () => {
+  it("says SENT, not done, and does not promise when the money arrives", () => {
+    const t = refundSentText("Gala", 15000);
+    expect(t).toEqual({ kind: "refund_sent", title: "Refund sent", body: "Your refund of PHP 150.00 for Gala was sent. It can take a few days to show in your account." });
+    expect(t.body).not.toMatch(/done|complete/i);
+  });
+  it("reads well without a title", () => {
+    expect(refundSentText(undefined, 100).body).toBe("Your refund of PHP 1.00 for the event was sent. It can take a few days to show in your account.");
+  });
+});
+
+describe("eventRecalledText", () => {
+  it("one wording per thing the recall did", () => {
+    expect(eventRecalledText("Gala", { outcome: "cancelled" })).toEqual({ kind: "event_recalled", title: "Event recalled", body: "Gala was recalled by its organizers. Your ticket is cancelled." });
+    expect(eventRecalledText("Gala", { outcome: "released" }).body).toBe("Gala was recalled by its organizers. Your hold was released.");
+    expect(eventRecalledText("Gala", { outcome: "refund", amountCents: 10000 }).body).toBe("Gala was recalled by its organizers. Your refund of PHP 100.00 has started.");
+  });
+  it("starts with a capital letter when the title is unknown", () => {
+    expect(eventRecalledText(undefined, { outcome: "cancelled" }).body).toBe("The event was recalled by its organizers. Your ticket is cancelled.");
+  });
+});
+
+describe("paymentRefundingText", () => {
+  it("tells the student why, by reason", () => {
+    expect(paymentRefundingText("Gala", "no_hold")).toEqual({
+      kind: "payment_refunding",
+      title: "Payment being refunded",
+      body: "Your payment for Gala arrived after your hold expired, so it is being refunded.",
+    });
+    expect(paymentRefundingText("Gala", "event_not_published").body).toBe("Gala is no longer on sale, so your payment is being refunded.");
+  });
+  it("every other reason gets the plain wording", () => {
+    for (const reason of ["counters", "amount_mismatch", "no_membership"] as const) {
+      expect(paymentRefundingText("Gala", reason).body, reason).toBe("We could not confirm your ticket for Gala, so your payment is being refunded.");
+    }
+    expect(paymentRefundingText(undefined, "event_not_published").body).toBe("The event is no longer on sale, so your payment is being refunded.");
   });
 });
 

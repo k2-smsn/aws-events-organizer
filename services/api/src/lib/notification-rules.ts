@@ -1,5 +1,6 @@
 // The inbox notes of Step 10: their wording, the body of "mark as read", and the row the API returns.
 // No AWS imports on purpose: a handler can use this without pulling the SDK into its bundle.
+import type { RefundReason } from "./payment-rules";
 
 // A note deletes itself (DynamoDB TTL) this many days after it was written.
 export const NOTIFICATION_TTL_DAYS = 90;
@@ -7,8 +8,8 @@ export const NOTIFICATION_TTL_DAYS = 90;
 // "Mark all as read" touches the newest notes only, as many as the web app's bell shows at most.
 export const NOTIFICATION_WINDOW = 50;
 
-// Step 10a has one kind; 10b adds the rest.
-export type NotificationKind = "ticket_confirmed";
+// 10a: ticket_confirmed. 10b: the ticket notes below. 10d adds the membership ones.
+export type NotificationKind = "ticket_confirmed" | "ticket_cancelled" | "refund_sent" | "event_recalled" | "payment_refunding";
 
 export type NotificationText = { kind: NotificationKind; title: string; body: string };
 
@@ -18,6 +19,54 @@ export const ticketConfirmedText = (eventTitle?: string): NotificationText => ({
   kind: "ticket_confirmed",
   title: "Ticket confirmed",
   body: eventTitle ? `Your ticket for ${eventTitle} is confirmed.` : "Your ticket is confirmed.",
+});
+
+// Money is stored in whole centavos; a note shows it as "PHP 150.00".
+export const formatPhp = (cents: number): string => `PHP ${(cents / 100).toFixed(2)}`;
+
+// A note must still read well when the event title could not be read (the title is looked up best effort).
+const theEvent = (eventTitle: string | undefined): string => eventTitle || "the event";
+const capitalEvent = (eventTitle: string | undefined): string => eventTitle || "The event";
+
+// The student cancelled their own CONFIRMED ticket. A paid one also says how much is coming back. (A student giving up an
+// unpaid hold gets no note.)
+export const ticketCancelledText = (eventTitle: string | undefined, refundCents?: number): NotificationText => ({
+  kind: "ticket_cancelled",
+  title: "Ticket cancelled",
+  body: `You cancelled your ticket for ${theEvent(eventTitle)}.${refundCents === undefined ? "" : ` Your refund of ${formatPhp(refundCents)} is on its way.`}`,
+});
+
+// "Sent", not "done": PayMongo has ACCEPTED the refund, but the money can take days to reach the student, and PayMongo can
+// still report a failure later (a person then looks at it; the student is not told again).
+export const refundSentText = (eventTitle: string | undefined, amountCents: number): NotificationText => ({
+  kind: "refund_sent",
+  title: "Refund sent",
+  body: `Your refund of ${formatPhp(amountCents)} for ${theEvent(eventTitle)} was sent. It can take a few days to show in your account.`,
+});
+
+// What the recall did to this student's ticket.
+export type RecallOutcome = { outcome: "cancelled" } | { outcome: "refund"; amountCents: number } | { outcome: "released" };
+
+export const eventRecalledText = (eventTitle: string | undefined, what: RecallOutcome): NotificationText => {
+  const tail =
+    what.outcome === "cancelled"
+      ? "Your ticket is cancelled."
+      : what.outcome === "released"
+        ? "Your hold was released."
+        : `Your refund of ${formatPhp(what.amountCents)} has started.`;
+  return { kind: "event_recalled", title: "Event recalled", body: `${capitalEvent(eventTitle)} was recalled by its organizers. ${tail}` };
+};
+
+// A payment arrived that could not become a ticket, so it is refunded (the webhook flagged it).
+export const paymentRefundingText = (eventTitle: string | undefined, reason: RefundReason): NotificationText => ({
+  kind: "payment_refunding",
+  title: "Payment being refunded",
+  body:
+    reason === "no_hold"
+      ? `Your payment for ${theEvent(eventTitle)} arrived after your hold expired, so it is being refunded.`
+      : reason === "event_not_published"
+        ? `${capitalEvent(eventTitle)} is no longer on sale, so your payment is being refunded.`
+        : `We could not confirm your ticket for ${theEvent(eventTitle)}, so your payment is being refunded.`,
 });
 
 // Unix seconds, for the table's TTL attribute.

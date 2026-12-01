@@ -43,6 +43,24 @@ describe("releaseHoldItems", () => {
   });
 });
 
+describe("releaseHoldItems with extra items", () => {
+  const note = { Put: { TableName: "t", Item: { PK: "USER#u1", SK: "NOTIF#x" } } };
+  it("adds the caller's items after the two release items, and changes nothing else", () => {
+    const withNote = releaseHoldItems("e1", hold, [note]);
+    expect(withNote).toHaveLength(3);
+    expect(withNote.slice(0, 2)).toEqual(releaseHoldItems("e1", hold));
+    expect(withNote[2]).toBe(note);
+  });
+  it("releaseHold sends them in the same transaction", async () => {
+    send.mockResolvedValueOnce({});
+    expect(await releaseHold("e1", hold, [note])).toBe("released");
+    expect(send.mock.calls[0]![0].input.TransactItems).toHaveLength(3);
+  });
+  it("no extra items, no note: a plain release is still two items", () => {
+    expect(releaseHoldItems("e1", hold)).toHaveLength(2);
+  });
+});
+
 describe("releaseHold", () => {
   it("released: the transaction went through", async () => {
     send.mockResolvedValueOnce({});

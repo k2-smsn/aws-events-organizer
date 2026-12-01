@@ -32,11 +32,13 @@ resource "aws_iam_role_policy" "cancel_ticket" {
       {
         # GetItem: the caller's ticket and the event. Query: re-read the tiers for the sold-out flag.
         # UpdateItem, DeleteItem and ConditionCheckItem are the items inside the two transactions (cancel a free ticket:
-        # ticket + tier updates + event check; release a hold: ticket delete + tier update); UpdateItem is also the flag.
+        # ticket + tier updates + event check + note; release a hold: ticket delete + tier update); UpdateItem is also the flag.
+        # PutItem: the student's "ticket cancelled" note, an item of the cancel and refund-request transactions (Step 10b).
         Effect = "Allow"
         Action = [
           "dynamodb:GetItem",
           "dynamodb:Query",
+          "dynamodb:PutItem",
           "dynamodb:UpdateItem",
           "dynamodb:DeleteItem",
           "dynamodb:ConditionCheckItem",

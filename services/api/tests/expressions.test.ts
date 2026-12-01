@@ -11,6 +11,8 @@ import { checkInItems } from "../src/lib/check-in";
 import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/notification-items";
 import { ticketConfirmedText } from "../src/lib/notification-rules";
+import { needsRefundItems } from "../src/lib/payment-items";
+import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -123,6 +125,29 @@ describe("reserved words", () => {
       const text = expressionsOf(body).join(" ");
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys(body.ExpressionAttributeNames)) expect(text, alias).toContain(alias);
+    }
+  });
+
+  it("every transaction of Step 10b (note included) uses no bare reserved word and no unused alias", () => {
+    const base = { eventId: "e", userId: "u", now: "n" };
+    const groups = [
+      cancelFreeItems({ ...base, tierId: "t", eventTitle: "T" }),
+      recallCancelItems({ ...base, tierId: "t", eventTitle: "T" }),
+      studentRefundItems({ ...base, paymentId: "p", eventTitle: "T", amountCents: 100 }),
+      recallRefundItems({ ...base, paymentId: "p", eventTitle: "T", amountCents: 100 }),
+      saleRefundedItems({ ...base, paymentId: "p", tierId: "t", eventTitle: "T", amountCents: 100, refundId: "r", refundStatus: "pending" }),
+      needsRefundItems({ ...base, paymentId: "p", reason: "no_hold", paymongoPaymentId: "pay", checkoutSessionId: "cs", eventTitle: "T" }),
+      releaseHoldItems("e", { userId: "u", tierId: "t", holdExpiresAt: "x" }, [notificationPut({ userId: "u", id: "i", now: "n", text: ticketConfirmedText("t") })]),
+    ];
+    for (const items of groups) {
+      expect(items.some((item) => item.Put)).toBe(true); // each group carries a Put (the note)
+      for (const item of items) {
+        const body = (item.Update ?? item.Put ?? item.Delete ?? item.ConditionCheck) as Record<string, unknown>;
+        const expressions = expressionsOf(body);
+        for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+        const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;
+        for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
+      }
     }
   });
 
