@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { needsRefundGsi1, paymentKey } from "../src/lib/keys";
-import { confirmFailure, confirmItems, CONFIRM_ITEM, extraPaymentUpdate, needsRefundUpdate, refundFlagParts, sessionSavedUpdate, startPaymentItems, START_ITEM } from "../src/lib/payment-items";
+import { confirmFailure, confirmItems, CONFIRM_ITEM, extraPaymentUpdate, NEEDS_REFUND_ITEM, needsRefundItems, needsRefundUpdate, refundFlagParts, sessionSavedUpdate, startPaymentItems, START_ITEM } from "../src/lib/payment-items";
 import { unaliasedReserved } from "./reserved-words";
 
 const NOW = "2030-01-01T00:10:00.000Z";
@@ -70,6 +70,22 @@ describe("transaction items", () => {
     expect(u.ConditionExpression).toBe("#status = :pending");
     expect(u.ExpressionAttributeValues).toMatchObject({ ":needs": "needs_refund", ":reason": "no_hold", ":gsi1pk": gsi.GSI1PK, ":gsi1sk": gsi.GSI1SK, ":pmPaymentId": "pay_1" });
     expect(gsi.GSI1PK).toBe("PAYMENTS#needs_refund");
+  });
+
+  it("needsRefundItems: the same flag plus the student's note, in one transaction", () => {
+    const flag = { paymentId: "p1", reason: "no_hold" as const, paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW };
+    const items = needsRefundItems({ ...flag, userId: "u1", eventId: "e1", eventTitle: "Gala" });
+    expect(items).toHaveLength(2);
+    expect(items[NEEDS_REFUND_ITEM.payment].Update).toEqual(needsRefundUpdate(flag));
+    expect(items[NEEDS_REFUND_ITEM.note].Put!.Item).toMatchObject({
+      PK: "USER#u1",
+      kind: "payment_refunding",
+      body: "Your payment for Gala arrived after your hold expired, so it is being refunded.",
+      eventId: "e1",
+      createdAt: NOW,
+    });
+    const bare = needsRefundItems({ ...flag, reason: "counters", userId: "u1", eventId: "e1" });
+    expect(bare[NEEDS_REFUND_ITEM.note].Put!.Item!.body).toBe("We could not confirm your ticket for the event, so your payment is being refunded.");
   });
 
   it("every expression aliases DynamoDB reserved words (status, ttl, ...)", () => {

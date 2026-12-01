@@ -20,11 +20,11 @@ export const MAX_RELEASES = 25;
 // A tier's expired holds are read from GSI3 in pages; give up looking after this many pages.
 const MAX_PAGES = 5;
 
-// The release transaction.
+// The release transaction. A caller may add items of its own after these two (the recall adds the student's note).
 //   0 ticket: delete it, but only if it is still the SAME hold (status held AND the expiry we saw). A hold that was
 //             confirmed, cancelled or already released by someone else fails here, so a slot is never given back twice.
 //   1 tier:   taken - 1 (releaseTierSlot in tier-counters.ts: guarded by taken > sold, so wrong counters are never made worse).
-export const releaseHoldItems = (eventId: string, hold: ExpiredHold): TransactItem[] => [
+export const releaseHoldItems = (eventId: string, hold: ExpiredHold, extra: TransactItem[] = []): TransactItem[] => [
   {
     Delete: {
       TableName: TABLE,
@@ -35,6 +35,7 @@ export const releaseHoldItems = (eventId: string, hold: ExpiredHold): TransactIt
     },
   },
   releaseTierSlot(eventId, hold.tierId),
+  ...extra,
 ];
 
 export type ReleaseOutcome = "released" | "gone" | "conflict";
@@ -43,9 +44,9 @@ export type ReleaseOutcome = "released" | "gone" | "conflict";
 //   released = this call released the hold
 //   gone     = the hold was no longer there as we saw it (someone else released or confirmed it): nothing to do
 //   conflict = another transaction was touching the same item at that instant: try again later
-export const releaseHold = async (eventId: string, hold: ExpiredHold): Promise<ReleaseOutcome> => {
+export const releaseHold = async (eventId: string, hold: ExpiredHold, extra: TransactItem[] = []): Promise<ReleaseOutcome> => {
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: releaseHoldItems(eventId, hold) }));
+    await ddb.send(new TransactWriteCommand({ TransactItems: releaseHoldItems(eventId, hold, extra) }));
     return "released";
   } catch (err) {
     if (!isTransactionCanceled(err)) throw err;

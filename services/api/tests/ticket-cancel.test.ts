@@ -81,10 +81,11 @@ describe("planCancel", () => {
 });
 
 describe("cancelFreeItems", () => {
-  const items = cancelFreeItems({ eventId: "e1", userId: "u1", tierId: "t1", now: NOW });
+  const items = cancelFreeItems({ eventId: "e1", userId: "u1", tierId: "t1", eventTitle: "Gala", now: NOW });
 
-  it("keeps the three items in the order CANCEL_ITEM names", () => {
-    expect(items).toHaveLength(3);
+  it("keeps the four items in the order CANCEL_ITEM names", () => {
+    expect(items).toHaveLength(4);
+    expect(items[CANCEL_ITEM.note].Put).toBeDefined();
     expect(items[CANCEL_ITEM.ticket].Update).toBeDefined();
     expect(items[CANCEL_ITEM.tier].Update).toBeDefined();
     expect(items[CANCEL_ITEM.event].ConditionCheck).toBeDefined();
@@ -111,8 +112,14 @@ describe("cancelFreeItems", () => {
     expect(c.ConditionExpression).toBe("#status = :published AND #startsAt > :now");
   });
 
+  it("note: the student's \"ticket cancelled\" note (no refund wording for a free ticket)", () => {
+    expect(items[CANCEL_ITEM.note].Put!.Item).toMatchObject({ PK: "USER#u1", kind: "ticket_cancelled", body: "You cancelled your ticket for Gala.", eventId: "e1" });
+    const bare = cancelFreeItems({ eventId: "e1", userId: "u1", tierId: "t1", now: NOW });
+    expect(bare[CANCEL_ITEM.note].Put!.Item!.body).toBe("You cancelled your ticket for the event.");
+  });
+
   it("uses no bare reserved word and every alias is used", () => {
-    for (const item of items) {
+    for (const item of items.filter((i) => i.Update ?? i.ConditionCheck)) {
       const body = (item.Update ?? item.ConditionCheck) as { UpdateExpression?: string; ConditionExpression: string; ExpressionAttributeNames: Record<string, string> };
       const text = `${body.UpdateExpression ?? ""} ${body.ConditionExpression}`;
       expect(unaliasedReserved(body.UpdateExpression ?? "")).toEqual([]);

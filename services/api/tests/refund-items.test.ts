@@ -8,17 +8,28 @@ import type { UpdateInput } from "../src/lib/ddb-types";
 import { unaliasedReserved } from "./reserved-words";
 
 const NOW = "2030-01-01T00:10:00.000Z";
-const ids = { eventId: "e1", userId: "u1", paymentId: "p1", now: NOW };
+const ids = { eventId: "e1", userId: "u1", paymentId: "p1", eventTitle: "Gala", amountCents: 15000, now: NOW };
 const upd = (item: { Update?: unknown } | undefined) => item!.Update as UpdateInput;
+// The writes that carry expressions (the note is a Put with none).
+const expressionsOf = (items: { Update?: unknown; ConditionCheck?: unknown }[]) => items.filter((i) => i.Update ?? i.ConditionCheck).map((i) => (i.Update ?? i.ConditionCheck) as UpdateInput);
 
 describe("studentRefundItems", () => {
   const items = studentRefundItems(ids);
 
-  it("keeps the three items in the order REQUEST_ITEM names", () => {
-    expect(items).toHaveLength(3);
+  it("keeps the four items in the order REQUEST_ITEM names", () => {
+    expect(items).toHaveLength(4);
     expect(upd(items[REQUEST_ITEM.ticket]).Key).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
     expect(upd(items[REQUEST_ITEM.payment]).Key).toEqual(paymentKey("p1"));
     expect(items[REQUEST_ITEM.event]!.ConditionCheck!.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+    expect(items[REQUEST_ITEM.note]!.Put).toBeDefined();
+  });
+  it("note: \"ticket cancelled\" with the refund amount, for the student's own partition", () => {
+    expect(items[REQUEST_ITEM.note]!.Put!.Item).toMatchObject({
+      PK: "USER#u1",
+      kind: "ticket_cancelled",
+      body: "You cancelled your ticket for Gala. Your refund of PHP 150.00 is on its way.",
+      eventId: "e1",
+    });
   });
   it("ticket: only a confirmed paid ticket of THIS payment, inside the window, becomes refund_pending", () => {
     const t = upd(items[0]);
@@ -40,13 +51,20 @@ describe("studentRefundItems", () => {
 
 describe("recallRefundItems", () => {
   const items = recallRefundItems(ids);
-  it("two items: the ticket and its payment, with no window and no event check", () => {
-    expect(items).toHaveLength(2);
+  it("three items: the ticket, its payment and the note, with no window and no event check", () => {
+    expect(items).toHaveLength(3);
     const t = upd(items[RECALL_REFUND_ITEM.ticket]);
     expect(t.ConditionExpression).toBe("#status = :confirmed AND #price > :zero AND #paymentId = :paymentId");
     expect(t.ExpressionAttributeNames).not.toHaveProperty("#refundableUntil");
     expect(t.ExpressionAttributeNames).not.toHaveProperty("#checkedInAt"); // a recall refunds everyone, checked in or not
     expect(upd(items[RECALL_REFUND_ITEM.payment]).ExpressionAttributeValues).toMatchObject({ ":reason": "event_recalled", ":kind": "sale" });
+  });
+  it("note: \"event recalled\" saying the refund has started", () => {
+    expect(items[RECALL_REFUND_ITEM.note]!.Put!.Item).toMatchObject({
+      PK: "USER#u1",
+      kind: "event_recalled",
+      body: "Gala was recalled by its organizers. Your refund of PHP 150.00 has started.",
+    });
   });
 });
 
@@ -78,8 +96,8 @@ describe("recording a refund", () => {
   const base = { paymentId: "p1", refundId: "ref_1", refundStatus: "pending", now: NOW };
 
   it("a SALE: payment refunded, ticket refunded, the seat given back (taken and sold - 1)", () => {
-    const items = saleRefundedItems({ ...base, eventId: "e1", userId: "u1", tierId: "t1" });
-    expect(items).toHaveLength(3);
+    const items = saleRefundedItems({ ...base, eventId: "e1", userId: "u1", tierId: "t1", eventTitle: "Gala", amountCents: 15000 });
+    expect(items).toHaveLength(4);
     const [pay, ticket, tier] = [upd(items[FINALIZE_ITEM.payment]), upd(items[FINALIZE_ITEM.ticket]), upd(items[FINALIZE_ITEM.tier])];
     expect(pay.ConditionExpression).toBe("#status = :refunding");
     expect(pay.ExpressionAttributeValues).toMatchObject({ ":refunded": "refunded", ":refundStatus": "pending", ":refundId": "ref_1" });
@@ -88,6 +106,16 @@ describe("recording a refund", () => {
     expect(tier.Key).toEqual({ PK: "EVENT#e1", SK: "TIER#t1" });
     expect(tier.UpdateExpression).toBe("SET #taken = #taken - :one, #sold = #sold - :one");
     expect(tier.ConditionExpression).toBe("#taken >= :one AND #sold >= :one");
+    expect(items[FINALIZE_ITEM.note]!.Put!.Item).toMatchObject({
+      PK: "USER#u1",
+      kind: "refund_sent",
+      body: "Your refund of PHP 150.00 for Gala was sent. It can take a few days to show in your account.",
+      eventId: "e1",
+    });
+  });
+  it("a SALE without a known event title still gives a note, with the plain wording", () => {
+    const items = saleRefundedItems({ ...base, eventId: "e1", userId: "u1", tierId: "t1", amountCents: 15000 });
+    expect(items[FINALIZE_ITEM.note]!.Put!.Item!.body).toBe("Your refund of PHP 150.00 for the event was sent. It can take a few days to show in your account.");
   });
   it("an ORPHAN touches only the payment; no refund id is written when PayMongo gave none", () => {
     const items = paymentOnlyRefundedItems({ ...base, refundId: null });
@@ -139,11 +167,11 @@ describe("recording a refund", () => {
 describe("every refund expression aliases DynamoDB reserved words", () => {
   it("has no bare reserved word", () => {
     const all: UpdateInput[] = [
-      ...studentRefundItems(ids).map((i) => (i.Update ?? i.ConditionCheck) as UpdateInput),
-      ...recallRefundItems(ids).map((i) => i.Update as UpdateInput),
+      ...expressionsOf(studentRefundItems(ids)),
+      ...expressionsOf(recallRefundItems(ids)),
       queuedUpdate({ paymentId: "p", now: NOW, retryBefore: NOW }),
       claimUpdate({ paymentId: "p", now: NOW, staleBefore: NOW }),
-      ...saleRefundedItems({ paymentId: "p", refundId: "r", refundStatus: "pending", now: NOW, eventId: "e", userId: "u", tierId: "t" }).map((i) => i.Update as UpdateInput),
+      ...expressionsOf(saleRefundedItems({ paymentId: "p", refundId: "r", refundStatus: "pending", now: NOW, eventId: "e", userId: "u", tierId: "t", amountCents: 100 })),
       refundFailedUpdate({ paymentId: "p", reason: "r", now: NOW, refundId: "ref", refundStatus: "failed" }),
       paymentIdFoundUpdate({ paymentId: "p", paymongoPaymentId: "pay_1", now: NOW }),
       refundErrorNote({ paymentId: "p", message: "m", now: NOW }),

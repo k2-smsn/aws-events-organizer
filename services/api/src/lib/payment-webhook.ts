@@ -1,9 +1,10 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
-import { eventMetaKey, payIdGsi2, paymentKey } from "./keys";
+import { readEventTitle } from "./event-title";
+import { payIdGsi2, paymentKey } from "./keys";
 import type { TransactItem } from "./ddb-types";
 import { membershipConfirmFailure, membershipConfirmItems } from "./membership-items";
-import { confirmFailure, confirmItems, extraPaymentUpdate, needsRefundUpdate } from "./payment-items";
+import { confirmFailure, confirmItems, extraPaymentUpdate, NEEDS_REFUND_ITEM, needsRefundItems, needsRefundUpdate } from "./payment-items";
 import { amountMatches, purposeOf, type RefundReason } from "./payment-rules";
 import type { PaidEvent, RefundEvent } from "./paymongo-events";
 import { refundStatusUpdate } from "./refund-items";
@@ -24,20 +25,6 @@ type Item = Record<string, unknown>;
 const readPayment = async (paymentId: string): Promise<Item | undefined> =>
   (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(paymentId), ConsistentRead: true }))).Item;
 
-// The event's title for the student's note. Best effort: the payment is more important than the wording of its note, so a
-// failed or empty read gives undefined (the note then says "Your ticket is confirmed.") instead of failing the webhook.
-const readEventTitle = async (eventId: string): Promise<string | undefined> => {
-  try {
-    const found = await ddb.send(
-      new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ProjectionExpression: "#title", ExpressionAttributeNames: { "#title": "title" } })
-    );
-    return found.Item?.title as string | undefined;
-  } catch (err) {
-    console.error("event title read failed", eventId, err);
-    return undefined;
-  }
-};
-
 // A payment that was already settled may be reported again: the same pay_ id (a plain duplicate delivery) is nothing to do.
 // A DIFFERENT pay_ id means a second charge, which is recorded for the refund step.
 const noteDuplicate = async (payment: Item, paid: PaidEvent, now: string): Promise<void> => {
@@ -47,15 +34,20 @@ const noteDuplicate = async (payment: Item, paid: PaidEvent, now: string): Promi
   await ddb.send(new UpdateCommand(extraPaymentUpdate({ paymentId: paid.paymentRef, paymongoPaymentId: paid.paymongoPaymentId, now })));
 };
 
-const flagForRefund = async (paid: PaidEvent, reason: RefundReason, now: string): Promise<PaidOutcome> => {
+// The payment is flagged for a refund. A TICKET payment is flagged together with the student's note that it is being refunded
+// (one transaction); a membership payment is flagged alone.
+const flagForRefund = async (payment: Item, paid: PaidEvent, reason: RefundReason, eventTitle: string | undefined, now: string): Promise<PaidOutcome> => {
+  const flag = { paymentId: paid.paymentRef, reason, paymongoPaymentId: paid.paymongoPaymentId, checkoutSessionId: paid.checkoutSessionId, now };
   try {
-    await ddb.send(
-      new UpdateCommand(
-        needsRefundUpdate({ paymentId: paid.paymentRef, reason, paymongoPaymentId: paid.paymongoPaymentId, checkoutSessionId: paid.checkoutSessionId, now })
-      )
-    );
+    if (purposeOf(payment) === "membership") {
+      await ddb.send(new UpdateCommand(needsRefundUpdate(flag)));
+    } else {
+      const items = needsRefundItems({ ...flag, userId: payment.userId as string, eventId: payment.eventId as string, ...(eventTitle !== undefined && { eventTitle }) });
+      await ddb.send(new TransactWriteCommand({ TransactItems: items }));
+    }
   } catch (err) {
-    if (!isConditionFailed(err)) throw err;
+    const settled = isConditionFailed(err) || (isTransactionCanceled(err) && cancellationCodes(err)[NEEDS_REFUND_ITEM.payment] === "ConditionalCheckFailed");
+    if (!settled) throw err;
     return { outcome: "duplicate" }; // someone else settled it meanwhile
   }
   console.error("payment needs a refund", paid.paymentRef, reason);
@@ -117,12 +109,12 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
     await noteDuplicate(payment, paid, now);
     return { outcome: "duplicate" };
   }
-  if (!amountMatches(paid, payment)) return flagForRefund(paid, "amount_mismatch", now);
+  // The event's title is for the student's note (a ticket payment only; best effort).
+  const isMembership = purposeOf(payment) === "membership";
+  const eventTitle = isMembership ? undefined : await readEventTitle(payment.eventId as string);
+  if (!amountMatches(paid, payment)) return flagForRefund(payment, paid, "amount_mismatch", eventTitle, now);
 
-  const flow =
-    purposeOf(payment) === "membership"
-      ? membershipFlow(payment, paid, now)
-      : ticketFlow(payment, paid, now, await readEventTitle(payment.eventId as string));
+  const flow = isMembership ? membershipFlow(payment, paid, now) : ticketFlow(payment, paid, now, eventTitle);
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
@@ -142,7 +134,7 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
         continue;
       }
       if (failure === "counters") console.error("confirm refused: tier counters inconsistent", paid.paymentRef);
-      return flagForRefund(paid, failure, now);
+      return flagForRefund(payment, paid, failure, eventTitle, now);
     }
   }
   throw new Error("confirm: too many conflicts, PayMongo will retry");

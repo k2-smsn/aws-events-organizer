@@ -2,6 +2,8 @@ import type { QueryCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { eventMetaKey, memberKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import { noteItem } from "./notification-items";
+import { eventRecalledText, refundSentText, ticketCancelledText } from "./notification-rules";
 import { refundFlagParts } from "./payment-items";
 import type { RefundKind } from "./payment-rules";
 
@@ -40,13 +42,14 @@ const paymentToNeedsRefund = (p: { paymentId: string; reason: "student_cancel" |
 };
 
 // Positions of the items in the student's refund request.
-export const REQUEST_ITEM = { ticket: 0, payment: 1, event: 2 } as const;
+export const REQUEST_ITEM = { ticket: 0, payment: 1, event: 2, note: 3 } as const;
 
 //   0 ticket:  confirmed paid ticket of THIS payment -> refund_pending, only while the refund window is open and the
 //              ticket is not checked in (refundableUntil was fixed at purchase from the event's refund policy; missing means "no refunds")
 //   1 payment: paid -> needs_refund (kind sale, reason student_cancel)
 //   2 event:   ConditionCheck that the event is still published and has not started
-export const studentRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
+//   3 note:    the student's "ticket cancelled, refund on its way" note
+export const studentRefundItems = (p: { eventId: string; userId: string; paymentId: string; eventTitle?: string; amountCents: number; now: string }): TransactItem[] => [
   { Update: ticketToRefundPending(p, true) },
   { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "student_cancel", now: p.now }) },
   {
@@ -58,15 +61,18 @@ export const studentRefundItems = (p: { eventId: string; userId: string; payment
       ExpressionAttributeValues: { ":published": "published", ":now": p.now },
     },
   },
+  noteItem({ userId: p.userId, now: p.now, text: ticketCancelledText(p.eventTitle, p.amountCents), refs: { eventId: p.eventId } }),
 ];
 
 // Positions of the items in a recall's refund request.
-export const RECALL_REFUND_ITEM = { ticket: 0, payment: 1 } as const;
+export const RECALL_REFUND_ITEM = { ticket: 0, payment: 1, note: 2 } as const;
 
-// The same two writes for a paid ticket of a recalled event (no window and no event check: the event is recalled).
-export const recallRefundItems = (p: { eventId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
+// The same two writes for a paid ticket of a recalled event (no window and no event check: the event is recalled), and the
+// student's "event recalled, refund started" note.
+export const recallRefundItems = (p: { eventId: string; userId: string; paymentId: string; eventTitle?: string; amountCents: number; now: string }): TransactItem[] => [
   { Update: ticketToRefundPending(p, false) },
   { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "event_recalled", now: p.now }) },
+  noteItem({ userId: p.userId, now: p.now, text: eventRecalledText(p.eventTitle, { outcome: "refund", amountCents: p.amountCents }), refs: { eventId: p.eventId } }),
 ];
 
 // ---- The refund queue ----
@@ -141,17 +147,20 @@ export const paymentOnlyRefundedItems = (p: { paymentId: string; refundId: strin
 ];
 
 // Positions of the items in the finalize transaction of a SALE.
-export const FINALIZE_ITEM = { payment: 0, ticket: 1, tier: 2 } as const;
+export const FINALIZE_ITEM = { payment: 0, ticket: 1, tier: 2, note: 3 } as const;
 
-// PayMongo accepted the refund of a real sale. All three or none:
+// PayMongo accepted the refund of a real sale. All four or none:
 //   0 payment: refunding -> refunded (with PayMongo's refund id and status)
 //   1 ticket:  refund_pending -> refunded, only the ticket THIS payment paid for
 //   2 tier:    taken - 1 and sold - 1: the seat goes back on sale (guards refuse to go below zero)
+//   3 note:    the student's "refund sent" note
 export const saleRefundedItems = (p: {
   paymentId: string;
   eventId: string;
   userId: string;
   tierId: string;
+  eventTitle?: string;
+  amountCents: number;
   refundId: string | null;
   refundStatus: string;
   now: string;
@@ -177,6 +186,7 @@ export const saleRefundedItems = (p: {
       ExpressionAttributeValues: { ":one": 1 },
     },
   },
+  noteItem({ userId: p.userId, now: p.now, text: refundSentText(p.eventTitle, p.amountCents), refs: { eventId: p.eventId } }),
 ];
 
 // Positions of the items in the finalize transaction of a MEMBERSHIP fee.

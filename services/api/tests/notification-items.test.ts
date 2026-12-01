@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NOTIFICATION_PREFIX, notificationKey } from "../src/lib/keys";
-import { markReadUpdate, newNotificationId, notificationPut, notificationsQuery } from "../src/lib/notification-items";
+import { markReadUpdate, newNotificationId, noteItem, notificationPut, notificationsQuery } from "../src/lib/notification-items";
 import { isNotificationId, ticketConfirmedText } from "../src/lib/notification-rules";
 
 const NOW = "2030-01-01T00:00:00.123Z";
@@ -54,6 +54,18 @@ describe("notificationPut", () => {
     expect(Object.values(bare).includes(undefined)).toBe(false);
     const both = notificationPut({ userId: "u1", id: ID, now: NOW, text: ticketConfirmedText(), refs: { eventId: "e1", orgId: "o1" } }).Put!.Item!;
     expect(both).toMatchObject({ eventId: "e1", orgId: "o1" });
+  });
+});
+
+describe("noteItem", () => {
+  it("is notificationPut with a fresh id made from the time", () => {
+    const a = noteItem({ userId: "u1", now: NOW, text: ticketConfirmedText("Gala"), refs: { eventId: "e1" } }).Put!;
+    const b = noteItem({ userId: "u1", now: NOW, text: ticketConfirmedText("Gala"), refs: { eventId: "e1" } }).Put!;
+    expect(a.Item!.SK).toMatch(/^NOTIF#2030-01-01T00:00:00\.123Z-[0-9a-f]{8}$/);
+    expect(a.Item!.id).toBe((a.Item!.SK as string).slice("NOTIF#".length));
+    expect(a.Item!.SK).not.toBe(b.Item!.SK);
+    expect(a.Item).toMatchObject({ PK: "USER#u1", kind: "ticket_confirmed", eventId: "e1", createdAt: NOW });
+    expect(a.ConditionExpression).toBe("attribute_not_exists(PK)");
   });
 });
 

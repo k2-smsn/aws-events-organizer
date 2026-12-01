@@ -20,6 +20,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 //   confirmed PAID ticket  -> inside its refund window: refund_pending, and its payment is queued for a full refund
 //                             (200 "refund_pending"; the seat goes back on sale when PayMongo accepts the refund);
 //                             outside the window, or with no refund policy: 409
+// A confirmed ticket that is cancelled also gives the student a "ticket cancelled" note, in the same transaction (a hold that
+// is given up gives none).
 // The decision is made by planCancel (lib/ticket-cancel.ts), the same rule the ticket list uses for canCancel.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
@@ -49,7 +51,7 @@ export const handler = async (event: ApiEvent) => {
       // Either way read again and decide again.
     } else if (plan.action === "refund") {
       try {
-        await ddb.send(new TransactWriteCommand({ TransactItems: studentRefundItems({ eventId, userId, paymentId: plan.paymentId, now }) }));
+        await ddb.send(new TransactWriteCommand({ TransactItems: studentRefundItems({ eventId, userId, paymentId: plan.paymentId, eventTitle: ev!.title as string, amountCents: ticket!.pricePaidCents as number, now }) }));
         // Fast path: queue the refund now. If this fails the payment is still flagged, and the sweeper queues it within minutes.
         try {
           await enqueueRefunds(process.env.REFUND_QUEUE_URL as string, [plan.paymentId]);
@@ -63,7 +65,7 @@ export const handler = async (event: ApiEvent) => {
       }
     } else {
       try {
-        await ddb.send(new TransactWriteCommand({ TransactItems: cancelFreeItems({ eventId, userId, tierId, now }) }));
+        await ddb.send(new TransactWriteCommand({ TransactItems: cancelFreeItems({ eventId, userId, tierId, eventTitle: ev!.title as string, now }) }));
         // The ticket is cancelled. Only a "sold out" event can change its badge (cancelling can only turn it off).
         // Best effort: a failure here must not fail the cancellation.
         if (ev!.soldOut === true) {

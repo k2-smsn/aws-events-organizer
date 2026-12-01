@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A scripted fake of DynamoDB: each kind of command pulls its next answer from its own queue.
 const send = vi.hoisted(() => vi.fn());
+const readEventTitle = vi.hoisted(() => vi.fn());
+vi.mock("../src/lib/event-title", () => ({ readEventTitle }));
 vi.mock("../src/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/db")>()),
   ddb: { send },
@@ -26,6 +28,8 @@ const done = { userId: "u4", tierId: "t1", status: "cancelled", pricePaidCents: 
 
 beforeEach(() => {
   send.mockReset();
+  readEventTitle.mockReset();
+  readEventTitle.mockResolvedValue("Gala");
   for (const k of Object.keys(queues)) delete queues[k];
   send.mockImplementation(async (cmd: { constructor: { name: string } }) => {
     const reply = queues[cmd.constructor.name]?.shift();
@@ -42,6 +46,34 @@ describe("processRecall", () => {
     queue("TransactWriteCommand", { ok: {} }, { ok: {} }); // release (hold), cancel (free)
     queue("UpdateCommand", { ok: {} }); // refund_pending
     expect(await processRecall("e1", NOW)).toEqual({ released: 1, cancelled: 1, refundPending: 1, skipped: 1, failed: 0 });
+  });
+
+  it("every student whose ticket changes gets a note, in the same transaction as the change", async () => {
+    queue("QueryCommand", { ok: { Items: [held, free, { ...paid, paymentId: "p1" }, done] } });
+    queue("TransactWriteCommand", { ok: {} }, { ok: {} }, { ok: {} }); // release, cancel, refund
+    await processRecall("e1", NOW);
+    expect(readEventTitle).toHaveBeenCalledTimes(1);
+    expect(readEventTitle).toHaveBeenCalledWith("e1");
+    const [release, cancel, refund] = send.mock.calls.slice(1).map((c) => c[0].input.TransactItems);
+    expect(release).toHaveLength(3);
+    expect(release[2].Put.Item).toMatchObject({ PK: "USER#u1", kind: "event_recalled", body: "Gala was recalled by its organizers. Your hold was released.", eventId: "e1" });
+    expect(cancel[2].Put.Item).toMatchObject({ PK: "USER#u2", kind: "event_recalled", body: "Gala was recalled by its organizers. Your ticket is cancelled." });
+    expect(refund[2].Put.Item).toMatchObject({ PK: "USER#u3", kind: "event_recalled", body: "Gala was recalled by its organizers. Your refund of PHP 100.00 has started." });
+  });
+
+  it("an event whose title cannot be read still notifies, with the plain wording", async () => {
+    readEventTitle.mockResolvedValueOnce(undefined);
+    queue("QueryCommand", { ok: { Items: [free] } });
+    queue("TransactWriteCommand", { ok: {} });
+    await processRecall("e1", NOW);
+    expect(send.mock.calls[1]![0].input.TransactItems[2].Put.Item.body).toBe("The event was recalled by its organizers. Your ticket is cancelled.");
+  });
+
+  it("a paid ticket with no payment record is marked refund_pending alone: no transaction, no note", async () => {
+    queue("QueryCommand", { ok: { Items: [paid] } });
+    queue("UpdateCommand", { ok: {} });
+    expect(await processRecall("e1", NOW)).toMatchObject({ refundPending: 1 });
+    expect(kindsSeen()).toEqual(["QueryCommand", "UpdateCommand"]);
   });
 
   it("a paid ticket WITH a payment is marked refund_pending and its payment flagged, in one transaction", async () => {

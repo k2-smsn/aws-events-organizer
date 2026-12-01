@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // A scripted fake of DynamoDB (same idea as recall-run.test.ts) and of PayMongo's refund call.
 const send = vi.hoisted(() => vi.fn());
 const syncSoldOut = vi.hoisted(() => vi.fn());
+const readEventTitle = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/db")>()),
   ddb: { send },
 }));
 vi.mock("../src/lib/sold-out", () => ({ syncSoldOut }));
+vi.mock("../src/lib/event-title", () => ({ readEventTitle }));
 import { PayMongoError } from "../src/lib/paymongo-api";
 import { processRefund } from "../src/lib/refund-run";
 
@@ -30,6 +32,8 @@ const lookup = vi.fn();
 beforeEach(() => {
   send.mockReset();
   syncSoldOut.mockReset();
+  readEventTitle.mockReset();
+  readEventTitle.mockResolvedValue("Gala");
   create.mockReset();
   lookup.mockReset();
   for (const k of Object.keys(queues)) delete queues[k];
@@ -51,8 +55,21 @@ describe("processRefund", () => {
     expect(await processRefund("p1", "sk_test_x", NOW, create, lookup)).toBe("refunded");
     expect(create).toHaveBeenCalledWith("sk_test_x", { paymongoPaymentId: "pay_1", amountCents: 15000, note: "ticket refund (student_cancel)" });
     expect(kindsSeen()).toEqual(["GetCommand", "UpdateCommand", "TransactWriteCommand"]);
-    expect(send.mock.calls[2]![0].input.TransactItems).toHaveLength(3); // payment + ticket + tier
+    const items = send.mock.calls[2]![0].input.TransactItems;
+    expect(items).toHaveLength(4); // payment + ticket + tier + the student's note
+    expect(items[3].Put.Item).toMatchObject({ PK: "USER#u1", kind: "refund_sent", body: "Your refund of PHP 150.00 for Gala was sent. It can take a few days to show in your account.", eventId: "e1" });
+    expect(readEventTitle).toHaveBeenCalledWith("e1");
     expect(syncSoldOut).toHaveBeenCalledWith("e1");
+  });
+
+  it("a SALE whose event title cannot be read still records the refund, with the plain wording", async () => {
+    readEventTitle.mockResolvedValueOnce(undefined);
+    queue("GetCommand", { ok: { Item: sale } });
+    queue("UpdateCommand", { ok: {} });
+    queue("TransactWriteCommand", { ok: {} });
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "pending" });
+    expect(await processRefund("p1", "sk_test_x", NOW, create, lookup)).toBe("refunded");
+    expect(send.mock.calls[2]![0].input.TransactItems[3].Put.Item.body).toBe("Your refund of PHP 150.00 for the event was sent. It can take a few days to show in your account.");
   });
 
   it("a MEMBERSHIP fee: the payment is refunded and the membership ends in the same transaction, no seat to give back", async () => {
@@ -65,6 +82,7 @@ describe("processRefund", () => {
     expect(items).toHaveLength(2);
     expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
     expect(syncSoldOut).not.toHaveBeenCalled();
+    expect(readEventTitle).not.toHaveBeenCalled(); // no note for a membership refund yet
   });
 
   it("an ORPHAN payment (also: one flagged before kinds existed) only changes the payment: no seat, no sold-out refresh", async () => {

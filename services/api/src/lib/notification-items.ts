@@ -11,6 +11,10 @@ export const newNotificationId = (now: string): string => `${now}-${randomUUID()
 
 type NotificationRefs = { eventId?: string; orgId?: string };
 
+// notificationPut with a fresh id: what every writer except the tests uses.
+export const noteItem = (p: { userId: string; now: string; text: NotificationText; refs?: NotificationRefs }): TransactItem =>
+  notificationPut({ ...p, id: newNotificationId(p.now) });
+
 // The note as one item of a transaction: it is written together with the change it announces (all or none), so a change can
 // never happen without its note. The condition only guards against writing over an existing item; a repeated delivery is
 // already stopped by the other items of the transaction. Never put undefined in an item: the optional refs are added only
