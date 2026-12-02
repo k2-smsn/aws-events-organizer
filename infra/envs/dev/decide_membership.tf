@@ -29,8 +29,10 @@ resource "aws_iam_role_policy" "decide_membership" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
+      # GetItem: the org (its fee, its name for the note). UpdateItem + PutItem: the two items of the decision's transaction (the
+      # member, and the student's inbox note, Step 10d); a transaction has no IAM action of its own.
       Effect   = "Allow"
-      Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+      Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
       Resource = aws_dynamodb_table.main.arn
     }]
   })

@@ -2,11 +2,51 @@ import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { memberKey, orgMetaKey, paymentKey } from "./keys";
 import { staleBefore } from "./membership-fee";
+import { noteItem } from "./notification-items";
+import { membershipDecidedText } from "./notification-rules";
 import { paymentPaidUpdate, refundFlagParts } from "./payment-items";
 import type { RefundReason } from "./payment-rules";
 
 // DynamoDB expressions for paying (and refunding) a membership fee. Every attribute name is an alias because "status" and
 // others are reserved words (tests/membership-items.test.ts checks this).
+
+// ---- Deciding an application ----
+
+export const DECIDE_ITEM = { member: 0, note: 1 } as const;
+
+// An officer approves or rejects a pending application. The decision and the student's note are ONE transaction, so a decision
+// always comes with its note.
+//   0 member: only a pending application can be decided (it also fails when the member does not exist). Approving into an org
+//             with a fee sets expiresAt = the approval time (already past: the member is "awaiting payment").
+//   1 note:   "application approved / not approved" for the student, with the org name when it could be read
+export const decideMembershipItems = (p: {
+  orgId: string;
+  userId: string;
+  status: "approved" | "rejected";
+  by: string;
+  now: string;
+  expiresAt?: string;
+  orgName?: string;
+}): TransactItem[] => [
+  {
+    Update: {
+      TableName: TABLE,
+      Key: memberKey(p.orgId, p.userId),
+      // "status" is a reserved word, so it is aliased as #s.
+      UpdateExpression: `SET #s = :new, decidedAt = :now, decidedBy = :by${p.expiresAt ? ", expiresAt = :expires" : ""}`,
+      ConditionExpression: "#s = :pending",
+      ExpressionAttributeNames: { "#s": "status" },
+      ExpressionAttributeValues: {
+        ":new": p.status,
+        ":pending": "pending",
+        ":now": p.now,
+        ":by": p.by,
+        ...(p.expiresAt && { ":expires": p.expiresAt }),
+      },
+    },
+  },
+  noteItem({ userId: p.userId, now: p.now, text: membershipDecidedText(p.orgName, p.status, p.expiresAt !== undefined), refs: { orgId: p.orgId } }),
+];
 
 // ---- Starting a payment ----
 
