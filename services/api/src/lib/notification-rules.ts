@@ -8,8 +8,16 @@ export const NOTIFICATION_TTL_DAYS = 90;
 // "Mark all as read" touches the newest notes only, as many as the web app's bell shows at most.
 export const NOTIFICATION_WINDOW = 50;
 
-// 10a: ticket_confirmed. 10b: the ticket notes below. 10d adds the membership ones.
-export type NotificationKind = "ticket_confirmed" | "ticket_cancelled" | "refund_sent" | "event_recalled" | "payment_refunding";
+// 10a: ticket_confirmed. 10b: the ticket notes. 10d: the membership decision and the event reminder.
+export type NotificationKind =
+  | "ticket_confirmed"
+  | "ticket_cancelled"
+  | "refund_sent"
+  | "event_recalled"
+  | "payment_refunding"
+  | "membership_approved"
+  | "membership_rejected"
+  | "event_reminder";
 
 export type NotificationText = { kind: NotificationKind; title: string; body: string };
 
@@ -67,6 +75,36 @@ export const paymentRefundingText = (eventTitle: string | undefined, reason: Ref
       : reason === "event_not_published"
         ? `${capitalEvent(eventTitle)} is no longer on sale, so your payment is being refunded.`
         : `We could not confirm your ticket for ${theEvent(eventTitle)}, so your payment is being refunded.`,
+});
+
+// An officer decided the student's application. An approval into an org that charges a fee says the fee is still to pay (the
+// member is not active until then). The org name is read best effort.
+export const membershipDecidedText = (orgName: string | undefined, status: "approved" | "rejected", feeDue: boolean): NotificationText =>
+  status === "approved"
+    ? {
+        kind: "membership_approved",
+        title: "Application approved",
+        body: `Your application to ${orgName || "the org"} was approved.${feeDue ? " Pay the membership fee to become an active member." : ""}`,
+      }
+    : { kind: "membership_rejected", title: "Application not approved", body: `Your application to ${orgName || "the org"} was not approved.` };
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "Sat 1 Jun, 8:00 AM" in Philippine time. The Philippines is UTC+8 all year (no daylight saving), so the time is shifted by
+// hand: no Intl, whose spacing before AM and PM differs between Node versions.
+export const formatManila = (iso: string): string => {
+  const d = new Date(Date.parse(iso) + 8 * 60 * 60 * 1000);
+  const hour = d.getUTCHours();
+  const minutes = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${hour % 12 || 12}:${minutes} ${hour < 12 ? "AM" : "PM"}`;
+};
+
+// The hourly sweeper's reminder for a confirmed ticket of an event that starts within 24 hours.
+export const eventReminderText = (eventTitle: string | undefined, startsAt: string): NotificationText => ({
+  kind: "event_reminder",
+  title: "Event reminder",
+  body: `Reminder: ${eventTitle || "your event"} starts ${formatManila(startsAt)} (Philippine time).`,
 });
 
 // Unix seconds, for the table's TTL attribute.

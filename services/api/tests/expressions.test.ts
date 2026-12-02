@@ -12,6 +12,8 @@ import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/notification-items";
 import { ticketConfirmedText } from "../src/lib/notification-rules";
 import { needsRefundItems } from "../src/lib/payment-items";
+import { decideMembershipItems } from "../src/lib/membership-items";
+import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -143,6 +145,30 @@ describe("reserved words", () => {
       expect(items.some((item) => item.Put)).toBe(true); // each group carries a Put (the note)
       for (const item of items) {
         const body = (item.Update ?? item.Put ?? item.Delete ?? item.ConditionCheck) as Record<string, unknown>;
+        const expressions = expressionsOf(body);
+        for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+        const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;
+        for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
+      }
+    }
+  });
+
+  it("Step 10d: the membership decision and the hourly reminder (queries, filters and transactions) use no bare reserved word and no unused alias", () => {
+    const queries = [upcomingEventsQuery("2030-01-01T00:00:00.000Z"), ticketsToRemindQuery("e", 10)];
+    for (const q of queries) {
+      const expressions = [q.KeyConditionExpression as string, q.FilterExpression as string];
+      const names = q.ExpressionAttributeNames as Record<string, string>;
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+    const groups = [
+      decideMembershipItems({ orgId: "o", userId: "u", status: "approved", by: "b", now: "n", expiresAt: "x", orgName: "O" }),
+      reminderItems({ eventId: "e", userId: "u", eventTitle: "T", startsAt: "s", now: "n" }),
+    ];
+    for (const items of groups) {
+      expect(items.some((item) => item.Put)).toBe(true); // each carries the note
+      for (const item of items) {
+        const body = (item.Update ?? item.Put) as Record<string, unknown>;
         const expressions = expressionsOf(body);
         for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
         const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;

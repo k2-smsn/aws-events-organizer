@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  eventRecalledText, formatPhp, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
+  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
 } from "../src/lib/notification-rules";
 
 const ID = "2030-01-01T00:00:00.000Z-0a1b2c3d";
@@ -72,6 +72,50 @@ describe("paymentRefundingText", () => {
       expect(paymentRefundingText("Gala", reason).body, reason).toBe("We could not confirm your ticket for Gala, so your payment is being refunded.");
     }
     expect(paymentRefundingText(undefined, "event_not_published").body).toBe("The event is no longer on sale, so your payment is being refunded.");
+  });
+});
+
+describe("membershipDecidedText", () => {
+  it("approved: names the org, and says to pay the fee only when one is due", () => {
+    expect(membershipDecidedText("Robotics Club", "approved", false)).toEqual({ kind: "membership_approved", title: "Application approved", body: "Your application to Robotics Club was approved." });
+    expect(membershipDecidedText("Robotics Club", "approved", true).body).toBe("Your application to Robotics Club was approved. Pay the membership fee to become an active member.");
+  });
+  it("rejected: neutral wording, and the fee flag changes nothing", () => {
+    expect(membershipDecidedText("Robotics Club", "rejected", false)).toEqual({ kind: "membership_rejected", title: "Application not approved", body: "Your application to Robotics Club was not approved." });
+    expect(membershipDecidedText("Robotics Club", "rejected", true).body).toBe("Your application to Robotics Club was not approved.");
+  });
+  it("reads well without an org name", () => {
+    expect(membershipDecidedText(undefined, "approved", false).body).toBe("Your application to the org was approved.");
+    expect(membershipDecidedText("", "rejected", false).body).toBe("Your application to the org was not approved.");
+  });
+});
+
+describe("formatManila", () => {
+  it("shows Philippine time (UTC+8) as 'Sat 1 Jun, 8:00 AM'", () => {
+    expect(formatManila("2030-06-01T00:00:00Z")).toBe("Sat 1 Jun, 8:00 AM");
+    expect(formatManila("2030-06-01T04:30:00.000Z")).toBe("Sat 1 Jun, 12:30 PM");
+    expect(formatManila("2030-06-01T04:00:00Z")).toBe("Sat 1 Jun, 12:00 PM");
+    expect(formatManila("2030-06-01T03:59:00Z")).toBe("Sat 1 Jun, 11:59 AM");
+  });
+  it("the Manila date can be the next day, month or year of the UTC one, and midnight is 12:00 AM", () => {
+    expect(formatManila("2030-06-01T16:00:00Z")).toBe("Sun 2 Jun, 12:00 AM");
+    expect(formatManila("2030-12-31T16:00:00Z")).toBe("Wed 1 Jan, 12:00 AM");
+  });
+  it("is plain ASCII (no narrow no-break space before AM or PM)", () => {
+    expect(formatManila("2030-06-01T04:30:00Z")).toMatch(/^[\x20-\x7e]+$/);
+  });
+});
+
+describe("eventReminderText", () => {
+  it("names the event and its start in Philippine time", () => {
+    expect(eventReminderText("Gala", "2030-06-01T00:00:00Z")).toEqual({
+      kind: "event_reminder",
+      title: "Event reminder",
+      body: "Reminder: Gala starts Sat 1 Jun, 8:00 AM (Philippine time).",
+    });
+  });
+  it("reads well without a title", () => {
+    expect(eventReminderText(undefined, "2030-06-01T00:00:00Z").body).toBe("Reminder: your event starts Sat 1 Jun, 8:00 AM (Philippine time).");
   });
 });
 
