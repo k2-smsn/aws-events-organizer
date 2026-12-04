@@ -24,8 +24,12 @@ export const handler = async (event: ApiEvent) => {
     try {
       await ddb.send(new UpdateCommand(removeImageUpdate(target, currentKey, new Date().toISOString())));
     } catch (err) {
-      if (isConditionFailed(err)) return json(409, { error: "The image was changed by someone else at the same time. Try again." });
-      throw err;
+      if (!isConditionFailed(err)) throw err;
+      // The image changed since it was read. Already gone (a double click, or someone else removed it): fine, and that
+      // request deletes the file. A NEW image in its place: refuse, so it is not removed unseen.
+      const now = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));
+      if (now.Item?.[target.field]) return json(409, { error: "The image was changed by someone else at the same time. Try again." });
+      return json(200, { orgId: target.orgId, [target.urlField]: null });
     }
     await deleteQuietly(currentKey);
   }

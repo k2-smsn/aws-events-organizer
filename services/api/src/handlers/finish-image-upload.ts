@@ -71,11 +71,14 @@ export const handler = async (event: ApiEvent) => {
   try {
     await ddb.send(new UpdateCommand(setImageUpdate(target, newKey, previousKey, new Date().toISOString())));
   } catch (err) {
-    if (isConditionFailed(err)) {
+    if (!isConditionFailed(err)) throw err;
+    // The item changed since it was read. If it now holds THIS upload's key, the same upload was finished twice at once
+    // (a double click): the other request saved it, so this one succeeds too and must not delete the saved file.
+    const now = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));
+    if (now.Item?.[target.field] !== newKey) {
       await deleteQuietly(newKey);
       return json(409, { error: "The image was changed by someone else at the same time. Try again." });
     }
-    throw err;
   }
 
   if (previousKey && previousKey !== newKey) await deleteQuietly(previousKey);
