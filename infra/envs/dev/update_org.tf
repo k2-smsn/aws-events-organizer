@@ -50,6 +50,7 @@ resource "aws_lambda_function" "update_org" {
   environment {
     variables = {
       TABLE_NAME = aws_dynamodb_table.main.name
+      MEDIA_URL  = local.media_url # logoUrl in the response (media.tf)
     }
   }
 } 

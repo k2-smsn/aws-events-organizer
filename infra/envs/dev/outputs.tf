@@ -41,3 +41,11 @@ output "refunds_queue_url" {
 output "refunds_dlq_url" {
   value = aws_sqs_queue.refunds_dlq.url
 }
+
+output "media_url" {
+  value = local.media_url
+}
+
+output "media_bucket" {
+  value = aws_s3_bucket.media.id
+}

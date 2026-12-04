@@ -53,6 +53,7 @@ resource "aws_lambda_function" "list_orgs" {
   environment {
     variables = {
       TABLE_NAME = aws_dynamodb_table.main.name
+      MEDIA_URL  = local.media_url # logoUrl in the org list (media.tf)
     }
   }
 }

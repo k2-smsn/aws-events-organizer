@@ -1,0 +1,85 @@
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, isConditionFailed, TABLE } from "../lib/db";
+import { json } from "../lib/http";
+import { checkImage } from "../lib/image-check";
+import { imageTargetOf, incomingKey, isUploadId, MEDIA_CACHE_CONTROL, mediaKey, mediaUrl, setImageUpdate } from "../lib/image-upload";
+import { requireOrgAccess } from "../lib/org-access";
+import { deleteQuietly, isMissingObject, MEDIA_BUCKET, s3 } from "../lib/s3";
+
+// Step 3 of an image upload: checks the posted file and makes it the image.
+// POST /orgs/{orgId}/logo  {uploadId}
+//   1. read incoming/<id> (it must exist and carry this target's tag)
+//   2. check it by content: PNG, JPEG or WebP, the declared type, size and pixel limits (a bad file is deleted, 400)
+//   3. copy it to media/<id> with a long cache header, then delete incoming/<id>
+//   4. set the item's image key with a conditional write (409 if someone changed the image in between: the copy is removed)
+//   5. delete the previous image, now that the new one is saved
+const NOT_FOUND = { error: "Upload not found: it was never posted, already finished, or expired" };
+
+export const handler = async (event: ApiEvent) => {
+  const { userId } = getCaller(event);
+  const target = imageTargetOf(event.routeKey, event.pathParameters);
+  if (!target) return json(400, { error: "orgId is required" });
+
+  const access = await requireOrgAccess(target.orgId, userId, target.need);
+  if (!access.ok) return access.response;
+
+  let uploadId: unknown;
+  try {
+    uploadId = (JSON.parse(event.body ?? "") as { uploadId?: unknown } | null)?.uploadId;
+  } catch {
+    return json(400, { error: "Body must be valid JSON" });
+  }
+  if (!isUploadId(uploadId)) return json(400, { error: "uploadId must be the id returned by upload-url" });
+
+  const item = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));
+  if (!item.Item) return json(404, { error: "Org not found" });
+  const previousKey = (item.Item[target.field] as string | undefined) ?? null;
+
+  const source = incomingKey(uploadId);
+  let upload;
+  try {
+    upload = await s3.send(new GetObjectCommand({ Bucket: MEDIA_BUCKET, Key: source }));
+  } catch (err) {
+    if (isMissingObject(err)) return json(404, NOT_FOUND);
+    throw err;
+  }
+  // An upload made for another target is treated as not found (and left alone: it is not ours to delete).
+  if (upload.Metadata?.target !== target.tag) return json(404, NOT_FOUND);
+
+  const bytes = (await upload.Body?.transformToByteArray()) ?? new Uint8Array();
+  const check = checkImage(bytes, upload.ContentType, target.rules);
+  if (!check.ok) {
+    await deleteQuietly(source);
+    return json(400, { error: check.error });
+  }
+
+  const newKey = mediaKey(uploadId);
+  await s3.send(
+    new CopyObjectCommand({
+      Bucket: MEDIA_BUCKET,
+      CopySource: `${MEDIA_BUCKET}/${source}`,
+      Key: newKey,
+      MetadataDirective: "REPLACE", // drop the upload's tag; set the checked type and the cache header
+      ContentType: check.info.type,
+      CacheControl: MEDIA_CACHE_CONTROL,
+    })
+  );
+  await s3.send(new DeleteObjectCommand({ Bucket: MEDIA_BUCKET, Key: source }));
+
+  try {
+    await ddb.send(new UpdateCommand(setImageUpdate(target, newKey, previousKey, new Date().toISOString())));
+  } catch (err) {
+    if (isConditionFailed(err)) {
+      await deleteQuietly(newKey);
+      return json(409, { error: "The image was changed by someone else at the same time. Try again." });
+    }
+    throw err;
+  }
+
+  if (previousKey && previousKey !== newKey) await deleteQuietly(previousKey);
+
+  const { width, height, type } = check.info;
+  return json(200, { orgId: target.orgId, [target.urlField]: mediaUrl(newKey), width, height, contentType: type });
+};

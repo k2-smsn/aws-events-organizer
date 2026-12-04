@@ -15,6 +15,7 @@ import { needsRefundItems } from "../src/lib/payment-items";
 import { decideMembershipItems } from "../src/lib/membership-items";
 import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
+import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/image-upload";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -174,6 +175,16 @@ describe("reserved words", () => {
         const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;
         for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
       }
+    }
+  });
+
+  it("image set and remove updates use no bare reserved word and no unused alias", () => {
+    const target = imageTargetOf("POST /orgs/{orgId}/logo", { orgId: "o" })!;
+    const updates = [setImageUpdate(target, "n", null, "t"), setImageUpdate(target, "n", "o", "t"), removeImageUpdate(target, "o", "t")];
+    for (const u of updates) {
+      const expressions = expressionsOf(u as unknown as Record<string, unknown>);
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(u.ExpressionAttributeNames)) expect(expressions.join(" "), alias).toContain(alias);
     }
   });
 
