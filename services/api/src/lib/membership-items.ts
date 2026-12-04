@@ -7,8 +7,8 @@ import { membershipDecidedText } from "./notification-rules";
 import { paymentPaidUpdate, refundFlagParts } from "./payment-items";
 import type { RefundReason } from "./payment-rules";
 
-// DynamoDB expressions for paying (and refunding) a membership fee. Every attribute name is an alias because "status" and
-// others are reserved words (tests/membership-items.test.ts checks this).
+// DynamoDB expressions for deciding a membership application and for paying (and refunding) a membership fee. Every attribute
+// name is an alias because "status" and others are reserved words (tests/membership-items.test.ts checks this).
 
 // ---- Deciding an application ----
 
