@@ -1,21 +1,19 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
+  COVER_RULES,
+  imageRefusal,
   imageTargetOf,
   incomingKey,
   isUploadId,
   LOGO_RULES,
   mediaKey,
-  mediaUrl,
   removeImageUpdate,
   setImageUpdate,
+  targetIds,
 } from "../src/lib/image-upload";
 
 const ID = "5b1f8f0e-1111-4222-8333-444455556666";
 const target = imageTargetOf("POST /orgs/{orgId}/logo", { orgId: "o1" })!;
-
-afterEach(() => {
-  delete process.env.MEDIA_URL;
-});
 
 describe("keys and ids", () => {
   it("incoming and media keys", () => {
@@ -26,16 +24,6 @@ describe("keys and ids", () => {
   it("only a lowercase UUID is an upload id", () => {
     expect(isUploadId(ID)).toBe(true);
     for (const bad of [ID.toUpperCase(), `${ID}x`, "../media/x", `incoming/${ID}`, "", null, 5]) expect(isUploadId(bad), String(bad)).toBe(false);
-  });
-});
-
-describe("mediaUrl", () => {
-  it("joins the media address and the key; nothing stored gives null", () => {
-    process.env.MEDIA_URL = "https://d123.cloudfront.net";
-    expect(mediaUrl(`media/${ID}`)).toBe(`https://d123.cloudfront.net/media/${ID}`);
-    expect(mediaUrl(undefined)).toBeNull();
-    expect(mediaUrl("")).toBeNull();
-    expect(mediaUrl(7)).toBeNull();
   });
 });
 
@@ -50,18 +38,77 @@ describe("imageTargetOf", () => {
         field: "logoKey",
         urlField: "logoUrl",
         rules: LOGO_RULES,
+        notFound: "Org not found",
       });
     }
   });
 
-  it("logo rules: 2 MiB, 64 to 4096 pixels a side", () => {
+  it("the three cover routes are the event's cover, changed with events.manage", () => {
+    const routes = [
+      "POST /orgs/{orgId}/events/{eventId}/cover/upload-url",
+      "POST /orgs/{orgId}/events/{eventId}/cover",
+      "DELETE /orgs/{orgId}/events/{eventId}/cover",
+    ];
+    for (const route of routes) {
+      expect(imageTargetOf(route, { orgId: "o1", eventId: "e1" })).toEqual({
+        orgId: "o1",
+        eventId: "e1",
+        need: "events.manage",
+        tag: "event/e1/cover",
+        key: { PK: "EVENT#e1", SK: "META" },
+        field: "coverKey",
+        urlField: "coverUrl",
+        rules: COVER_RULES,
+        notFound: "Event not found",
+      });
+    }
+  });
+
+  it("logo rules: 2 MiB, 64 to 4096 pixels a side; cover rules: 2 MiB, 200 to 4096", () => {
     expect(LOGO_RULES).toEqual({ maxBytes: 2_097_152, minSide: 64, maxSide: 4096 });
+    expect(COVER_RULES).toEqual({ maxBytes: 2_097_152, minSide: 200, maxSide: 4096 });
   });
 
   it("anything else is not an image route", () => {
     expect(imageTargetOf("POST /orgs/{orgId}/logo", {})).toBeNull();
     expect(imageTargetOf(undefined, { orgId: "o1" })).toBeNull();
     expect(imageTargetOf("PATCH /orgs/{orgId}", { orgId: "o1" })).toBeNull();
+    expect(imageTargetOf("POST /orgs/{orgId}/events/{eventId}/cover", { orgId: "o1" })).toBeNull();
+    expect(imageTargetOf("POST /orgs/{orgId}/events/{eventId}/cover", { eventId: "e1" })).toBeNull();
+  });
+});
+
+describe("targetIds", () => {
+  it("a logo names its org; a cover names its org and event", () => {
+    expect(targetIds(target)).toEqual({ orgId: "o1" });
+    expect(targetIds(imageTargetOf("POST /orgs/{orgId}/events/{eventId}/cover", { orgId: "o1", eventId: "e1" })!)).toEqual({ orgId: "o1", eventId: "e1" });
+  });
+});
+
+describe("imageRefusal", () => {
+  const cover = imageTargetOf("POST /orgs/{orgId}/events/{eventId}/cover", { orgId: "o1", eventId: "e1" })!;
+  const ev = (more: Record<string, unknown> = {}) => ({ eventId: "e1", orgId: "o1", status: "draft", ...more });
+
+  it("a missing item is 404 with the target's message", () => {
+    expect(imageRefusal(target, undefined, true)).toEqual({ status: 404, error: "Org not found" });
+    expect(imageRefusal(cover, undefined, false)).toEqual({ status: 404, error: "Event not found" });
+  });
+
+  it("an existing org may always change its logo", () => {
+    expect(imageRefusal(target, { orgId: "o1" }, true)).toBeNull();
+    expect(imageRefusal(target, { orgId: "o1" }, false)).toBeNull();
+  });
+
+  it("an event of another org is 404, for set and remove alike", () => {
+    expect(imageRefusal(cover, ev({ orgId: "o2" }), true)).toEqual({ status: 404, error: "Event not found" });
+    expect(imageRefusal(cover, ev({ orgId: "o2" }), false)).toEqual({ status: 404, error: "Event not found" });
+  });
+
+  it("drafts and published events may get a cover; a recalled event may only lose one", () => {
+    expect(imageRefusal(cover, ev(), true)).toBeNull();
+    expect(imageRefusal(cover, ev({ status: "published" }), true)).toBeNull();
+    expect(imageRefusal(cover, ev({ status: "recalled" }), true)).toEqual({ status: 409, error: "This event was recalled; its cover can no longer be changed" });
+    expect(imageRefusal(cover, ev({ status: "recalled" }), false)).toBeNull();
   });
 });
 

@@ -1,19 +1,23 @@
 import { randomUUID } from "node:crypto";
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { isImageType } from "../lib/image-check";
-import { imageTargetOf, incomingKey, UPLOAD_EXPIRES_SECONDS } from "../lib/image-upload";
+import { imageRefusal, imageTargetOf, incomingKey, UPLOAD_EXPIRES_SECONDS } from "../lib/image-upload";
 import { requireOrgAccess } from "../lib/org-access";
 import { MEDIA_BUCKET, runtimeCredentials, runtimeRegion } from "../lib/s3";
 import { presignedPost } from "../lib/s3-post-policy";
 
 // Step 1 of an image upload: hands the browser a signed form for ONE file at incoming/<new id>, valid 5 minutes.
-// POST /orgs/{orgId}/logo/upload-url  {contentType: "image/png" | "image/jpeg" | "image/webp"}
-// Nothing is written: an unused form simply expires, and a file posted but never finished expires after 1 day.
+// POST /orgs/{orgId}/logo/upload-url and POST /orgs/{orgId}/events/{eventId}/cover/upload-url
+//   {contentType: "image/png" | "image/jpeg" | "image/webp"}
+// The item is read first, so no form is handed out for an image that could never be saved (a missing event, another
+// org's event, a recalled event). Nothing is written: an unused form expires, a posted but unfinished file after 1 day.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const target = imageTargetOf(event.routeKey, event.pathParameters);
-  if (!target) return json(400, { error: "orgId is required" });
+  if (!target) return json(400, { error: "Path parameters are missing" });
 
   const access = await requireOrgAccess(target.orgId, userId, target.need);
   if (!access.ok) return access.response;
@@ -25,6 +29,10 @@ export const handler = async (event: ApiEvent) => {
     return json(400, { error: "Body must be valid JSON" });
   }
   if (!isImageType(contentType)) return json(400, { error: "contentType must be image/png, image/jpeg or image/webp" });
+
+  const item = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));
+  const refusal = imageRefusal(target, item.Item, true);
+  if (refusal) return json(refusal.status, { error: refusal.error });
 
   const uploadId = randomUUID();
   const form = presignedPost({

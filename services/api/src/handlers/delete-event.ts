@@ -4,12 +4,14 @@ import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
+import { deleteQuietly } from "../lib/s3";
 
 const CHANGED = "The event changed while you were editing it. Reload it and try again.";
 
 // Delete a DRAFT event together with its tier items. Needs events.manage in the event's org.
 // Published events must be unpublished first (only possible before any ticket exists); recalled events are
 // kept as a record. Any ticket item at all blocks the delete, so no ticket record is ever orphaned.
+// A cover image file is deleted after the event is gone (a failed file delete only leaves an unused file behind).
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
@@ -69,5 +71,7 @@ export const handler = async (event: ApiEvent) => {
     if (isTransactionCanceled(err)) return json(409, { error: CHANGED });
     throw err;
   }
+  // The delete was conditional on updatedAt, which every cover change bumps, so coverKey is the cover that was deleted.
+  if (typeof stored.coverKey === "string") await deleteQuietly(stored.coverKey);
   return json(200, { eventId, deleted: true });
 };

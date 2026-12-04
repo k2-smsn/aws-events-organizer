@@ -171,5 +171,13 @@ describe("toCard", () => {
     expect(member).toMatchObject({ fromPriceCents: 300, soldOut: true, orgName: "Robotics", earlyBirdActive: false });
     expect(toCard(ev, "Robotics", false, NOW).fromPriceCents).toBe(800);
     expect(member).not.toHaveProperty("description");
+    expect(member.coverUrl).toBeNull();
+  });
+
+  it("a stored cover becomes its media URL", () => {
+    process.env.MEDIA_URL = "https://d123.cloudfront.net";
+    const ev = { eventId: "e1", orgId: "o1", visibility: "public", status: "published", tierSummary: [], coverKey: "media/abc" };
+    expect(toCard(ev, "Robotics", false, NOW).coverUrl).toBe("https://d123.cloudfront.net/media/abc");
+    delete process.env.MEDIA_URL;
   });
 });

@@ -178,9 +178,16 @@ describe("reserved words", () => {
     }
   });
 
-  it("image set and remove updates use no bare reserved word and no unused alias", () => {
-    const target = imageTargetOf("POST /orgs/{orgId}/logo", { orgId: "o" })!;
-    const updates = [setImageUpdate(target, "n", null, "t"), setImageUpdate(target, "n", "o", "t"), removeImageUpdate(target, "o", "t")];
+  it("image set and remove updates (logo and cover) use no bare reserved word and no unused alias", () => {
+    const targets = [
+      imageTargetOf("POST /orgs/{orgId}/logo", { orgId: "o" })!,
+      imageTargetOf("POST /orgs/{orgId}/events/{eventId}/cover", { orgId: "o", eventId: "e" })!,
+    ];
+    const updates = targets.flatMap((target) => [
+      setImageUpdate(target, "n", null, "t"),
+      setImageUpdate(target, "n", "o", "t"),
+      removeImageUpdate(target, "o", "t"),
+    ]);
     for (const u of updates) {
       const expressions = expressionsOf(u as unknown as Record<string, unknown>);
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);

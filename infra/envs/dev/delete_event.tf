@@ -22,18 +22,26 @@ resource "aws_iam_role_policy_attachment" "delete_event_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-# GetItem: permission check and event read. Query: "does any ticket item exist?". DeleteItem: the transaction's deletes.
 resource "aws_iam_role_policy" "delete_event" {
   name = "delete-event-access"
   role = aws_iam_role.delete_event.id
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DeleteItem"]
-      Resource = aws_dynamodb_table.main.arn
-    }]
+    Statement = [
+      {
+        # GetItem: permission check and event read. Query: "does any ticket item exist?". DeleteItem: the transaction.
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DeleteItem"]
+        Resource = aws_dynamodb_table.main.arn
+      },
+      {
+        # Step 11b: delete the deleted draft's cover image file (only checked images, in media/).
+        Effect   = "Allow"
+        Action   = ["s3:DeleteObject"]
+        Resource = "${aws_s3_bucket.media.arn}/media/*"
+      },
+    ]
   })
 }
 
@@ -49,7 +57,8 @@ resource "aws_lambda_function" "delete_event" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.main.name
+      TABLE_NAME   = aws_dynamodb_table.main.name
+      MEDIA_BUCKET = aws_s3_bucket.media.id # the cover file of a deleted draft (media.tf)
     }
   }
 }

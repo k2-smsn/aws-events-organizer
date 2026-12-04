@@ -1,6 +1,7 @@
 # Step 11a: POST /orgs/{orgId}/logo {uploadId} (the Director or org.settings.edit): checks the uploaded file (real format
 # and pixel size), copies it to media/<id>, deletes incoming/<id>, saves logoKey with a conditional write, then deletes the
-# previous logo. The media bucket is in media.tf.
+# previous logo. Step 11b: POST /orgs/{orgId}/events/{eventId}/cover does the same for an event cover (events.manage,
+# coverKey on the event; not for a recalled event). The media bucket is in media.tf.
 
 data "archive_file" "finish_image_upload" {
   type        = "zip"
@@ -34,7 +35,7 @@ resource "aws_iam_role_policy" "finish_image_upload" {
     Version = "2012-10-17"
     Statement = [
       {
-        # The permission check, the org read (its current logoKey) and the conditional logoKey write.
+        # The permission check, the item read (its current logoKey or coverKey) and the conditional image key write.
         Effect   = "Allow"
         Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.main.arn
@@ -46,7 +47,7 @@ resource "aws_iam_role_policy" "finish_image_upload" {
         Resource = "${aws_s3_bucket.media.arn}/incoming/*"
       },
       {
-        # Write the checked copy; delete the previous logo, or the new copy when the conditional write loses.
+        # Write the checked copy; delete the previous image, or the new copy when the conditional write loses.
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:DeleteObject"]
         Resource = "${aws_s3_bucket.media.arn}/media/*"
@@ -91,6 +92,14 @@ resource "aws_apigatewayv2_integration" "finish_image_upload" {
 resource "aws_apigatewayv2_route" "finish_logo_upload" {
   api_id             = aws_apigatewayv2_api.main.id
   route_key          = "POST /orgs/{orgId}/logo"
+  target             = "integrations/${aws_apigatewayv2_integration.finish_image_upload.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_apigatewayv2_route" "finish_cover_upload" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /orgs/{orgId}/events/{eventId}/cover"
   target             = "integrations/${aws_apigatewayv2_integration.finish_image_upload.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
