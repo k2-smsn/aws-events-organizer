@@ -47,17 +47,22 @@ const png = (w: number, h: number) =>
 let org: Record<string, unknown> | undefined;
 let upload: { bytes: Uint8Array; type: string; tag: string } | Error;
 let updateError: Error | undefined;
+let orgAfterUpdate: Record<string, unknown> | undefined; // what a read after a failed update sees (default: the same org)
+let updated: boolean;
 let order: string[];
 
 beforeEach(() => {
   org = { orgId: ORG, name: "Chess Club" };
   upload = { bytes: png(256, 256), type: "image/png", tag: `org/${ORG}/logo` };
   updateError = undefined;
+  orgAfterUpdate = undefined;
+  updated = false;
   order = [];
   ddbSend.mockReset().mockImplementation(async (cmd: Cmd) => {
     order.push(cmd.constructor.name);
-    if (cmd.constructor.name === "GetCommand") return { Item: org };
+    if (cmd.constructor.name === "GetCommand") return { Item: updated && orgAfterUpdate ? orgAfterUpdate : org };
     if (cmd.constructor.name === "UpdateCommand") {
+      updated = true;
       if (updateError) throw updateError;
       return {};
     }
@@ -224,6 +229,17 @@ describe("finish-image-upload", () => {
     const res = await call(finishUpload, FINISH, { uploadId: ID });
     expect(res.statusCode).toBe(409);
     expect(deleteQuietly.mock.calls).toEqual([[`media/${ID}`]]);
+    expect(order.slice(-3)).toEqual(["UpdateCommand", "GetCommand", `deleteQuietly media/${ID}`]);
+  });
+
+  it("the same upload finished twice at once: the second sees its own key saved and succeeds without deleting it", async () => {
+    org = { ...org, logoKey: "media/old" };
+    updateError = named("ConditionalCheckFailedException");
+    orgAfterUpdate = { ...org, logoKey: `media/${ID}` };
+    const res = await call(finishUpload, FINISH, { uploadId: ID });
+    expect(res.statusCode).toBe(200);
+    expect(body(res).logoUrl).toBe(`${MEDIA}/media/${ID}`);
+    expect(deleteQuietly.mock.calls).toEqual([["media/old"]]); // never the saved file
   });
 
   it("any other write error is a real failure", async () => {
@@ -260,10 +276,21 @@ describe("remove-image", () => {
     expect(update.input.ConditionExpression).toBe("#img = :old");
   });
 
-  it("409 when the logo changed in between, and the file is kept", async () => {
+  it("409 when another logo took its place in between, and nothing is deleted", async () => {
     org = { ...org, logoKey: "media/old" };
     updateError = named("ConditionalCheckFailedException");
+    orgAfterUpdate = { ...org, logoKey: "media/newer" };
     expect((await call(removeImage, REMOVE, undefined)).statusCode).toBe(409);
+    expect(deleteQuietly).not.toHaveBeenCalled();
+  });
+
+  it("removed twice at once: the second finds it gone and answers 200, deleting nothing", async () => {
+    org = { ...org, logoKey: "media/old" };
+    updateError = named("ConditionalCheckFailedException");
+    orgAfterUpdate = { orgId: ORG, name: "Chess Club" };
+    const res = await call(removeImage, REMOVE, undefined);
+    expect(res.statusCode).toBe(200);
+    expect(body(res)).toEqual({ orgId: ORG, logoUrl: null });
     expect(deleteQuietly).not.toHaveBeenCalled();
   });
 });
