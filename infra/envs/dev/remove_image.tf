@@ -1,5 +1,6 @@
 # Step 11a: DELETE /orgs/{orgId}/logo (the Director or org.settings.edit): removes logoKey with a conditional write, then
-# deletes the file. The media bucket is in media.tf.
+# deletes the file. Step 11b: DELETE /orgs/{orgId}/events/{eventId}/cover does the same for an event cover
+# (events.manage; allowed on a recalled event too). The media bucket is in media.tf.
 
 data "archive_file" "remove_image" {
   type        = "zip"
@@ -33,7 +34,7 @@ resource "aws_iam_role_policy" "remove_image" {
     Version = "2012-10-17"
     Statement = [
       {
-        # The permission check, the org read (its current logoKey) and the conditional REMOVE.
+        # The permission check, the item read (its current logoKey or coverKey) and the conditional REMOVE.
         Effect   = "Allow"
         Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.main.arn
@@ -76,6 +77,14 @@ resource "aws_apigatewayv2_integration" "remove_image" {
 resource "aws_apigatewayv2_route" "remove_logo" {
   api_id             = aws_apigatewayv2_api.main.id
   route_key          = "DELETE /orgs/{orgId}/logo"
+  target             = "integrations/${aws_apigatewayv2_integration.remove_image.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_apigatewayv2_route" "remove_cover" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "DELETE /orgs/{orgId}/events/{eventId}/cover"
   target             = "integrations/${aws_apigatewayv2_integration.remove_image.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.cognito.id

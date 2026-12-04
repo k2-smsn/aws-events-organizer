@@ -111,7 +111,14 @@ describe("create-image-upload", () => {
     }
   });
 
-  it("returns a signed form for incoming/<new id>, tagged with the target, and writes nothing", async () => {
+  it("404 when the org does not exist: no form is handed out", async () => {
+    org = undefined;
+    const res = await call(createUpload, UPLOAD_URL, { contentType: "image/png" });
+    expect(res.statusCode).toBe(404);
+    expect(body(res).error).toBe("Org not found");
+  });
+
+  it("returns a signed form for incoming/<new id>, tagged with the target, and only reads", async () => {
     const before = Date.now();
     const res = await call(createUpload, UPLOAD_URL, { contentType: "image/webp" });
     expect(res.statusCode).toBe(200);
@@ -129,8 +136,7 @@ describe("create-image-upload", () => {
     const ms = Date.parse(b.expiresAt) - before;
     expect(ms).toBeGreaterThanOrEqual(299_000);
     expect(ms).toBeLessThanOrEqual(301_000);
-    expect(ddbSend).not.toHaveBeenCalled();
-    expect(s3Send).not.toHaveBeenCalled();
+    expect(order).toEqual(["GetCommand"]);
   });
 
   it("two requests get two different upload ids", async () => {
@@ -292,5 +298,83 @@ describe("remove-image", () => {
     expect(res.statusCode).toBe(200);
     expect(body(res)).toEqual({ orgId: ORG, logoUrl: null });
     expect(deleteQuietly).not.toHaveBeenCalled();
+  });
+});
+
+// Event covers run through the same three handlers; only what differs from the logo is tested here.
+describe("event cover", () => {
+  const EVENT = "e1";
+  const COVER_UPLOAD_URL = "POST /orgs/{orgId}/events/{eventId}/cover/upload-url";
+  const COVER_FINISH = "POST /orgs/{orgId}/events/{eventId}/cover";
+  const COVER_REMOVE = "DELETE /orgs/{orgId}/events/{eventId}/cover";
+  const callCover = (h: typeof createUpload, routeKey: string, requestBody: unknown) =>
+    h({
+      routeKey,
+      pathParameters: { orgId: ORG, eventId: EVENT },
+      body: JSON.stringify(requestBody),
+      requestContext: { authorizer: { jwt: { claims: { sub: CALLER } } } },
+    } as never) as Promise<Res>;
+
+  beforeEach(() => {
+    org = { eventId: EVENT, orgId: ORG, status: "published" }; // the event META item
+    upload = { bytes: png(1200, 400), type: "image/png", tag: `event/${EVENT}/cover` };
+  });
+
+  it("upload-url needs events.manage and tags the form with the event", async () => {
+    const res = await callCover(createUpload, COVER_UPLOAD_URL, { contentType: "image/jpeg" });
+    expect(res.statusCode).toBe(200);
+    expect(requireOrgAccess).toHaveBeenCalledWith(ORG, CALLER, "events.manage");
+    expect((body(res).fields as Record<string, string>)["x-amz-meta-target"]).toBe("event/e1/cover");
+    const get = ddbSend.mock.calls[0][0] as Cmd;
+    expect(get.input.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+  });
+
+  it("an event of another org is not found, and no form is handed out", async () => {
+    org = { eventId: EVENT, orgId: "o2", status: "published" };
+    const res = await callCover(createUpload, COVER_UPLOAD_URL, { contentType: "image/png" });
+    expect(res.statusCode).toBe(404);
+    expect(body(res).error).toBe("Event not found");
+  });
+
+  it("a recalled event gets no new cover: upload-url and finish answer 409 before S3 is touched", async () => {
+    org = { eventId: EVENT, orgId: ORG, status: "recalled" };
+    expect((await callCover(createUpload, COVER_UPLOAD_URL, { contentType: "image/png" })).statusCode).toBe(409);
+    expect((await callCover(finishUpload, COVER_FINISH, { uploadId: ID })).statusCode).toBe(409);
+    expect(s3Send).not.toHaveBeenCalled();
+  });
+
+  it("finish saves coverKey on the event and answers with both ids and the cover URL", async () => {
+    const res = await callCover(finishUpload, COVER_FINISH, { uploadId: ID });
+    expect(res.statusCode).toBe(200);
+    expect(body(res)).toEqual({ orgId: ORG, eventId: EVENT, coverUrl: `${MEDIA}/media/${ID}`, width: 1200, height: 400, contentType: "image/png" });
+    const update = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "UpdateCommand")!;
+    expect(update.input.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+    expect(update.input.ExpressionAttributeNames).toEqual({ "#img": "coverKey", "#u": "updatedAt" });
+  });
+
+  it("a logo upload cannot be finished as a cover", async () => {
+    upload = { bytes: png(1200, 400), type: "image/png", tag: `org/${ORG}/logo` };
+    expect((await callCover(finishUpload, COVER_FINISH, { uploadId: ID })).statusCode).toBe(404);
+  });
+
+  it("a cover with a side under 200 pixels is refused", async () => {
+    upload = { bytes: png(1200, 150), type: "image/png", tag: `event/${EVENT}/cover` };
+    const res = await callCover(finishUpload, COVER_FINISH, { uploadId: ID });
+    expect(res.statusCode).toBe(400);
+    expect(body(res).error).toBe("The image is 1200 x 150 pixels; each side must be 200 to 4096");
+  });
+
+  it("a recalled event may still lose its cover", async () => {
+    org = { eventId: EVENT, orgId: ORG, status: "recalled", coverKey: "media/old" };
+    const res = await callCover(removeImage, COVER_REMOVE, undefined);
+    expect(res.statusCode).toBe(200);
+    expect(body(res)).toEqual({ orgId: ORG, eventId: EVENT, coverUrl: null });
+    expect(order).toEqual(["GetCommand", "UpdateCommand", "deleteQuietly media/old"]);
+  });
+
+  it("remove on another org's event is not found and changes nothing", async () => {
+    org = { eventId: EVENT, orgId: "o2", status: "draft", coverKey: "media/old" };
+    expect((await callCover(removeImage, COVER_REMOVE, undefined)).statusCode).toBe(404);
+    expect(order).toEqual(["GetCommand"]);
   });
 });

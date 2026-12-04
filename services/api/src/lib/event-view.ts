@@ -1,6 +1,7 @@
 import { BatchGetCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLE } from "./db";
 import { json } from "./http";
+import { mediaUrl } from "./media-url";
 import { memberKey, MEMBER_PREFIX, orgMetaKey, userPk } from "./keys";
 import { activeOrgIds, isActiveMember } from "./membership";
 import { getOrgAccess } from "./org-access";
@@ -102,6 +103,7 @@ export const getViewer = async (orgId: string, userId: string, now: string) => {
 
 // One event card of a list. Description and tiers are left for the detail view; the price comes from the
 // stored tierSummary copy and the sold-out badge from the stored flag, so no tier item is read.
+// coverUrl needs MEDIA_URL in the calling Lambda's environment.
 export const toCard = (item: Item, orgName: string | null, isMember: boolean, now: string) => {
   const price = lowestPrice(item.visibility as "public" | "members" | "both", isMember, (item.tierSummary ?? []) as TierSummaryItem[], now);
   return {
@@ -115,6 +117,7 @@ export const toCard = (item: Item, orgName: string | null, isMember: boolean, no
     visibility: item.visibility as string,
     status: item.status as string,
     soldOut: item.soldOut === true,
+    coverUrl: mediaUrl(item.coverKey),
     fromPriceCents: price?.fromPriceCents ?? null,
     earlyBirdActive: price?.earlyBirdActive ?? false,
   };

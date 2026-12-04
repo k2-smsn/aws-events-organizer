@@ -4,6 +4,7 @@ import { ddb, TABLE } from "../lib/db";
 import { canOpenEvent } from "../lib/event-access";
 import { getViewer } from "../lib/event-view";
 import { json } from "../lib/http";
+import { mediaUrl } from "../lib/media-url";
 import { toMyTicket } from "../lib/my-ticket";
 import { eventMetaKey, eventPk, holdPk, orgMetaKey, recallJobKey, ticketKey, TIER_PREFIX } from "../lib/keys";
 import { availableTickets, effectivePrice } from "../lib/pricing";
@@ -125,6 +126,7 @@ export const handler = async (event: ApiEvent) => {
     status: ev.status,
     refundPolicy: ev.refundPolicy,
     soldOut: ev.soldOut === true,
+    coverUrl: mediaUrl(ev.coverKey),
     canManage: viewer.canManage,
     // The viewer's own ticket for this event (null if none or an expired hold): the page decides which buttons to show.
     myTicket: toMyTicket(own.Item, ev, now),

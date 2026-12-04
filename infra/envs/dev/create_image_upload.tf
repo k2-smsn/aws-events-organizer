@@ -1,6 +1,6 @@
 # Step 11a: POST /orgs/{orgId}/logo/upload-url (the Director or org.settings.edit): a signed S3 POST form for ONE upload to
 # incoming/<new id>, valid 5 minutes. The form is signed with THIS Lambda's role credentials, so the browser's upload is
-# allowed by this role's s3:PutObject. Event covers (11b) add one integration, route and permission each here.
+# allowed by this role's s3:PutObject. Step 11b: the same for an event cover (events.manage), on a second route.
 # The media bucket is in media.tf.
 
 data "archive_file" "create_image_upload" {
@@ -35,7 +35,8 @@ resource "aws_iam_role_policy" "create_image_upload" {
     Version = "2012-10-17"
     Statement = [
       {
-        # The permission check reads the caller's membership and role.
+        # The permission check reads the caller's membership and role; the item read (the org, or the event) refuses a
+        # form for an image that could never be saved.
         Effect   = "Allow"
         Action   = ["dynamodb:GetItem"]
         Resource = aws_dynamodb_table.main.arn
@@ -78,6 +79,14 @@ resource "aws_apigatewayv2_integration" "create_image_upload" {
 resource "aws_apigatewayv2_route" "create_logo_upload" {
   api_id             = aws_apigatewayv2_api.main.id
   route_key          = "POST /orgs/{orgId}/logo/upload-url"
+  target             = "integrations/${aws_apigatewayv2_integration.create_image_upload.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_apigatewayv2_route" "create_cover_upload" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "POST /orgs/{orgId}/events/{eventId}/cover/upload-url"
   target             = "integrations/${aws_apigatewayv2_integration.create_image_upload.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.cognito.id

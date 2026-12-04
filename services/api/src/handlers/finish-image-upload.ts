@@ -4,12 +4,23 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isConditionFailed, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { checkImage } from "../lib/image-check";
-import { imageTargetOf, incomingKey, isUploadId, MEDIA_CACHE_CONTROL, mediaKey, mediaUrl, setImageUpdate } from "../lib/image-upload";
+import {
+  imageRefusal,
+  imageTargetOf,
+  incomingKey,
+  isUploadId,
+  MEDIA_CACHE_CONTROL,
+  mediaKey,
+  setImageUpdate,
+  targetIds,
+} from "../lib/image-upload";
+import { mediaUrl } from "../lib/media-url";
 import { requireOrgAccess } from "../lib/org-access";
 import { deleteQuietly, isMissingObject, MEDIA_BUCKET, s3 } from "../lib/s3";
 
 // Step 3 of an image upload: checks the posted file and makes it the image.
-// POST /orgs/{orgId}/logo  {uploadId}
+// POST /orgs/{orgId}/logo and POST /orgs/{orgId}/events/{eventId}/cover  {uploadId}
+//   0. read the item: it must exist (an event: of this org, and not recalled)
 //   1. read incoming/<id> (it must exist and carry this target's tag)
 //   2. check it by content: PNG, JPEG or WebP, the declared type, size and pixel limits (a bad file is deleted, 400)
 //   3. copy it to media/<id> with a long cache header, then delete incoming/<id>
@@ -20,7 +31,7 @@ const NOT_FOUND = { error: "Upload not found: it was never posted, already finis
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const target = imageTargetOf(event.routeKey, event.pathParameters);
-  if (!target) return json(400, { error: "orgId is required" });
+  if (!target) return json(400, { error: "Path parameters are missing" });
 
   const access = await requireOrgAccess(target.orgId, userId, target.need);
   if (!access.ok) return access.response;
@@ -34,8 +45,9 @@ export const handler = async (event: ApiEvent) => {
   if (!isUploadId(uploadId)) return json(400, { error: "uploadId must be the id returned by upload-url" });
 
   const item = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));
-  if (!item.Item) return json(404, { error: "Org not found" });
-  const previousKey = (item.Item[target.field] as string | undefined) ?? null;
+  const refusal = imageRefusal(target, item.Item, true);
+  if (refusal) return json(refusal.status, { error: refusal.error });
+  const previousKey = (item.Item?.[target.field] as string | undefined) ?? null;
 
   const source = incomingKey(uploadId);
   let upload;
@@ -84,5 +96,5 @@ export const handler = async (event: ApiEvent) => {
   if (previousKey && previousKey !== newKey) await deleteQuietly(previousKey);
 
   const { width, height, type } = check.info;
-  return json(200, { orgId: target.orgId, [target.urlField]: mediaUrl(newKey), width, height, contentType: type });
+  return json(200, { ...targetIds(target), [target.urlField]: mediaUrl(newKey), width, height, contentType: type });
 };

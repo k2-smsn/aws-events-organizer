@@ -3,7 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { applicationWindow } from "../lib/application-window";
-import { mediaUrl } from "../lib/image-upload";
+import { mediaUrl } from "../lib/media-url";
 import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
 import { feeOf } from "../lib/membership-fee";
 

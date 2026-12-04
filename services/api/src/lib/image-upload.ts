@@ -1,10 +1,10 @@
 import { TABLE } from "./db";
 import type { UpdateInput } from "./ddb-types";
 import type { ImageRules } from "./image-check";
-import { orgMetaKey } from "./keys";
+import { eventMetaKey, orgMetaKey } from "./keys";
 import type { Permission } from "./permissions";
 
-// Image uploads (Step 11): one image per thing, in a private media bucket served by its own CloudFront distribution.
+// Image uploads (Step 11): one image per thing (an org logo, an event cover), in a private media bucket served by its own CloudFront distribution.
 // The flow for Ana, Director of Chess Club, replacing the club logo:
 //   1. POST .../logo/upload-url {contentType: "image/png"} -> a signed form for incoming/<id>, valid 5 minutes
 //   2. Ana's browser posts the file straight to S3 (it never passes through our API)
@@ -18,6 +18,8 @@ export const UPLOAD_EXPIRES_SECONDS = 300;
 export const MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 export const LOGO_RULES: ImageRules = { maxBytes: 2 * 1024 * 1024, minSide: 64, maxSide: 4096 };
+// Covers may be wide banners; only the smallest side differs. The web app shrinks big phone photos before upload.
+export const COVER_RULES: ImageRules = { maxBytes: 2 * 1024 * 1024, minSide: 200, maxSide: 4096 };
 
 export const incomingKey = (uploadId: string) => `incoming/${uploadId}`;
 export const mediaKey = (uploadId: string) => `media/${uploadId}`;
@@ -26,38 +28,79 @@ export const mediaKey = (uploadId: string) => `media/${uploadId}`;
 export const isUploadId = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
-// The public address of a stored image, or null when there is none. MEDIA_URL (https://<media distribution domain>) is
-// set by Terraform on every Lambda that answers with an image URL.
-export const mediaUrl = (key: unknown): string | null =>
-  typeof key === "string" && key !== "" ? `${process.env.MEDIA_URL}/${key}` : null;
 
 // What an image route is about: which item holds the image, in which attribute, who may change it, and its rules.
 // tag is stored on the upload (x-amz-meta-target) so an upload made for one org's logo cannot be finished for another.
 export type ImageTarget = {
   orgId: string;
+  eventId?: string; // set for an event cover
   need: Permission;
   tag: string;
   key: Record<string, string>;
   field: string; // the item attribute holding the S3 key
   urlField: string; // the response field holding the URL
   rules: ImageRules;
+  notFound: string; // the 404 message when the item is missing
 };
 
 const LOGO_ROUTES = new Set(["POST /orgs/{orgId}/logo/upload-url", "POST /orgs/{orgId}/logo", "DELETE /orgs/{orgId}/logo"]);
+const COVER_ROUTES = new Set([
+  "POST /orgs/{orgId}/events/{eventId}/cover/upload-url",
+  "POST /orgs/{orgId}/events/{eventId}/cover",
+  "DELETE /orgs/{orgId}/events/{eventId}/cover",
+]);
 
 // The target of a request, from API Gateway's routeKey and path parameters (null = not an image route of ours).
 export const imageTargetOf = (routeKey: string | undefined, params: Record<string, string | undefined> | undefined): ImageTarget | null => {
   const orgId = params?.orgId;
-  if (!orgId || !routeKey || !LOGO_ROUTES.has(routeKey)) return null;
+  if (!orgId || !routeKey) return null;
+  if (LOGO_ROUTES.has(routeKey)) {
+    return {
+      orgId,
+      need: "org.settings.edit", // the Director holds every permission
+      tag: `org/${orgId}/logo`,
+      key: orgMetaKey(orgId),
+      field: "logoKey",
+      urlField: "logoUrl",
+      rules: LOGO_RULES,
+      notFound: "Org not found",
+    };
+  }
+  const eventId = params?.eventId;
+  if (!eventId || !COVER_ROUTES.has(routeKey)) return null;
   return {
     orgId,
-    need: "org.settings.edit", // the Director holds every permission
-    tag: `org/${orgId}/logo`,
-    key: orgMetaKey(orgId),
-    field: "logoKey",
-    urlField: "logoUrl",
-    rules: LOGO_RULES,
+    eventId,
+    need: "events.manage",
+    tag: `event/${eventId}/cover`,
+    key: eventMetaKey(eventId),
+    field: "coverKey",
+    urlField: "coverUrl",
+    rules: COVER_RULES,
+    notFound: "Event not found",
   };
+};
+
+// The ids a response names: {orgId} for a logo, {orgId, eventId} for a cover.
+export const targetIds = (target: ImageTarget): Record<string, string> =>
+  target.eventId === undefined ? { orgId: target.orgId } : { orgId: target.orgId, eventId: target.eventId };
+
+// Why this item's image may not be changed (null = it may). setting = a new image (upload-url, finish); removing is
+// always allowed on an existing item, because taking an image down never hurts anyone.
+//   missing item                   -> 404
+//   an event of ANOTHER org        -> 404 (or a manager of one org could change another org's covers)
+//   a recalled event, a new image  -> 409 (the event is kept as a record)
+// A recall landing between this check and the write would still let one cover through: harmless, so not guarded.
+export const imageRefusal = (
+  target: ImageTarget,
+  item: Record<string, unknown> | undefined,
+  setting: boolean
+): { status: 404 | 409; error: string } | null => {
+  if (!item) return { status: 404, error: target.notFound };
+  if (target.eventId === undefined) return null;
+  if (item.orgId !== target.orgId) return { status: 404, error: target.notFound };
+  if (setting && item.status === "recalled") return { status: 409, error: "This event was recalled; its cover can no longer be changed" };
+  return null;
 };
 
 // Points the item at a new image, only if its image is still the one this request read (null = it had none). If two
