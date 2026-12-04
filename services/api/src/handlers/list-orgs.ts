@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { applicationWindow } from "../lib/application-window";
+import { mediaUrl } from "../lib/image-upload";
 import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
 import { feeOf } from "../lib/membership-fee";
 
@@ -57,6 +58,7 @@ export const handler = async (event: ApiEvent) => {
     applicationsCloseAt: o.applicationsCloseAt ?? null,
     membershipFeeCents: feeOf(o) || null,
     membershipExpiresAt: o.membershipExpiresAt ?? null,
+    logoUrl: mediaUrl(o.logoKey),
   }));
 
   return json(200, { orgs });

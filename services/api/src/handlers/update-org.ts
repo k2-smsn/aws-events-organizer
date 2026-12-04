@@ -5,6 +5,7 @@ import { parseDate } from "../lib/dates";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { normalizeName, orgMetaKey, orgNameKey } from "../lib/keys";
+import { mediaUrl } from "../lib/image-upload";
 import { feeOf, feeSettingsError } from "../lib/membership-fee";
 import { requireOrgAccess } from "../lib/org-access";
 import { orgNameSchema } from "../lib/org-names";
@@ -166,6 +167,7 @@ export const handler = async (event: ApiEvent) => {
     applicationsCloseAt: closesAt,
     membershipFeeCents: feeCents || null,
     membershipExpiresAt: endsAt,
+    logoUrl: mediaUrl(org.Item.logoKey),
     updatedAt: now,
   });
 };
