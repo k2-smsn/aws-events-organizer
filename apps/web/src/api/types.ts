@@ -36,6 +36,17 @@ export type Tier = {
   regularPriceCents: number | null;
   earlyBirdActive: boolean;
   earlyBirdUntil: string | null;
+  // Managers only: the counters and the stored price definitions (to fill the edit forms).
+  taken?: number;
+  sold?: number;
+  prices?: TierPrices;
+};
+
+// The prices stored on a tier, in centavos. Which fields exist depends on the event's visibility.
+export type TierPrices = {
+  memberPriceCents?: number;
+  nonMemberPriceCents?: number;
+  earlyBird?: { until: string; memberPriceCents?: number; nonMemberPriceCents?: number };
 };
 
 export type TicketStatus = "held" | "confirmed" | "cancelled" | "refund_pending" | "refunded";
@@ -70,9 +81,12 @@ export type EventDetail = {
   soldOut: boolean;
   canManage: boolean;
   myTicket: MyTicket | null;
+  coverUrl: string | null;
+  updatedAt: string;
   recalledAt?: string;
   recallReason?: string;
   tiers: Tier[];
+  recallJob?: { status: string; counts?: Record<string, number> } | null; // managers of a recalled event only
 };
 
 // One row of GET /me/tickets

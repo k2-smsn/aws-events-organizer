@@ -3,13 +3,16 @@ import { useCallback } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useCancelTicket, useClaimTicket, useStartCheckout } from "../api/mutations";
-import { useEvent } from "../api/queries";
+import { useEvent, useMyMemberships } from "../api/queries";
 import type { EventDetail, Tier } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
+import { RecallPanel } from "../components/RecallPanel";
 import { RefundNote } from "../components/RefundNote";
 import { TicketQr } from "../components/TicketQr";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
+import { canRecall } from "../lib/event-form";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
+import { membershipFor } from "../lib/orgs";
 import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, hasQrCode, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
 
 const priceText = (tier: Tier): string => {
@@ -109,6 +112,7 @@ export const EventDetailPage = () => {
   const cancel = useCancelTicket();
   const pay = useStartCheckout();
   const queryClient = useQueryClient();
+  const memberships = useMyMemberships();
 
   // The countdown reached 0: reload now, and once more shortly after in case this computer's clock runs ahead of the server's.
   const reload = useCallback(() => {
@@ -136,6 +140,9 @@ export const EventDetailPage = () => {
   const now = Date.now();
   const started = new Date(event.startsAt).getTime() <= now;
   const busy = claim.isPending || cancel.isPending || pay.isPending;
+  // Officer tools: the editor link for event managers, the recall panel for people with events.recall in this org.
+  const orgPermissions = membershipFor(memberships.data?.memberships ?? [], event.orgId)?.permissions ?? [];
+  const showRecall = canRecall(event, orgPermissions, now);
   const actionError = claim.error ?? cancel.error ?? pay.error;
   const notice = checkoutNotice(returned, event.myTicket);
 
@@ -159,9 +166,16 @@ export const EventDetailPage = () => {
 
   return (
     <div className="space-y-6">
-      <Link to="/" className="text-sm font-medium text-indigo-700 hover:underline">
-        &larr; All events
-      </Link>
+      <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
+        <Link to="/" className="text-indigo-700 hover:underline">
+          &larr; All events
+        </Link>
+        {event.canManage && (
+          <Link to={`/orgs/${encodeURIComponent(event.orgId)}/events/${encodeURIComponent(event.eventId)}/edit`} className="text-indigo-700 hover:underline">
+            Manage event
+          </Link>
+        )}
+      </div>
 
       {event.status === "recalled" && (
         <ErrorBox>
@@ -170,6 +184,8 @@ export const EventDetailPage = () => {
           {event.recalledAt && <p className="mt-1 text-xs">Recalled on {formatDateTime(event.recalledAt)}</p>}
         </ErrorBox>
       )}
+
+      {event.coverUrl && <img src={event.coverUrl} alt="" className="aspect-[3/1] w-full rounded-lg object-cover" />}
 
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -235,6 +251,8 @@ export const EventDetailPage = () => {
         </ul>
         <p className="text-sm text-slate-600">{describeRefund(event.refundPolicy)}</p>
       </section>
+
+      {showRecall && <RecallPanel event={event} />}
     </div>
   );
 };
