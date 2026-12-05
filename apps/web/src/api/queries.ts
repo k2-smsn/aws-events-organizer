@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, InboxPage, MembershipList, OrgList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, InboxPage, MemberList, MembershipList, OrgEventList, OrgList, RoleList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -112,4 +112,35 @@ export const useInbox = () =>
       return apiFetch<InboxPage>(`/me/notifications?${query.toString()}`);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+// GET /orgs/{orgId}/events for the org page, 12 at a time. A separate key from the scan screen's list (that one is a plain
+// query of 10; one key cannot hold both shapes). Managers also get drafts and recalled events.
+export const useOrgEvents = (orgId: string, past: boolean) =>
+  useInfiniteQuery({
+    queryKey: ["org-page-events", orgId, { past }],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+      if (past) query.set("past", "true");
+      if (pageParam) query.set("cursor", pageParam);
+      return apiFetch<OrgEventList>(`/orgs/${encodeURIComponent(orgId)}/events?${query.toString()}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+// GET /orgs/{orgId}/members (?status= for reviewers). Asked only by people who may see it (enabled).
+export const useOrgMembers = (orgId: string, status: "pending" | "approved" | "rejected" | null, enabled = true) =>
+  useQuery({
+    queryKey: ["members", orgId, status],
+    queryFn: () => apiFetch<MemberList>(`/orgs/${encodeURIComponent(orgId)}/members${status ? `?status=${status}` : ""}`),
+    enabled,
+  });
+
+// GET /orgs/{orgId}/roles (Director only).
+export const useRoles = (orgId: string, enabled = true) =>
+  useQuery({
+    queryKey: ["roles", orgId],
+    queryFn: () => apiFetch<RoleList>(`/orgs/${encodeURIComponent(orgId)}/roles`),
+    enabled,
   });

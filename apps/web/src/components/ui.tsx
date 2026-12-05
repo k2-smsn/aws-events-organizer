@@ -32,3 +32,45 @@ const tones: Record<Tone, string> = {
 export const Badge = ({ tone = "slate", children }: { tone?: Tone; children: ReactNode }) => (
   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>
 );
+
+// The Upcoming / Past switch above an event list.
+export const PastToggle = ({ past, onChange }: { past: boolean; onChange: (past: boolean) => void }) => (
+  <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm">
+    <button type="button" className={`px-3 py-1.5 ${!past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => onChange(false)}>
+      Upcoming
+    </button>
+    <button type="button" className={`px-3 py-1.5 ${past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => onChange(true)}>
+      Past
+    </button>
+  </div>
+);
+
+// A row of tabs. The active one is underlined.
+export const Tabs = <T extends string>({ tabs, labels, active, onChange }: { tabs: T[]; labels: Record<T, string>; active: T; onChange: (tab: T) => void }) => (
+  <div className="flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
+    {tabs.map((tab) => (
+      <button
+        key={tab}
+        type="button"
+        role="tab"
+        aria-selected={tab === active}
+        onClick={() => onChange(tab)}
+        className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === active ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+      >
+        {labels[tab]}
+      </button>
+    ))}
+  </div>
+);
+
+export const dangerButton =
+  "rounded-md border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 shadow-sm hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50";
+
+// A form field: a label above its input, and an optional hint under it.
+export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
+  <label className="block space-y-1">
+    <span className="block text-sm font-medium text-slate-700">{label}</span>
+    {children}
+    {hint && <span className="block text-xs text-slate-500">{hint}</span>}
+  </label>
+);

@@ -84,3 +84,87 @@ export const useMarkRead = () => {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 };
+
+// ---- Officer actions on the org page ----
+
+const orgPath = (orgId: string, rest = "") => `/orgs/${encodeURIComponent(orgId)}${rest}`;
+
+// A 403 on an officer action means the caller's permissions changed since the page loaded: reload them, so the tab or
+// button goes away (the page shows "You no longer have permission for this").
+const reloadPermissionsOn403 = (queryClient: QueryClient, err: unknown) =>
+  err instanceof ApiError && err.status === 403 ? queryClient.invalidateQueries({ queryKey: ["memberships"] }) : undefined;
+
+// The page's lists are out of date after any member or role change.
+const refreshOrgPeople = (queryClient: QueryClient, orgId: string) =>
+  Promise.all([queryClient.invalidateQueries({ queryKey: ["members", orgId] }), queryClient.invalidateQueries({ queryKey: ["roles", orgId] })]);
+
+// PATCH /orgs/{orgId}/members/{userId} {status}: approve or reject a pending application (members.review).
+export const useDecideMembership = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, status }: { userId: string; status: "approved" | "rejected" }) =>
+      apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}`), { method: "PATCH", body: { status } }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};
+
+// POST /orgs/{orgId}/members/{userId}/refund: refund a member's last membership fee (members.review). The membership ends
+// when PayMongo accepts the refund, a few minutes later.
+export const useRefundMemberFee = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}/refund`), { method: "POST" }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};
+
+// PATCH /orgs/{orgId}: org settings (org.settings.edit). The body holds only the changed fields.
+export const useUpdateOrg = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => apiFetch<unknown>(orgPath(orgId), { method: "PATCH", body }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    // The org list holds the settings, and every membership row shows the org's fee and end date.
+    onSettled: () =>
+      Promise.all([queryClient.invalidateQueries({ queryKey: ["orgs"] }), queryClient.invalidateQueries({ queryKey: ["memberships"] })]),
+  });
+};
+
+// POST /orgs/{orgId}/roles (new) or PATCH /orgs/{orgId}/roles/{roleId} (edit). Director only.
+export const useSaveRole = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ roleId, title, permissions }: { roleId: string | null; title: string; permissions: string[] }) =>
+      roleId
+        ? apiFetch<unknown>(orgPath(orgId, `/roles/${encodeURIComponent(roleId)}`), { method: "PATCH", body: { title, permissions } })
+        : apiFetch<unknown>(orgPath(orgId, "/roles"), { method: "POST", body: { title, permissions } }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};
+
+// DELETE /orgs/{orgId}/roles/{roleId}: refused with 409 while a member holds it. Director only.
+export const useDeleteRole = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (roleId: string) => apiFetch<unknown>(orgPath(orgId, `/roles/${encodeURIComponent(roleId)}`), { method: "DELETE" }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};
+
+// PUT /orgs/{orgId}/members/{userId}/role {roleId} gives a member a role; roleId null = DELETE (back to plain member).
+// Director only.
+export const useSetMemberRole = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, roleId }: { userId: string; roleId: string | null }) =>
+      roleId
+        ? apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}/role`), { method: "PUT", body: { roleId } })
+        : apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}/role`), { method: "DELETE" }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};

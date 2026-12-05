@@ -1,28 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { useEvents } from "../api/queries";
-import type { EventCard } from "../api/types";
-import { Badge, ErrorBox, secondaryButton, Spinner } from "../components/ui";
-import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
-
-const Card = ({ event }: { event: EventCard }) => (
-  <Link to={`/events/${event.eventId}`} className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-300 hover:shadow">
-    <div className="mb-1 flex flex-wrap items-center gap-2">
-      {event.visibility === "members" && <Badge tone="amber">Members only</Badge>}
-      {event.soldOut && <Badge tone="red">Sold out</Badge>}
-      {event.earlyBirdActive && <Badge tone="green">Early bird</Badge>}
-    </div>
-    <h2 className="text-lg font-semibold">{event.title}</h2>
-    <p className="text-sm text-slate-600">{event.orgName ?? "Unknown organization"}</p>
-    <p className="mt-2 text-sm">{formatDateTime(event.startsAt)}</p>
-    <p className="text-sm text-slate-600">{event.location}</p>
-    {event.fromPriceCents !== null && (
-      <p className="mt-2 text-sm font-medium text-indigo-700">
-        {event.fromPriceCents === 0 ? "Free" : `From ${formatPrice(event.fromPriceCents)}`}
-      </p>
-    )}
-  </Link>
-);
+import { EventCardLink } from "../components/EventCardLink";
+import { ErrorBox, PastToggle, secondaryButton, Spinner } from "../components/ui";
+import { errorMessage } from "../lib/format";
 
 // The list of published events: upcoming (soonest first) or past (latest first), 12 at a time.
 export const EventsPage = () => {
@@ -34,14 +14,7 @@ export const EventsPage = () => {
     <div>
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Events</h1>
-        <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm">
-          <button type="button" className={`px-3 py-1.5 ${!past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => setPast(false)}>
-            Upcoming
-          </button>
-          <button type="button" className={`px-3 py-1.5 ${past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => setPast(true)}>
-            Past
-          </button>
-        </div>
+        <PastToggle past={past} onChange={setPast} />
       </div>
 
       {isPending && <Spinner />}
@@ -57,7 +30,7 @@ export const EventsPage = () => {
       {events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {events.map((event) => (
-            <Card key={event.eventId} event={event} />
+            <EventCardLink key={event.eventId} event={event} />
           ))}
         </div>
       )}

@@ -20,7 +20,7 @@ describe("bellLabel", () => {
 describe("noteLink", () => {
   it("an event note opens the event", () => expect(noteLink({ eventId: "e1" })).toBe("/events/e1"));
   it("the event id is escaped", () => expect(noteLink({ eventId: "a/b" })).toBe("/events/a%2Fb"));
-  it("a membership note opens the organizations page", () => expect(noteLink({ orgId: "o1" })).toBe("/orgs"));
+  it("a membership note opens its org", () => expect(noteLink({ orgId: "o1" })).toBe("/orgs/o1"));
   it("the event wins when both are set", () => expect(noteLink({ eventId: "e1", orgId: "o1" })).toBe("/events/e1"));
   it("a note about nothing has no link", () => expect(noteLink({})).toBeNull());
 });
