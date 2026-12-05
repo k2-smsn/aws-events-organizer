@@ -75,3 +75,12 @@ export const useCheckIn = (eventId: string) =>
       }
     },
   });
+
+// POST /me/notifications/read: one note ({id}) or the newest 50 ({all: true}). The bell and the inbox reload afterwards.
+export const useMarkRead = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (target: { id: string } | { all: true }) => apiFetch<{ marked: number }>("/me/notifications/read", { method: "POST", body: target }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+};

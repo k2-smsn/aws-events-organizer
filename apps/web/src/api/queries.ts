@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, MembershipList, OrgList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, InboxPage, MembershipList, OrgList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -90,3 +91,25 @@ export const useMyMemberships = (pollWhilePayable = false) => {
       : false,
   });
 };
+
+// GET /me/notifications?limit=50 for the bell: the newest 50 notes. Asked again every 2 minutes while the tab is visible
+// (TanStack Query pauses the interval in a hidden tab) and when the tab comes back into view after the data went stale.
+export const useBellNotes = () =>
+  useQuery({
+    queryKey: ["notifications", "bell"],
+    queryFn: () => apiFetch<InboxPage>(`/me/notifications?limit=${BELL_WINDOW}`),
+    refetchInterval: BELL_POLL_MS,
+  });
+
+// GET /me/notifications for the inbox page, newest first, 20 at a time.
+export const useInbox = () =>
+  useInfiniteQuery({
+    queryKey: ["notifications", "inbox"],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (pageParam) query.set("cursor", pageParam);
+      return apiFetch<InboxPage>(`/me/notifications?${query.toString()}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
