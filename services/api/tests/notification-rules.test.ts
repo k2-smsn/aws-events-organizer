@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
+  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipExpiredText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
 } from "../src/lib/notification-rules";
 
 const ID = "2030-01-01T00:00:00.000Z-0a1b2c3d";
@@ -116,6 +116,19 @@ describe("eventReminderText", () => {
   });
   it("reads well without a title", () => {
     expect(eventReminderText(undefined, "2030-06-01T00:00:00Z").body).toBe("Reminder: your event starts Sat 1 Jun, 8:00 AM (Philippine time).");
+  });
+});
+
+describe("membershipExpiredText", () => {
+  it("names the org and says how to renew", () => {
+    expect(membershipExpiredText("Chess Club")).toEqual({
+      kind: "membership_expired",
+      title: "Membership expired",
+      body: "Your membership in Chess Club has expired. You can renew it on the org's page once the next term is open.",
+    });
+  });
+  it("reads well without the org name", () => {
+    expect(membershipExpiredText(undefined).body).toBe("Your membership in the org has expired. You can renew it on the org's page once the next term is open.");
   });
 });
 

@@ -153,7 +153,7 @@ describe("recording a refund", () => {
     expect(upd(items[MEMBERSHIP_FINALIZE_ITEM.payment]).ConditionExpression).toBe("#status = :refunding");
     const member = upd(items[MEMBERSHIP_FINALIZE_ITEM.member]);
     expect(member.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
-    expect(member.UpdateExpression).toBe("SET #expiresAt = :now REMOVE #last, #requested");
+    expect(member.UpdateExpression).toBe("SET #expiresAt = :now REMOVE #last, #requested, #g3pk, #g3sk"); // the paid term leaves GSI3: no "expired" note
     expect(member.ConditionExpression).toBe("#last = :paymentId");
   });
   it("kindOf: only an explicit 'sale' or 'membership' counts; an older flagged payment is an orphan", () => {

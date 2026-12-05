@@ -70,6 +70,12 @@ export const eventGsi1Sk = (startsAt: string) => `EVENT#${startsAt}`;
 export const holdPk = (eventId: string) => `HOLD#${eventId}`;
 export const holdGsi3 = (eventId: string, expiresAt: string) => ({ GSI3PK: holdPk(eventId), GSI3SK: expiresAt });
 
+// A member with a PAID term carries these sparse GSI3 attributes: MEMBERTERMS / the term end (ISO string). They are set when
+// the fee is paid and removed when it is refunded or when the "membership expired" note is written, so the hourly sweeper
+// finds the ended terms with one query (GSI3SK <= now). The HOLD# partitions of GSI3 are separate from this one.
+export const MEMBER_TERMS_PK = "MEMBERTERMS";
+export const memberTermGsi3 = (expiresAt: string) => ({ GSI3PK: MEMBER_TERMS_PK, GSI3SK: expiresAt });
+
 
 // A ticket: EVENT#eventId / TICKET#userId (one per student per event). GSI1 lists a student's tickets by event start:
 // USER#userId / TICKET#startsAt.
