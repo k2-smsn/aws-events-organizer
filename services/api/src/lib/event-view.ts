@@ -98,8 +98,8 @@ export const loadOrgNames = async (orgIds: string[]): Promise<Map<string, string
 };
 
 // What one viewer is to one org, for the detail view and the org list.
-//   isMember  = active member (approved, and paid for the current term in an org with a fee): decides member-only events and
-//               member prices
+//   isMember  = active member (lib/membership.ts isActiveMember: approved, the term is running, and they joined it and, in an
+//               org with a fee, paid for it): decides member-only events and member prices
 //   canManage = holds events.manage (the Director passes; the admin group does not)
 export const getViewer = async (orgId: string, userId: string, now: string) => {
   const [access, member, org] = await Promise.all([
