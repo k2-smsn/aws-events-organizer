@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useBellNotes, useMyMemberships } from "../api/queries";
 import { useAuth } from "../auth/AuthContext";
 import { bellBadge, bellLabel } from "../lib/notifications";
 import { scanOrgIds } from "../lib/scan";
-import { secondaryButton } from "./ui";
+import { secondaryButton, Spinner } from "./ui";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `block rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:text-slate-900"}`;
@@ -134,7 +134,9 @@ export const Layout = () => {
         )}
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
-        <Outlet />
+        <Suspense fallback={<Spinner />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

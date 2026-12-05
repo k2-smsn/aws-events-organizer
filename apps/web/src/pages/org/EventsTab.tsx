@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useOrgEvents } from "../../api/queries";
 import { EventCardLink } from "../../components/EventCardLink";
-import { ErrorBox, PastToggle, secondaryButton, Spinner } from "../../components/ui";
+import { ErrorBox, PastToggle, primaryButton, secondaryButton, Spinner } from "../../components/ui";
 import { errorMessage } from "../../lib/format";
 
 // The org's events. Event managers also see drafts and recalled events (the API decides what each viewer gets).
@@ -9,10 +10,18 @@ export const EventsTab = ({ orgId }: { orgId: string }) => {
   const [past, setPast] = useState(false);
   const { data, error, isPending, isFetchingNextPage, hasNextPage, fetchNextPage } = useOrgEvents(orgId, past);
   const events = data?.pages.flatMap((page) => page.events) ?? [];
+  const canManage = data?.pages[0]?.canManage === true;
 
   return (
     <div className="space-y-4">
-      <PastToggle past={past} onChange={setPast} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PastToggle past={past} onChange={setPast} />
+        {canManage && (
+          <Link to={`/orgs/${encodeURIComponent(orgId)}/events/new`} className={primaryButton}>
+            New event
+          </Link>
+        )}
+      </div>
       {isPending && <Spinner />}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {data && events.length === 0 && !hasNextPage && <p className="py-6 text-center text-sm text-slate-500">{past ? "No past events." : "No upcoming events."}</p>}

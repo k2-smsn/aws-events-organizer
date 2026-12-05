@@ -11,7 +11,7 @@ const tier = (over: Partial<Tier> = {}): Tier => ({
 const event = (over: Partial<EventDetail> = {}): EventDetail => ({
   eventId: "e1", orgId: "o1", orgName: "Org", title: "T", description: "", location: "L",
   startsAt: "2030-07-01T00:00:00Z", endsAt: "2030-07-02T00:00:00Z", visibility: "public", status: "published",
-  soldOut: false, canManage: false, myTicket: null, tiers: [], ...over,
+  soldOut: false, canManage: false, myTicket: null, tiers: [], coverUrl: null, updatedAt: "2030-01-01T00:00:00.000Z", ...over,
 });
 const ticket = (over: Partial<MyTicket> = {}): MyTicket => ({ tierId: "t1", status: "confirmed", pricePaidCents: 0, canCancel: true, ...over });
 

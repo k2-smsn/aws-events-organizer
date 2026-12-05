@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { noConnectionOutcome, scanOutcome, type ScanOutcome } from "../lib/scan";
 import { ApiError, apiFetch } from "./client";
 import type { CheckoutResult, ClaimResult, MembershipCheckoutResult } from "./types";
+import { uploadImage } from "./upload";
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
 // (sold-out badges) are out of date: mark them stale so they are fetched again.
@@ -166,5 +167,58 @@ export const useSetMemberRole = (orgId: string) => {
         : apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}/role`), { method: "DELETE" }),
     onError: (err) => reloadPermissionsOn403(queryClient, err),
     onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};
+
+// ---- Event management ----
+
+const eventPath = (orgId: string, eventId: string, rest = "") => orgPath(orgId, `/events/${encodeURIComponent(eventId)}${rest}`);
+
+// Every list that can show the event is out of date after a change: its page, the org's lists (org page and scan screen)
+// and the public list.
+const refreshEventData = (queryClient: QueryClient, orgId: string, eventId: string | null) =>
+  Promise.all([
+    eventId ? queryClient.invalidateQueries({ queryKey: ["event", eventId] }) : null,
+    queryClient.invalidateQueries({ queryKey: ["org-page-events", orgId] }),
+    queryClient.invalidateQueries({ queryKey: ["org-events", orgId] }),
+    queryClient.invalidateQueries({ queryKey: ["events"] }),
+  ]);
+
+// POST /orgs/{orgId}/events: a new draft with its tiers (events.manage). Answers the new eventId.
+export const useCreateEvent = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: unknown) => apiFetch<{ eventId: string }>(orgPath(orgId, "/events"), { method: "POST", body }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshEventData(queryClient, orgId, null),
+  });
+};
+
+// One change to an existing event. `path` follows /orgs/{orgId}/events/{eventId}:
+//   PATCH ""                    details (draft) or description (published)
+//   POST "/tiers", PUT|DELETE "/tiers/{tierId}"   tiers of a draft
+//   PUT "/visibility"           visibility with every tier's prices (draft)
+//   PUT "/status"               {status: "published" | "draft"}
+//   DELETE ""                   delete a draft
+//   POST "/recall"              {reason} (events.recall)
+// Each section of the editor has its own instance, so each shows its own "Saving..." and error.
+export const useEventChange = (orgId: string, eventId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ method, path = "", body }: { method: "POST" | "PUT" | "PATCH" | "DELETE"; path?: string; body?: unknown }) =>
+      apiFetch<unknown>(eventPath(orgId, eventId, path), { method, body }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshEventData(queryClient, orgId, eventId),
+  });
+};
+
+// Upload (a File) or remove (null) an image: the org logo or an event cover. `base` is the image's API path; `refresh` lists
+// the cached data that shows it.
+export const useImageChange = (base: string, refresh: QueryKey[]) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File | null) => (file ? uploadImage(base, file) : apiFetch<unknown>(base, { method: "DELETE" })),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => Promise.all(refresh.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 };
