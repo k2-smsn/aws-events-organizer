@@ -1,11 +1,13 @@
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { logItem } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
 import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
 import { DIRECTOR_ROLE_ID } from "../lib/permissions";
+import { readUserName } from "../lib/user-name";
 import { parseBody } from "../lib/validate";
 
 // Created outside the handler so warm invocations reuse it.
@@ -123,6 +125,19 @@ export const handler = async (event: ApiEvent) => {
       },
     },
   });
+
+  // d) The activity log: which admin made whom the Director, and who it was before.
+  const adminName = await readUserName(adminId); // best effort
+  items.push(
+    logItem({
+      orgId,
+      action: "org.director_set",
+      actor: { id: adminId, ...(adminName && { name: adminName }) },
+      now,
+      target: { userId: targetId, name: profile.Item.name as string },
+      changes: [{ field: "directorId", from: currentDirectorId, to: targetId }],
+    })
+  );
 
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: items }));

@@ -1,8 +1,9 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isConditionFailed, TABLE } from "../lib/db";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
-import { imageRefusal, imageTargetOf, removeImageUpdate, targetIds } from "../lib/image-upload";
+import { imageLogItem, imageRefusal, imageTargetOf, removeImageUpdate, targetIds } from "../lib/image-upload";
 import { requireOrgAccess } from "../lib/org-access";
 import { deleteQuietly } from "../lib/s3";
 
@@ -25,9 +26,12 @@ export const handler = async (event: ApiEvent) => {
   const removed = { ...targetIds(target), [target.urlField]: null };
   if (currentKey) {
     try {
-      await ddb.send(new UpdateCommand(removeImageUpdate(target, currentKey, new Date().toISOString())));
+      const now = new Date().toISOString();
+      await ddb.send(
+        new TransactWriteCommand({ TransactItems: [{ Update: removeImageUpdate(target, currentKey, now) }, imageLogItem({ target, item: item.Item, actor: orgActor(userId, access.access), now, set: false })] })
+      );
     } catch (err) {
-      if (!isConditionFailed(err)) throw err;
+      if (!isTransactionCanceled(err)) throw err;
       // The image changed since it was read. Already gone (a double click, or someone else removed it): fine, and that
       // request deletes the file. A NEW image in its place: refuse, so it is not removed unseen.
       const now = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));

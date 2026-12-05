@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
@@ -58,6 +59,14 @@ export const handler = async (event: ApiEvent) => {
               ConditionExpression: "attribute_not_exists(PK)",
             },
           },
+          logItem({
+            orgId,
+            action: "role.created",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { roleId, name: title },
+            details: { title, permissions: permissions.join(", ") },
+          }),
         ],
       })
     );

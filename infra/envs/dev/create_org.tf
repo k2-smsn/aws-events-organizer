@@ -29,8 +29,10 @@ resource "aws_iam_role_policy" "create_org" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
+      # PutItem: the org, its name guard and the first activity log entry (one transaction). GetItem: the admin
+      # name for that entry (Step 12b, best effort).
       Effect   = "Allow"
-      Action   = "dynamodb:PutItem"
+      Action   = ["dynamodb:GetItem", "dynamodb:PutItem"]
       Resource = aws_dynamodb_table.main.arn
     }]
   })

@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { logItem } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
 import { ORGS_PK, orgMetaKey, orgNameKey } from "../lib/keys";
 import { orgNameSchema } from "../lib/org-names";
+import { readUserName } from "../lib/user-name";
 import { parseBody } from "../lib/validate";
 
 // Request body shape. Zod trims the strings and rejects wrong types or lengths.
@@ -42,6 +44,7 @@ export const handler = async (event: ApiEvent) => {
   }
 
   const orgId = randomUUID();
+  const adminName = await readUserName(userId); // best effort, for the activity log
   const item = {
     ...orgMetaKey(orgId),
     GSI2PK: ORGS_PK, // puts the org in the "list all orgs" index
@@ -70,6 +73,15 @@ export const handler = async (event: ApiEvent) => {
               ConditionExpression: "attribute_not_exists(PK)",
             },
           },
+          // The org's activity log starts with who created it, and with what.
+          logItem({
+            orgId,
+            action: "org.created",
+            actor: { id: userId, ...(adminName && { name: adminName }) },
+            now: item.createdAt,
+            target: { name },
+            details: { name, description, applicationsOpenAt: opensAt, applicationsCloseAt: closesAt },
+          }),
         ],
       })
     );

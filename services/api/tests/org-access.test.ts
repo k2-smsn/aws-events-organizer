@@ -49,6 +49,18 @@ describe("getOrgAccess / requireOrgAccess", () => {
     expect(ddb.send).toHaveBeenCalledTimes(1);
   });
 
+  it("the name on the membership comes with the access (the actor of the activity log), for every kind of member", async () => {
+    put("ORG#o1", "MEMBER#d", { status: "approved", roleId: "director", name: "Dana" });
+    put("ORG#o1", "MEMBER#p", { status: "approved", name: "Paolo" });
+    put("ORG#o1", "MEMBER#r", { status: "approved", roleId: "r1", name: "Rina" });
+    put("ORG#o1", "ROLE#r1", { permissions: ["logs.view"] });
+    put("ORG#o1", "MEMBER#n", { status: "approved" });
+    expect((await getOrgAccess("o1", "d"))?.name).toBe("Dana");
+    expect((await getOrgAccess("o1", "p"))?.name).toBe("Paolo");
+    expect(await getOrgAccess("o1", "r")).toMatchObject({ name: "Rina", permissions: ["logs.view"] });
+    expect(await getOrgAccess("o1", "n")).not.toHaveProperty("name");
+  });
+
   it("director: every permission and director-only actions, one read, no role item", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "director" });
     for (const p of PERMISSIONS) {

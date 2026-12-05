@@ -1,4 +1,5 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
@@ -25,7 +26,16 @@ export const handler = async (event: ApiEvent) => {
   if (member.refundRequestedAt) return json(409, { error: "A refund of this fee was already requested" });
 
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: membershipRefundItems({ orgId, userId, paymentId, now: new Date().toISOString() }) }));
+    const now = new Date().toISOString();
+    const log = logItem({
+      orgId,
+      action: "member.fee_refund_requested",
+      actor: orgActor(callerId, access.access),
+      now,
+      target: { userId, ...(typeof member.name === "string" && { name: member.name }) },
+      details: { paymentId },
+    });
+    await ddb.send(new TransactWriteCommand({ TransactItems: [...membershipRefundItems({ orgId, userId, paymentId, now }), log] }));
   } catch (err) {
     if (!isTransactionCanceled(err)) throw err;
     return json(409, { error: "This fee can no longer be refunded (it changed or was already refunded). Please reload" });

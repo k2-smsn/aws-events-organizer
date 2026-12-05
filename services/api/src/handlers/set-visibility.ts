@@ -1,4 +1,5 @@
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { allFieldChanges, logItem, namedFields, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isTransactionCanceled } from "../lib/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/draft-event";
@@ -59,6 +60,15 @@ export const handler = async (event: ApiEvent) => {
           ...summary.map((t) => {
             const { tierId, name: _name, ...prices } = t;
             return tierUpdate(eventId, tierId, prices, now);
+          }),
+          // The activity log: the visibility and every tier price, before and after ("General.memberPriceCents").
+          logItem({
+            orgId,
+            action: "event.prices_set",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { eventId, name: draft.title },
+            changes: allFieldChanges({ visibility: draft.visibility, ...namedFields(draft.tiers) }, { visibility, ...namedFields(summary) }),
           }),
         ],
       })

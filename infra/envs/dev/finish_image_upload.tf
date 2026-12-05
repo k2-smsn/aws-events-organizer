@@ -36,8 +36,9 @@ resource "aws_iam_role_policy" "finish_image_upload" {
     Statement = [
       {
         # The permission check, the item read (its current logoKey or coverKey) and the conditional image key write.
+        # PutItem: the activity log entry (Step 12b), an extra item of the change's own transaction.
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+        Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:PutItem"]
         Resource = aws_dynamodb_table.main.arn
       },
       {

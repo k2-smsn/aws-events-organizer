@@ -1,0 +1,41 @@
+import { QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { orgLogsQuery, toLogRow } from "../lib/activity-log";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb } from "../lib/db";
+import { badCursorResponse, isBadCursor } from "../lib/event-view";
+import { json } from "../lib/http";
+import { requireOrgAccess } from "../lib/org-access";
+import { encodeCursor, parseListQuery } from "../lib/paging";
+
+// A cursor holds the table key of the last entry read.
+const CURSOR_ATTRS = ["PK", "SK"];
+
+// GET /orgs/{orgId}/logs: the org's activity log (12b), newest first: who did what, with each edited field before and after.
+// Needs logs.view in THIS org (the Director has it); the global admin may also read any org's log (oversight), though the admin
+// gets no other org access. ?limit (1-50, default 20) and ?cursor (the nextCursor of the previous page) page through it.
+export const handler = async (event: ApiEvent) => {
+  const { userId, groups } = getCaller(event);
+  const orgId = event.pathParameters?.orgId;
+  if (!orgId) return json(400, { error: "orgId is required" });
+
+  if (!groups.includes("admin")) {
+    const access = await requireOrgAccess(orgId, userId, "logs.view");
+    if (!access.ok) return access.response;
+  }
+
+  const parsed = parseListQuery(event.queryStringParameters, CURSOR_ATTRS);
+  if (!parsed.ok) return json(400, { error: parsed.error });
+  const { limit, cursor } = parsed.query;
+
+  try {
+    const res = await ddb.send(new QueryCommand(orgLogsQuery({ orgId, limit, ...(cursor && { startKey: cursor }) })));
+    return json(200, {
+      entries: (res.Items ?? []).map(toLogRow),
+      nextCursor: res.LastEvaluatedKey ? encodeCursor(res.LastEvaluatedKey) : null,
+    });
+  } catch (err) {
+    // A cursor that belongs to another partition (or was edited) is refused by DynamoDB itself.
+    if (isBadCursor(err)) return badCursorResponse();
+    throw err;
+  }
+};

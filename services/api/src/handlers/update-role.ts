@@ -1,5 +1,6 @@
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { fieldChanges, logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
@@ -76,6 +77,18 @@ export const handler = async (event: ApiEvent) => {
     });
     items.push({ Delete: { TableName: TABLE, Key: titleKey(orgId, role.Item.title) } });
   }
+
+  // The activity log: who changed the role, and each field before and after.
+  items.push(
+    logItem({
+      orgId,
+      action: "role.updated",
+      actor: orgActor(callerId, access.access),
+      now,
+      target: { roleId, name: role.Item.title as string },
+      changes: fieldChanges(role.Item, { ...(title !== undefined && { title }), ...(permissions !== undefined && { permissions }) }),
+    })
+  );
 
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: items }));

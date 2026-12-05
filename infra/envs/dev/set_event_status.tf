@@ -31,8 +31,9 @@ resource "aws_iam_role_policy" "set_event_status" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
+      # PutItem: the activity log entry (Step 12b), an extra item of the change's own transaction.
       Effect   = "Allow"
-      Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"]
+      Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem", "dynamodb:PutItem"]
       Resource = aws_dynamodb_table.main.arn
     }]
   })

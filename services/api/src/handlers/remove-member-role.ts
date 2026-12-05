@@ -1,6 +1,7 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE, isConditionFailed } from "../lib/db";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
 import { memberKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
@@ -23,18 +24,34 @@ export const handler = async (event: ApiEvent) => {
   if (!member.Item.roleId) return json(409, { error: "Member has no role" });
 
   try {
+    const m = member.Item;
     await ddb.send(
-      new UpdateCommand({
-        TableName: TABLE,
-        Key: memberKey(orgId, userId),
-        UpdateExpression: "REMOVE roleId",
-        // Only remove the role we just read; fails if it changed in the meantime.
-        ConditionExpression: "roleId = :current",
-        ExpressionAttributeValues: { ":current": member.Item.roleId },
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE,
+              Key: memberKey(orgId, userId),
+              UpdateExpression: "REMOVE roleId",
+              // Only remove the role we just read; fails if it changed in the meantime.
+              ConditionExpression: "roleId = :current",
+              ExpressionAttributeValues: { ":current": m.roleId },
+            },
+          },
+          // The activity log: who took which role from whom.
+          logItem({
+            orgId,
+            action: "member.role_removed",
+            actor: orgActor(callerId, access.access),
+            now: new Date().toISOString(),
+            target: { userId, ...(typeof m.name === "string" && { name: m.name }) },
+            changes: [{ field: "roleId", from: m.roleId as string, to: null }],
+          }),
+        ],
       })
     );
   } catch (err) {
-    if (isConditionFailed(err)) return json(409, { error: "The member changed while updating; please try again" });
+    if (isTransactionCanceled(err)) return json(409, { error: "The member changed while updating; please try again" });
     throw err;
   }
 

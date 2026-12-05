@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { fieldChanges, logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
@@ -113,10 +114,12 @@ export const handler = async (event: ApiEvent) => {
   // The end date also decides the term (termAfterEdit: edit the running term, or open a new one) and the org's entry in the
   // expiry sweeper's index (TERMENDS / end, see keys.ts). Clearing the date ends the term and takes the org off the index.
   const removes: string[] = [];
+  let termAfter: string | null | undefined; // the term after this edit, when the end date was sent
   if (sentEnds !== undefined) {
     sets.push("membershipExpiresAt = :ends");
     values[":ends"] = endsAt;
     const termId = termAfterEdit(org.Item, endsAt, now, randomUUID);
+    termAfter = termId;
     names["#term"] = "termId";
     names["#g3pk"] = "GSI3PK";
     names["#g3sk"] = "GSI3SK";
@@ -142,6 +145,25 @@ export const handler = async (event: ApiEvent) => {
       },
     },
   ];
+
+  // The activity log: who changed the settings, and each sent field before and after (a new term shows as a new termId).
+  items.push(
+    logItem({
+      orgId,
+      action: "org.updated",
+      actor: orgActor(callerId, access.access),
+      now,
+      target: { name: (name ?? org.Item.name) as string },
+      changes: fieldChanges(org.Item, {
+        ...(name !== undefined && { name }),
+        ...(description !== undefined && { description }),
+        ...(sentOpen !== undefined && { applicationsOpenAt: opensAt }),
+        ...(sentClose !== undefined && { applicationsCloseAt: closesAt }),
+        ...(sentFee !== undefined && { membershipFeeCents: feeCents }),
+        ...(sentEnds !== undefined && { membershipExpiresAt: endsAt, termId: termAfter }),
+      }),
+    })
+  );
 
   // A real rename moves the name guard: claim the new name, release the old one.
   // A change that only differs by case or spacing keeps the same guard, so nothing to do.

@@ -108,7 +108,7 @@ describe("set visibility schema", () => {
 
 // The optimistic lock: every tier change must be conditional on the event still being the draft we read.
 describe("transaction items", () => {
-  const draft: DraftEvent = { eventId: "e1", startsAt: STARTS, visibility: "public", updatedAt: "2030-01-01T00:00:00.000Z", tiers: [] };
+  const draft: DraftEvent = { eventId: "e1", title: "Gala", startsAt: STARTS, visibility: "public", updatedAt: "2030-01-01T00:00:00.000Z", tiers: [] };
 
   it("event update is conditional on status = draft and the updatedAt we read", () => {
     const u = eventTierUpdate(draft, [], "2030-01-02T00:00:00.000Z").Update!;
