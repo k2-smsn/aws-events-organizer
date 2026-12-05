@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDecideMembership } from "../../api/mutations";
 import { useOrgMembers } from "../../api/queries";
-import { ErrorBox, primaryButton, secondaryButton, Spinner } from "../../components/ui";
+import { ErrorBox, primaryButton, secondaryButton, Segmented, Spinner } from "../../components/ui";
 import { errorMessage, formatDateTime } from "../../lib/format";
 import { actionError } from "../../lib/org-page";
 
@@ -18,18 +18,7 @@ export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
 
   return (
     <div className="space-y-3">
-      <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            className={`px-3 py-1.5 ${filter === f ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`}
-            onClick={() => setFilter(f)}
-          >
-            {FILTER_LABELS[f]}
-          </button>
-        ))}
-      </div>
+      <Segmented options={FILTERS} labels={FILTER_LABELS} value={filter} onChange={setFilter} />
       {decide.error && <ErrorBox>{actionError(decide.error)}</ErrorBox>}
       {list.isPending ? (
         <Spinner />
@@ -48,7 +37,7 @@ export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
                   <p className="text-sm text-slate-600">{m.email}</p>
                   <p className="text-xs text-slate-500">
                     {m.appliedAt && `Applied ${formatDateTime(m.appliedAt)}`}
-                    {m.decidedAt && ` · decided ${formatDateTime(m.decidedAt)}`}
+                    {m.decidedAt && ` \u00B7 decided ${formatDateTime(m.decidedAt)}`}
                   </p>
                 </div>
                 {m.status === "pending" && (

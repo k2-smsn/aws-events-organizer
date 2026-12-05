@@ -11,7 +11,3 @@ export const parsePesos = (text: string): number | null => {
 
 // Centavos -> the text an input starts with ("150.00"); empty for null.
 export const pesosInput = (cents: number | null): string => (cents === null ? "" : (cents / 100).toFixed(2));
-
-// Money in messages and confirmations: "PHP 1,500.00".
-export const formatPhp = (cents: number): string =>
-  `PHP ${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -1,4 +1,5 @@
 import type { Membership, Org } from "../api/types";
+import { errorMessage } from "./format";
 import { parsePesos } from "./money";
 import { fromPhInput, toPhInput } from "./ph-time";
 
@@ -37,7 +38,7 @@ export const tabOf = (requested: string | null, tabs: OrgTab[]): OrgTab =>
 // page then reloads them, so the tab or button goes away).
 export const actionError = (err: unknown): string => {
   if (err && typeof err === "object" && "status" in err && err.status === 403) return "You no longer have permission for this.";
-  return err instanceof Error && err.message ? err.message : "Something went wrong. Please try again.";
+  return errorMessage(err);
 };
 
 // ---- The Settings tab ----
