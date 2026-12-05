@@ -10,7 +10,8 @@ import type { Permission } from "./permissions";
 //   1. POST .../logo/upload-url {contentType: "image/png"} -> a signed form for incoming/<id>, valid 5 minutes
 //   2. Ana's browser posts the file straight to S3 (it never passes through our API)
 //   3. POST .../logo {uploadId: <id>} -> the file is checked, copied to media/<id>, incoming/<id> is deleted, and the org
-//      item's logoKey is set with a conditional write (only if it still holds the key read in this request)
+//      item's logoKey is set with a conditional write (only if it still holds the key read in this request), in one
+//      transaction with the org's activity log entry (Step 12b, imageLogItem)
 //   4. the previous logo file is deleted, after the new one is saved
 // S3 keys are not DynamoDB keys, so they live here rather than in keys.ts.
 
