@@ -8,5 +8,5 @@ export const MembershipBadges = ({ membership }: { membership: Membership | unde
   if (membership.status === "pending") return <Badge tone="amber">Application pending</Badge>;
   if (membership.status === "rejected") return <Badge tone="red">Application declined</Badge>;
   if (feeDue(membership)) return <Badge tone="amber">Membership fee due</Badge>;
-  return <Badge tone="green">{membership.roleTitle ? `Member · ${membership.roleTitle}` : "Member"}</Badge>;
+  return <Badge tone="green">{membership.roleTitle ? `Member \u00B7 ${membership.roleTitle}` : "Member"}</Badge>;
 };

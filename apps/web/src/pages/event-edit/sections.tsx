@@ -4,7 +4,7 @@ import { useEventChange } from "../../api/mutations";
 import type { EventDetail, Tier, Visibility } from "../../api/types";
 import { Badge, dangerButton, ErrorBox, primaryButton, secondaryButton } from "../../components/ui";
 import { detailsChanges, detailsFormOf, MAX_TIERS, newTierForm, priceFormOf, tierBody, visibilityBody, type DetailsForm, type PriceForm, type TierForm } from "../../lib/event-form";
-import { formatPhp } from "../../lib/money";
+import { formatPrice } from "../../lib/format";
 import { actionError } from "../../lib/org-page";
 import { formatPh } from "../../lib/ph-time";
 import { DetailsFields, PriceFields, TierFields, VisibilitySelect } from "./fields";
@@ -47,10 +47,10 @@ export const DetailsSection = ({ event }: Props) => {
   );
 };
 
-// What a tier costs, for its row: "Members PHP 100.00 / others PHP 150.00, early bird until ...".
+// What a tier costs, for its row: "Members <price> / others <price>, early bird until <time>".
 const priceSummary = (tier: Tier, visibility: Visibility): string => {
   const p = tier.prices ?? {};
-  const money = (c: number | undefined) => (c === undefined ? "?" : c === 0 ? "Free" : formatPhp(c));
+  const money = (c: number | undefined) => (c === undefined ? "?" : formatPrice(c));
   const regular = visibility === "both" ? `Members ${money(p.memberPriceCents)} / others ${money(p.nonMemberPriceCents)}` : money(visibility === "members" ? p.memberPriceCents : p.nonMemberPriceCents);
   return p.earlyBird ? `${regular}, early bird until ${formatPh(p.earlyBird.until)}` : regular;
 };

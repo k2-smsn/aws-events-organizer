@@ -33,16 +33,20 @@ export const Badge = ({ tone = "slate", children }: { tone?: Tone; children: Rea
   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>
 );
 
+// A row of joined buttons where exactly one is chosen (Upcoming / Past, an application filter...).
+export const Segmented = <T extends string>({ options, labels, value, onChange }: { options: T[]; labels: Record<T, string>; value: T; onChange: (v: T) => void }) => (
+  <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm">
+    {options.map((o) => (
+      <button key={o} type="button" className={`px-3 py-1.5 ${value === o ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => onChange(o)}>
+        {labels[o]}
+      </button>
+    ))}
+  </div>
+);
+
 // The Upcoming / Past switch above an event list.
 export const PastToggle = ({ past, onChange }: { past: boolean; onChange: (past: boolean) => void }) => (
-  <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm">
-    <button type="button" className={`px-3 py-1.5 ${!past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => onChange(false)}>
-      Upcoming
-    </button>
-    <button type="button" className={`px-3 py-1.5 ${past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => onChange(true)}>
-      Past
-    </button>
-  </div>
+  <Segmented options={["upcoming", "past"]} labels={{ upcoming: "Upcoming", past: "Past" }} value={past ? "past" : "upcoming"} onChange={(v) => onChange(v === "past")} />
 );
 
 // A row of tabs. The active one is underlined.
