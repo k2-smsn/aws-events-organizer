@@ -70,11 +70,12 @@ export const eventGsi1Sk = (startsAt: string) => `EVENT#${startsAt}`;
 export const holdPk = (eventId: string) => `HOLD#${eventId}`;
 export const holdGsi3 = (eventId: string, expiresAt: string) => ({ GSI3PK: holdPk(eventId), GSI3SK: expiresAt });
 
-// A member with a PAID term carries these sparse GSI3 attributes: MEMBERTERMS / the term end (ISO string). They are set when
-// the fee is paid and removed when it is refunded or when the "membership expired" note is written, so the hourly sweeper
-// finds the ended terms with one query (GSI3SK <= now). The HOLD# partitions of GSI3 are separate from this one.
-export const MEMBER_TERMS_PK = "MEMBERTERMS";
-export const memberTermGsi3 = (expiresAt: string) => ({ GSI3PK: MEMBER_TERMS_PK, GSI3SK: expiresAt });
+// An org whose membership term has an end date carries these sparse GSI3 attributes on its META item: TERMENDS / the term end
+// (ISO string). update-org sets them with the date (and removes them when the date is cleared); the hourly expiry sweeper
+// removes them once it has sent the "membership ended" notes of that term. So one query (GSI3SK <= now) finds the orgs whose
+// term has just ended. The HOLD# partitions of GSI3 are separate from this one.
+export const TERM_ENDS_PK = "TERMENDS";
+export const termEndGsi3 = (endsAt: string) => ({ GSI3PK: TERM_ENDS_PK, GSI3SK: endsAt });
 
 
 // A ticket: EVENT#eventId / TICKET#userId (one per student per event). GSI1 lists a student's tickets by event start:

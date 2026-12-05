@@ -12,11 +12,12 @@ import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/notification-items";
 import { ticketConfirmedText } from "../src/lib/notification-rules";
 import { needsRefundItems } from "../src/lib/payment-items";
-import { decideMembershipItems } from "../src/lib/membership-items";
+import { decideMembershipItems, renewItems } from "../src/lib/membership-items";
 import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
-import { endedTermsQuery, expiryNoteItems } from "../src/lib/membership-expiry-items";
+import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } from "../src/lib/membership-expiry-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/image-upload";
+import type { TransactItem } from "../src/lib/ddb-types";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -164,7 +165,8 @@ describe("reserved words", () => {
       for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
     }
     const groups = [
-      decideMembershipItems({ orgId: "o", userId: "u", status: "approved", by: "b", now: "n", expiresAt: "x", orgName: "O" }),
+      decideMembershipItems({ orgId: "o", userId: "u", status: "approved", by: "b", now: "n", feeDue: true, termId: "t", orgName: "O" }),
+      decideMembershipItems({ orgId: "o", userId: "u", status: "approved", by: "b", now: "n" }),
       reminderItems({ eventId: "e", userId: "u", eventTitle: "T", startsAt: "s", now: "n" }),
     ];
     for (const items of groups) {
@@ -179,15 +181,22 @@ describe("reserved words", () => {
     }
   });
 
-  it("12a: the membership expiry query and transaction use no bare reserved word and no unused alias", () => {
-    const q = endedTermsQuery("2030-01-01T00:00:00.000Z", 10);
-    const qExpressions = [q.KeyConditionExpression as string];
-    for (const expression of qExpressions) expect(unaliasedReserved(expression), expression).toEqual([]);
-    for (const alias of Object.keys(q.ExpressionAttributeNames as Record<string, string>)) expect(qExpressions.join(" "), alias).toContain(alias);
-    const items = expiryNoteItems({ orgId: "o", userId: "u", termEndsAt: "x", orgName: "O", now: "n" });
+  it("12a: the membership expiry queries and transactions, and Renew, use no bare reserved word and no unused alias", () => {
+    const ended = (paidOnly: boolean) => endedMembersQuery({ orgId: "o", termId: "t", paidOnly, limit: 10 });
+    for (const q of [endedTermsQuery("2030-01-01T00:00:00.000Z"), ended(true), ended(false)]) {
+      const qExpressions = [q.KeyConditionExpression, q.FilterExpression].filter((e): e is string => typeof e === "string");
+      for (const expression of qExpressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(q.ExpressionAttributeNames as Record<string, string>)) expect(qExpressions.join(" "), alias).toContain(alias);
+    }
+    const items: TransactItem[] = [
+      ...expiryNoteItems({ orgId: "o", userId: "u", termId: "t", paidOnly: true, orgName: "O", now: "n" }),
+      ...expiryNoteItems({ orgId: "o", userId: "u", termId: "t", paidOnly: false, now: "n" }),
+      { Update: termDoneUpdate({ orgId: "o", termId: "t", now: "n" }) },
+      ...renewItems({ orgId: "o", userId: "u", termId: "t", now: "n" }),
+    ];
     expect(items.some((item) => item.Put)).toBe(true); // carries the note
     for (const item of items) {
-      const body = (item.Update ?? item.Put) as Record<string, unknown>;
+      const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
       const expressions = expressionsOf(body);
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;

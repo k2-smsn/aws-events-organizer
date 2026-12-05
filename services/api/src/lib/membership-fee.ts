@@ -1,13 +1,11 @@
 import { MIN_PAID_PRICE_CENTS, type CheckoutPlan } from "./payment-rules";
+import { feeOf, paidCurrentTerm } from "./membership";
 
 type Item = Record<string, unknown>;
 
-// Membership fees. An org may charge ONE fee (membershipFeeCents, 0 or missing = free) for membership until ONE fixed end date
-// (membershipExpiresAt, for example the end of the school year). A member's expiresAt says until when they are paid up; the
-// rule "an approved member with no expiresAt, or one in the future, is active" (lib/membership.ts) already existed, so a
-// member who has not paid yet simply carries an expiresAt that has already passed.
-
-export const feeOf = (org: Item): number => (typeof org.membershipFeeCents === "number" ? org.membershipFeeCents : 0);
+// Membership fees. An org may charge ONE fee (membershipFeeCents, 0 or missing = free) for its current TERM: termId names it
+// and membershipExpiresAt is when it ends (for example the end of the school year). A member who pays stores the term they
+// paid for (paidTermId); lib/membership.ts decides from these who is active.
 
 // The settings as a pair: a fee needs an end date that is still ahead, and a fee must be payable online.
 export const feeSettingsError = (feeCents: number, endsAt: string | null, now: string): string | null => {
@@ -19,9 +17,17 @@ export const feeSettingsError = (feeCents: number, endsAt: string | null, now: s
   return null;
 };
 
-// When approving an application: in an org with a fee the new member is "awaiting payment" (expiresAt = the approval time,
-// which has already passed, so they are not active yet); in a free org there is no expiry at all.
-export const approvalExpiresAt = (org: Item, now: string): string | undefined => (feeOf(org) > 0 ? now : undefined);
+// The term after officers set the end date (update-org). While the current term is still running, a new date EDITS it: the
+// term keeps its id, so everyone who paid for it follows the new date. Once it has ended (or if there was none), a date OPENS
+// a new term with a new id, which everyone pays for again. Clearing the date (only possible in a free org) ends the term.
+//   Example: the term ends 31 May. On 1 April the officers move it to 30 June: Ana, who paid, is now paid up until 30 June.
+//   On 2 July they set 31 May next year: a new term, and Ana pays again.
+export const termAfterEdit = (org: Item, endsAt: string | null, now: string, newId: () => string): string | null => {
+  if (endsAt === null) return null;
+  const current = org.membershipExpiresAt as string | undefined;
+  const running = typeof org.termId === "string" && current !== undefined && current > now;
+  return running ? (org.termId as string) : newId();
+};
 
 // Can this member pay the fee now? Either yes (with the member and the org, now known to exist) or why not. Status 404 = nothing
 // to pay for, 409 = not possible right now.
@@ -33,11 +39,9 @@ const checkPayable = (member: Item | undefined, org: Item | undefined, now: stri
   if (member.status !== "approved") return no(409, "Your application has not been approved yet");
   if (feeOf(org) <= 0) return no(409, "This org has no membership fee");
   const endsAt = org.membershipExpiresAt as string | undefined;
-  if (!endsAt) return no(409, "The org has not set a membership end date yet");
+  if (!endsAt || typeof org.termId !== "string") return no(409, "The org has not set a membership end date yet");
   if (endsAt <= now) return no(409, "The membership term has ended. Ask the officers to set the new end date");
-  const expiresAt = member.expiresAt as string | undefined;
-  if (expiresAt === undefined) return no(409, "Your membership does not expire, so there is nothing to pay");
-  if (expiresAt >= endsAt) return no(409, "You are already a member until the end of the current term");
+  if (paidCurrentTerm(member, org)) return no(409, "You are already a member until the end of the current term");
   return { ok: true, member, org };
 };
 

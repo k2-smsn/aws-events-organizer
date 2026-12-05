@@ -68,7 +68,7 @@ describe("processPaidEvent", () => {
   });
 
   describe("a MEMBERSHIP fee payment", () => {
-    const fee = { status: "pending", purpose: "membership", orgId: "o1", userId: "u1", amountCents: 25000, termEndsAt: "2030-06-01T00:00:00.000Z" };
+    const fee = { status: "pending", purpose: "membership", orgId: "o1", userId: "u1", amountCents: 25000, termId: "t2", termEndsAt: "2030-06-01T00:00:00.000Z" };
     const feePaid = { ...paid, amountCents: 25000 };
 
     it("pays up the member in one transaction of three items, and does not touch ticket sales", async () => {
@@ -77,7 +77,8 @@ describe("processPaidEvent", () => {
       const items = send.mock.calls[1]![0].input.TransactItems;
       expect(items).toHaveLength(3);
       expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
-      expect(items[1].Update.ExpressionAttributeValues[":termEndsAt"]).toBe("2030-06-01T00:00:00.000Z");
+      expect(items[1].Update.ExpressionAttributeValues[":termId"]).toBe("t2"); // the term the payment charged
+      expect(items[2].ConditionCheck.ExpressionAttributeValues[":termId"]).toBe("t2");
       expect(syncSoldOut).not.toHaveBeenCalled();
       expect(readEventTitle).not.toHaveBeenCalled(); // no note for a membership payment yet
     });

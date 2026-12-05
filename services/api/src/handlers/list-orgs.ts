@@ -5,7 +5,7 @@ import { json } from "../lib/http";
 import { applicationWindow } from "../lib/application-window";
 import { mediaUrl } from "../lib/media-url";
 import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
-import { feeOf } from "../lib/membership-fee";
+import { feeOf } from "../lib/membership";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // An org whose application window has not opened yet is visible only to admins and to

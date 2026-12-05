@@ -5,7 +5,8 @@ import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/checkout-session"
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { memberKey, orgMetaKey, paymentKey } from "../lib/keys";
-import { feeOf, planMembershipCheckout } from "../lib/membership-fee";
+import { feeOf } from "../lib/membership";
+import { planMembershipCheckout } from "../lib/membership-fee";
 import { startMembershipPaymentItems } from "../lib/membership-items";
 import { returnOrigin, returnUrls } from "../lib/payment-rules";
 
@@ -34,9 +35,19 @@ export const handler = async (event: ApiEvent) => {
     load,
     plan: (s, now) => planMembershipCheckout(s.member, s.org, s.payment, now),
     reuseResponse: (_s, checkoutUrl) => json(200, { checkoutUrl }),
-    // Reached only when planMembershipCheckout saw an approved member and an org with a fee and a term end.
-    startItems: (s, paymentId, now) =>
-      startMembershipPaymentItems({ paymentId, orgId, userId, amountCents: feeOf(s.org as Item), termEndsAt: (s.org as Item).membershipExpiresAt as string, now }),
+    // Reached only when planMembershipCheckout saw an approved member and an org with a fee and a running term.
+    startItems: (s, paymentId, now) => {
+      const org = s.org as Item;
+      return startMembershipPaymentItems({
+        paymentId,
+        orgId,
+        userId,
+        amountCents: feeOf(org),
+        termId: org.termId as string,
+        termEndsAt: org.membershipExpiresAt as string,
+        now,
+      });
+    },
   });
   if ("response" in prepared) return prepared.response;
 

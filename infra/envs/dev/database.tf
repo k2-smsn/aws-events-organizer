@@ -75,8 +75,8 @@ resource "aws_dynamodb_table" "main" {
     }
   }
 
-  # Sparse index: only held (unpaid) tickets carry GSI3PK/GSI3SK (HOLD#eventId / hold expiry), and so do members
-  # with a paid term not yet refunded or noted as expired (MEMBERTERMS / term end): it lists exactly those, by time.
+  # Sparse index: only held (unpaid) tickets carry GSI3PK/GSI3SK (HOLD#eventId / hold expiry), and so do orgs whose
+  # membership term has an end date not yet swept (TERMENDS / term end): it lists exactly those, by time.
   global_secondary_index {
     name            = "GSI3"
     projection_type = "ALL"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipExpiredText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
+  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipEndedText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
 } from "../src/lib/notification-rules";
 
 const ID = "2030-01-01T00:00:00.000Z-0a1b2c3d";
@@ -119,16 +119,16 @@ describe("eventReminderText", () => {
   });
 });
 
-describe("membershipExpiredText", () => {
-  it("names the org and says how to renew", () => {
-    expect(membershipExpiredText("Chess Club")).toEqual({
-      kind: "membership_expired",
-      title: "Membership expired",
-      body: "Your membership in Chess Club has expired. You can renew it on the org's page once the next term is open.",
+describe("membershipEndedText", () => {
+  it("names the org and does not guess whether the next term is free or paid", () => {
+    expect(membershipEndedText("Chess Club")).toEqual({
+      kind: "membership_ended",
+      title: "Membership ended",
+      body: "Your membership in Chess Club has ended. Check the org's page when the next term opens.",
     });
   });
   it("reads well without the org name", () => {
-    expect(membershipExpiredText(undefined).body).toBe("Your membership in the org has expired. You can renew it on the org's page once the next term is open.");
+    expect(membershipEndedText(undefined).body).toBe("Your membership in the org has ended. Check the org's page when the next term opens.");
   });
 });
 

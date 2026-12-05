@@ -85,13 +85,13 @@ const ticketFlow = (payment: Item, paid: PaidEvent, now: string, eventTitle: str
   },
 });
 
-// A membership fee: the member is paid up until the term end that was charged (see membershipConfirmItems).
+// A membership fee: the member has paid for the term that was charged (see membershipConfirmItems).
 const membershipFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
   items: membershipConfirmItems({
     paymentId: paid.paymentRef,
     orgId: payment.orgId as string,
     userId: payment.userId as string,
-    termEndsAt: payment.termEndsAt as string,
+    termId: payment.termId as string,
     paymongoPaymentId: paid.paymongoPaymentId,
     checkoutSessionId: paid.checkoutSessionId,
     now,

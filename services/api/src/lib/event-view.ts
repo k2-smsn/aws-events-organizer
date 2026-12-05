@@ -3,7 +3,7 @@ import { ddb, TABLE } from "./db";
 import { json } from "./http";
 import { mediaUrl } from "./media-url";
 import { memberKey, MEMBER_PREFIX, orgMetaKey, userPk } from "./keys";
-import { activeOrgIds, isActiveMember } from "./membership";
+import { activeOrgIds, isActiveMember, TERM_PROJECTION } from "./membership";
 import { getOrgAccess } from "./org-access";
 import { lowestPrice } from "./pricing";
 import type { TierSummaryItem } from "./tier-rules";
@@ -19,8 +19,10 @@ const MAX_ROUNDS = 10;
 
 type Item = Record<string, unknown>;
 
-// The orgs where the caller is an active member. One GSI1 query (a student belongs to a handful of orgs).
-// GSI reads are eventually consistent: fine for list display; the detail view re-checks with a consistent read.
+// The orgs where the caller is an active member. One GSI1 query (a student belongs to a handful of orgs), then one BatchGet of
+// the fee and term of the orgs where they are approved (whether a member counts depends on those). GSI reads are eventually
+// consistent: fine for list display; the detail view re-checks with consistent reads. An unprocessed key (rare) leaves that
+// org out, so its member-only events are hidden from this one list.
 export const loadActiveOrgIds = async (userId: string, now: string): Promise<Set<string>> => {
   const result = await ddb.send(
     new QueryCommand({
@@ -30,7 +32,12 @@ export const loadActiveOrgIds = async (userId: string, now: string): Promise<Set
       ExpressionAttributeValues: { ":pk": userPk(userId), ":prefix": MEMBER_PREFIX },
     })
   );
-  return activeOrgIds(result.Items ?? [], now);
+  const members = result.Items ?? [];
+  const approvedOrgIds = [...new Set(members.filter((m) => m.status === "approved").map((m) => m.orgId as string))];
+  if (approvedOrgIds.length === 0) return new Set();
+  const orgs = await ddb.send(new BatchGetCommand({ RequestItems: { [TABLE]: { Keys: approvedOrgIds.map(orgMetaKey), ...TERM_PROJECTION } } }));
+  const byId = new Map((orgs.Responses?.[TABLE] ?? []).map((o) => [o.orgId as string, o]));
+  return activeOrgIds(members, byId, now);
 };
 
 export type PageOptions = {
@@ -91,14 +98,16 @@ export const loadOrgNames = async (orgIds: string[]): Promise<Map<string, string
 };
 
 // What one viewer is to one org, for the detail view and the org list.
-//   isMember  = active member (approved and not expired): decides member-only events and member prices
+//   isMember  = active member (approved, and paid for the current term in an org with a fee): decides member-only events and
+//               member prices
 //   canManage = holds events.manage (the Director passes; the admin group does not)
 export const getViewer = async (orgId: string, userId: string, now: string) => {
-  const [access, member] = await Promise.all([
+  const [access, member, org] = await Promise.all([
     getOrgAccess(orgId, userId),
     ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true })),
+    ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId), ConsistentRead: true, ...TERM_PROJECTION })),
   ]);
-  return { isMember: isActiveMember(member.Item, now), canManage: !!access?.permissions.includes("events.manage") };
+  return { isMember: isActiveMember(member.Item, org.Item, now), canManage: !!access?.permissions.includes("events.manage") };
 };
 
 // One event card of a list. Description and tiers are left for the detail view; the price comes from the

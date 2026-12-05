@@ -148,13 +148,14 @@ export type Membership = {
   roleTitle: string | null;
   isDirector: boolean;
   permissions: string[];
-  // The fee: paid up until (null = no expiry), whether this counts as an active membership now, what the org charges and until
-  // when, and whether the pay button should show (the server decides).
+  // The term and fee: paid up until (null = not paid, or a free org), whether this counts as an active membership now, what the
+  // org charges, when its current term ends, and whether the pay or Renew button should show (the server decides).
   expiresAt: string | null;
   active: boolean;
   feeCents: number | null;
   termEndsAt: string | null;
   canPay: boolean;
+  canRenew: boolean;
 };
 
 export type MembershipList = { memberships: Membership[] };

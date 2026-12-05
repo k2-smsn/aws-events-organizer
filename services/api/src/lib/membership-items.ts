@@ -1,6 +1,6 @@
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
-import { memberKey, memberTermGsi3, orgMetaKey, paymentKey } from "./keys";
+import { memberKey, orgMetaKey, paymentKey } from "./keys";
 import { staleBefore } from "./membership-fee";
 import { noteItem } from "./notification-items";
 import { membershipDecidedText } from "./notification-rules";
@@ -16,16 +16,19 @@ export const DECIDE_ITEM = { member: 0, note: 1 } as const;
 
 // An officer approves or rejects a pending application. The decision and the student's note are ONE transaction, so a decision
 // always comes with its note.
-//   0 member: only a pending application can be decided (it also fails when the member does not exist). Approving into an org
-//             with a fee sets expiresAt = the approval time (already past: the member is "awaiting payment").
-//   1 note:   "application approved / not approved" for the student, with the org name when it could be read
+//   0 member: only a pending application can be decided (it also fails when the member does not exist). An approval joins the
+//             running term (termId, when there is one: lib/membership.ts termToJoin). A member approved into an org with a fee
+//             has not paid for it yet, so they are "awaiting payment".
+//   1 note:   "application approved / not approved" for the student, with the org name when it could be read; feeDue adds
+//             "pay the membership fee"
 export const decideMembershipItems = (p: {
   orgId: string;
   userId: string;
   status: "approved" | "rejected";
   by: string;
   now: string;
-  expiresAt?: string;
+  termId?: string;
+  feeDue?: boolean;
   orgName?: string;
 }): TransactItem[] => [
   {
@@ -33,19 +36,19 @@ export const decideMembershipItems = (p: {
       TableName: TABLE,
       Key: memberKey(p.orgId, p.userId),
       // "status" is a reserved word, so it is aliased as #s.
-      UpdateExpression: `SET #s = :new, decidedAt = :now, decidedBy = :by${p.expiresAt ? ", expiresAt = :expires" : ""}`,
+      UpdateExpression: `SET #s = :new, decidedAt = :now, decidedBy = :by${p.termId ? ", #joined = :termId" : ""}`,
       ConditionExpression: "#s = :pending",
-      ExpressionAttributeNames: { "#s": "status" },
+      ExpressionAttributeNames: { "#s": "status", ...(p.termId && { "#joined": "joinedTermId" }) },
       ExpressionAttributeValues: {
         ":new": p.status,
         ":pending": "pending",
         ":now": p.now,
         ":by": p.by,
-        ...(p.expiresAt && { ":expires": p.expiresAt }),
+        ...(p.termId && { ":termId": p.termId }),
       },
     },
   },
-  noteItem({ userId: p.userId, now: p.now, text: membershipDecidedText(p.orgName, p.status, p.expiresAt !== undefined), refs: { orgId: p.orgId } }),
+  noteItem({ userId: p.userId, now: p.now, text: membershipDecidedText(p.orgName, p.status, p.feeDue === true), refs: { orgId: p.orgId } }),
 ];
 
 // ---- Starting a payment ----
@@ -54,9 +57,17 @@ export const START_MEMBERSHIP_ITEM = { payment: 0, member: 1 } as const;
 
 // The payment is created and linked to the member in ONE transaction, so a double click can never make two payments.
 //   0 payment: new item (purpose membership, status pending). Its id is the reference_number PayMongo sends back.
-//   1 member:  pendingPaymentId = this payment, only for an approved member who is still payable (expiresAt before the term end)
-//              and has no fresh unpaid payment (an old one, more than an hour, is replaced)
-export const startMembershipPaymentItems = (p: { paymentId: string; orgId: string; userId: string; amountCents: number; termEndsAt: string; now: string }): TransactItem[] => [
+//   1 member:  pendingPaymentId = this payment, only for an approved member who has not paid for this term yet and has no
+//              fresh unpaid payment (an old one, more than an hour, is replaced)
+export const startMembershipPaymentItems = (p: {
+  paymentId: string;
+  orgId: string;
+  userId: string;
+  amountCents: number;
+  termId: string;
+  termEndsAt: string;
+  now: string;
+}): TransactItem[] => [
   {
     Put: {
       TableName: TABLE,
@@ -68,6 +79,7 @@ export const startMembershipPaymentItems = (p: { paymentId: string; orgId: strin
         userId: p.userId,
         amountCents: p.amountCents,
         currency: "PHP",
+        termId: p.termId,
         termEndsAt: p.termEndsAt,
         status: "pending",
         createdAt: p.now,
@@ -81,9 +93,9 @@ export const startMembershipPaymentItems = (p: { paymentId: string; orgId: strin
       TableName: TABLE,
       Key: memberKey(p.orgId, p.userId),
       UpdateExpression: "SET #pending = :paymentId, #pendingAt = :now",
-      ConditionExpression: "#status = :approved AND #expiresAt < :termEndsAt AND (attribute_not_exists(#pending) OR #pendingAt < :staleBefore)",
-      ExpressionAttributeNames: { "#pending": "pendingPaymentId", "#pendingAt": "pendingPaymentAt", "#status": "status", "#expiresAt": "expiresAt" },
-      ExpressionAttributeValues: { ":paymentId": p.paymentId, ":now": p.now, ":approved": "approved", ":termEndsAt": p.termEndsAt, ":staleBefore": staleBefore(p.now) },
+      ConditionExpression: "#status = :approved AND (attribute_not_exists(#paidTerm) OR #paidTerm <> :termId) AND (attribute_not_exists(#pending) OR #pendingAt < :staleBefore)",
+      ExpressionAttributeNames: { "#pending": "pendingPaymentId", "#pendingAt": "pendingPaymentAt", "#status": "status", "#paidTerm": "paidTermId" },
+      ExpressionAttributeValues: { ":paymentId": p.paymentId, ":now": p.now, ":approved": "approved", ":termId": p.termId, ":staleBefore": staleBefore(p.now) },
     },
   },
 ];
@@ -92,17 +104,17 @@ export const startMembershipPaymentItems = (p: { paymentId: string; orgId: strin
 
 export const MEMBERSHIP_CONFIRM_ITEM = { payment: 0, member: 1, org: 2 } as const;
 
-// The member is paid up until the end of the term, the payment becomes paid. All three or none:
+// The member has paid for the term, the payment becomes paid. All three or none:
 //   0 payment: pending -> paid (duplicates fail here)
-//   1 member:  still approved and still THIS payment's membership: expiresAt = the term end that was charged, lastPaymentId
-//              remembered (it is what an officer can refund), the pending link removed, and the paid term listed on GSI3
-//              (memberTermGsi3) so the expiry sweeper finds it when it ends
-//   2 org:     ConditionCheck that the org is still active (an inactive org refunds instead)
+//   1 member:  still approved and still THIS payment's membership: paying joins the term that was charged and pays for it
+//              (joinedTermId and paidTermId), lastPaymentId remembered (it is what an officer can refund), the pending link removed
+//   2 org:     ConditionCheck that the org is still active AND still runs that term (a payment that arrives after a new term
+//              was opened, or for an inactive org, is refunded instead)
 export const membershipConfirmItems = (p: {
   paymentId: string;
   orgId: string;
   userId: string;
-  termEndsAt: string;
+  termId: string;
   paymongoPaymentId: string | null;
   checkoutSessionId: string | null;
   now: string;
@@ -112,28 +124,27 @@ export const membershipConfirmItems = (p: {
     Update: {
       TableName: TABLE,
       Key: memberKey(p.orgId, p.userId),
-      UpdateExpression: "SET #expiresAt = :termEndsAt, #last = :paymentId, #paidAt = :now, #g3pk = :terms, #g3sk = :termEndsAt REMOVE #pending, #pendingAt",
+      UpdateExpression: "SET #joined = :termId, #paidTerm = :termId, #last = :paymentId, #paidAt = :now REMOVE #pending, #pendingAt",
       ConditionExpression: "#status = :approved AND #pending = :paymentId",
       ExpressionAttributeNames: {
-        "#expiresAt": "expiresAt",
+        "#joined": "joinedTermId",
+        "#paidTerm": "paidTermId",
         "#last": "lastPaymentId",
         "#paidAt": "feePaidAt",
         "#pending": "pendingPaymentId",
         "#pendingAt": "pendingPaymentAt",
         "#status": "status",
-        "#g3pk": "GSI3PK",
-        "#g3sk": "GSI3SK",
       },
-      ExpressionAttributeValues: { ":termEndsAt": p.termEndsAt, ":paymentId": p.paymentId, ":now": p.now, ":approved": "approved", ":terms": memberTermGsi3(p.termEndsAt).GSI3PK },
+      ExpressionAttributeValues: { ":termId": p.termId, ":paymentId": p.paymentId, ":now": p.now, ":approved": "approved" },
     },
   },
   {
     ConditionCheck: {
       TableName: TABLE,
       Key: orgMetaKey(p.orgId),
-      ConditionExpression: "#status = :active",
-      ExpressionAttributeNames: { "#status": "status" },
-      ExpressionAttributeValues: { ":active": "active" },
+      ConditionExpression: "#status = :active AND #term = :termId",
+      ExpressionAttributeNames: { "#status": "status", "#term": "termId" },
+      ExpressionAttributeValues: { ":active": "active", ":termId": p.termId },
     },
   },
 ];
@@ -141,7 +152,7 @@ export const membershipConfirmItems = (p: {
 export type MembershipConfirmFailure = "duplicate" | "conflict" | Extract<RefundReason, "no_membership">;
 
 // Why a cancelled membership confirm failed: the payment was already handled (duplicate), the membership is no longer what
-// this payment was for (no_membership: not approved any more, a newer payment replaced it, or the org is inactive), or nothing
+// this payment was for (no_membership: not approved any more, a newer payment replaced it, the org is inactive or runs another term now), or nothing
 // was false and another writer was in the way (conflict: try again).
 export const membershipConfirmFailure = (codes: readonly (string | undefined)[]): MembershipConfirmFailure => {
   const failed = (i: number) => codes[i] === "ConditionalCheckFailed";
@@ -149,6 +160,35 @@ export const membershipConfirmFailure = (codes: readonly (string | undefined)[])
   if (failed(MEMBERSHIP_CONFIRM_ITEM.member) || failed(MEMBERSHIP_CONFIRM_ITEM.org)) return "no_membership";
   return "conflict";
 };
+
+// ---- Renewing in a free term ----
+
+export const RENEW_ITEM = { member: 0, org: 1 } as const;
+
+// A member of a free org joins its new term (lib/membership.ts renewRefusal says when that is allowed). Both or none:
+//   0 member: joinedTermId = the term, only for an approved member who has not joined it yet
+//   1 org:    ConditionCheck: still active, still THIS term, still free, and the term has not ended
+export const renewItems = (p: { orgId: string; userId: string; termId: string; now: string }): TransactItem[] => [
+  {
+    Update: {
+      TableName: TABLE,
+      Key: memberKey(p.orgId, p.userId),
+      UpdateExpression: "SET #joined = :termId, #renewedAt = :now",
+      ConditionExpression: "#status = :approved AND (attribute_not_exists(#joined) OR #joined <> :termId)",
+      ExpressionAttributeNames: { "#joined": "joinedTermId", "#renewedAt": "renewedAt", "#status": "status" },
+      ExpressionAttributeValues: { ":termId": p.termId, ":now": p.now, ":approved": "approved" },
+    },
+  },
+  {
+    ConditionCheck: {
+      TableName: TABLE,
+      Key: orgMetaKey(p.orgId),
+      ConditionExpression: "#status = :active AND #term = :termId AND #ends > :now AND (attribute_not_exists(#fee) OR #fee = :zero)",
+      ExpressionAttributeNames: { "#status": "status", "#term": "termId", "#ends": "membershipExpiresAt", "#fee": "membershipFeeCents" },
+      ExpressionAttributeValues: { ":active": "active", ":termId": p.termId, ":now": p.now, ":zero": 0 },
+    },
+  },
+];
 
 // ---- An officer refunds the fee ----
 

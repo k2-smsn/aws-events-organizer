@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The three handlers that changed for membership fees, called as API Gateway would call them. DynamoDB, the permission check
+// The handlers that changed for membership fees and terms, called as API Gateway would call them. DynamoDB, the permission check
 // and the refund queue are replaced.
 const send = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());
@@ -16,6 +16,7 @@ vi.mock("../src/lib/refund-queue", async (importOriginal) => ({
 }));
 import { handler as decide } from "../src/handlers/decide-membership";
 import { handler as refund } from "../src/handlers/refund-membership";
+import { handler as renew } from "../src/handlers/renew-membership";
 import { handler as updateOrg } from "../src/handlers/update-org";
 
 type Handler = (event: never) => Promise<{ statusCode?: number; body?: string }>;
@@ -38,13 +39,12 @@ beforeEach(() => {
 });
 
 describe("decide-membership: approving into an org with a fee", () => {
-  it("a fee org's new member awaits payment (expiresAt = the approval time), and the note says to pay", async () => {
+  it("a fee org's new member awaits payment (no paid term yet), and the note says to pay", async () => {
     send.mockResolvedValueOnce({ Item: { name: "Robotics Club", membershipFeeCents: 25000 } }).mockResolvedValueOnce({});
     const res = await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" });
     expect(res.statusCode).toBe(200);
     const [update, note] = cmd(1).input.TransactItems;
-    expect(update.Update.UpdateExpression).toContain("expiresAt = :expires");
-    expect(update.Update.ExpressionAttributeValues[":expires"]).toBe(update.Update.ExpressionAttributeValues[":now"]);
+    expect(update.Update.UpdateExpression).toBe("SET #s = :new, decidedAt = :now, decidedBy = :by");
     expect(note.Put.Item).toMatchObject({
       PK: "USER#u1",
       kind: "membership_approved",
@@ -52,7 +52,14 @@ describe("decide-membership: approving into an org with a fee", () => {
       orgId: "o1",
     });
   });
-  it("a free org's member never expires, and the note has no fee wording", async () => {
+  it("an approval while a term runs joins that term", async () => {
+    send.mockResolvedValueOnce({ Item: { name: "Robotics Club", termId: "t2", membershipExpiresAt: FUTURE } }).mockResolvedValueOnce({});
+    await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" });
+    const update = cmd(1).input.TransactItems[0].Update;
+    expect(update.UpdateExpression).toBe("SET #s = :new, decidedAt = :now, decidedBy = :by, #joined = :termId");
+    expect(update.ExpressionAttributeValues[":termId"]).toBe("t2");
+  });
+  it("a free org's member is active at once, and the note has no fee wording", async () => {
     send.mockResolvedValueOnce({ Item: { name: "Robotics Club", membershipFeeCents: 0 } }).mockResolvedValueOnce({});
     await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" });
     const [update, note] = cmd(1).input.TransactItems;
@@ -118,9 +125,69 @@ describe("update-org: the fee and the term end", () => {
     expect(JSON.parse(res.body).membershipFeeCents).toBeNull();
     expect(cmd(1).input.TransactItems[0].Update.ExpressionAttributeValues[":fee"]).toBe(0);
   });
-  it("editing something else works even after the term has ended", async () => {
+  it("editing something else works even after the term has ended, and leaves the term alone", async () => {
     send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, membershipExpiresAt: "2020-01-01T00:00:00.000Z" })).mockResolvedValueOnce({});
     expect((await call(updateOrg, { orgId: "o1" }, { description: "New text" })).statusCode).toBe(200);
+    const update = cmd(1).input.TransactItems[0].Update;
+    expect(update.UpdateExpression).not.toContain("#term");
+    expect(update.ExpressionAttributeNames).not.toHaveProperty("#term");
+  });
+  it("the first end date opens a term and lists the org for the expiry sweeper (TERMENDS / end)", async () => {
+    ok();
+    await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 25000, membershipExpiresAt: FUTURE });
+    const update = cmd(1).input.TransactItems[0].Update;
+    expect(update.UpdateExpression).toContain("#term = :term, #g3pk = :g3pk, #g3sk = :ends");
+    expect(update.UpdateExpression).not.toContain("REMOVE");
+    expect(update.ExpressionAttributeNames).toMatchObject({ "#term": "termId", "#g3pk": "GSI3PK", "#g3sk": "GSI3SK" });
+    expect(update.ExpressionAttributeValues[":term"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(update.ExpressionAttributeValues[":g3pk"]).toBe("TERMENDS");
+  });
+  it("a new date while the term runs keeps its id (paid members follow); after it ended, a new term opens", async () => {
+    const later = new Date(Date.now() + 120 * 86_400_000).toISOString();
+    send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: FUTURE })).mockResolvedValueOnce({});
+    await call(updateOrg, { orgId: "o1" }, { membershipExpiresAt: later });
+    expect(cmd(1).input.TransactItems[0].Update.ExpressionAttributeValues[":term"]).toBe("t2");
+    send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: "2020-01-01T00:00:00.000Z" })).mockResolvedValueOnce({});
+    await call(updateOrg, { orgId: "o1" }, { membershipExpiresAt: later });
+    expect(cmd(3).input.TransactItems[0].Update.ExpressionAttributeValues[":term"]).not.toBe("t2");
+  });
+  it("clearing the date in a free org ends the term and takes the org off the index", async () => {
+    send.mockResolvedValueOnce(org({ termId: "t2", membershipExpiresAt: FUTURE })).mockResolvedValueOnce({});
+    expect((await call(updateOrg, { orgId: "o1" }, { membershipExpiresAt: null })).statusCode).toBe(200);
+    const update = cmd(1).input.TransactItems[0].Update;
+    expect(update.UpdateExpression).toMatch(/ REMOVE #term, #g3pk, #g3sk$/);
+    expect(update.ExpressionAttributeValues).not.toHaveProperty(":term");
+  });
+});
+
+describe("renew-membership", () => {
+  const member = (over: Record<string, unknown> = {}) => ({ Item: { status: "approved", joinedTermId: "t1", ...over } });
+  const org = (over: Record<string, unknown> = {}) => ({ Item: { status: "active", termId: "t2", membershipExpiresAt: FUTURE, ...over } });
+
+  it("a member of last term joins the new free term (member + org check in one transaction)", async () => {
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(org()).mockResolvedValueOnce({});
+    const res = await call(renew, { orgId: "o1" });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ orgId: "o1", termId: "t2", membershipEndsAt: FUTURE });
+    expect(cmd(0).input).toMatchObject({ Key: { PK: "ORG#o1", SK: "MEMBER#officer1" }, ConsistentRead: true });
+    const [m, o] = cmd(2).input.TransactItems;
+    expect(m.Update.ExpressionAttributeValues[":termId"]).toBe("t2");
+    expect(o.ConditionCheck.Key).toEqual({ PK: "ORG#o1", SK: "META" });
+  });
+  it("refuses with the reason: a term with a fee (pay instead), no open term, already joined, not a member", async () => {
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(org({ membershipFeeCents: 25000 }));
+    expect(await call(renew, { orgId: "o1" })).toMatchObject({ statusCode: 409, body: expect.stringContaining("pay it to renew") });
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(org({ membershipExpiresAt: "2020-01-01T00:00:00.000Z" }));
+    expect(await call(renew, { orgId: "o1" })).toMatchObject({ statusCode: 409, body: expect.stringContaining("no open term") });
+    send.mockResolvedValueOnce(member({ joinedTermId: "t2" })).mockResolvedValueOnce(org());
+    expect(await call(renew, { orgId: "o1" })).toMatchObject({ statusCode: 409, body: expect.stringContaining("already a member") });
+    send.mockResolvedValueOnce({}).mockResolvedValueOnce(org());
+    expect((await call(renew, { orgId: "o1" })).statusCode).toBe(404);
+    expect(send).toHaveBeenCalledTimes(8); // reads only: nothing was written
+  });
+  it("a change between the reads and the write (double click, the term or the fee changed) is a 409", async () => {
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(org()).mockRejectedValueOnce(canceled());
+    expect(await call(renew, { orgId: "o1" })).toMatchObject({ statusCode: 409, body: expect.stringContaining("reload") });
   });
 });
 

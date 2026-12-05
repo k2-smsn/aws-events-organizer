@@ -18,7 +18,7 @@ export type NotificationKind =
   | "membership_approved"
   | "membership_rejected"
   | "event_reminder"
-  | "membership_expired";
+  | "membership_ended";
 
 export type NotificationText = { kind: NotificationKind; title: string; body: string };
 
@@ -108,12 +108,13 @@ export const eventReminderText = (eventTitle: string | undefined, startsAt: stri
   body: `Reminder: ${eventTitle || "your event"} starts ${formatManila(startsAt)} (Philippine time).`,
 });
 
-// The hourly sweeper's note when a member's PAID term has ended (12a). Only a paid term that ran out gets it: not a refunded
-// one, and not a member who never paid. The org name is read best effort.
-export const membershipExpiredText = (orgName: string | undefined): NotificationText => ({
-  kind: "membership_expired",
-  title: "Membership expired",
-  body: `Your membership in ${orgName || "the org"} has expired. You can renew it on the org's page once the next term is open.`,
+// The hourly sweeper's note when the org's membership term has ended (12a), for everyone who was a member at that point: every
+// approved member of a free term, the members who paid for a term with a fee. The next term may be free or paid, so the
+// wording does not say which. The org name comes with the sweeper's read.
+export const membershipEndedText = (orgName: string | undefined): NotificationText => ({
+  kind: "membership_ended",
+  title: "Membership ended",
+  body: `Your membership in ${orgName || "the org"} has ended. Check the org's page when the next term opens.`,
 });
 
 // Unix seconds, for the table's TTL attribute.

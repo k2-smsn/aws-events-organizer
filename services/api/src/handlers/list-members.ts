@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { MEMBER_PREFIX, ROLE_PREFIX, orgPk } from "../lib/keys";
+import { paidUntil } from "../lib/membership";
 import { getOrgAccess } from "../lib/org-access";
 import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE } from "../lib/permissions";
 
@@ -57,6 +58,7 @@ export const handler = async (event: ApiEvent) => {
   }
 
   const members = items.filter((i) => String(i.SK).startsWith(MEMBER_PREFIX));
+  const org = items.find((i) => i.SK === "META");
   const roleTitle = (m: Record<string, any>) => (m.roleId ? (titles.get(m.roleId) ?? null) : null);
 
   if (!canReview) {
@@ -80,8 +82,9 @@ export const handler = async (event: ApiEvent) => {
       roleTitle: roleTitle(m),
       appliedAt: m.appliedAt,
       decidedAt: m.decidedAt ?? null,
-      // The membership fee: paid up until (null = no expiry), and whether an officer may still refund the last fee.
-      expiresAt: m.expiresAt ?? null,
+      // The membership fee: paid up until (the current term's end if they paid for it, else null), and whether an officer
+      // may still refund the last fee.
+      expiresAt: paidUntil(m, org),
       canRefundFee: Boolean(m.lastPaymentId) && !m.refundRequestedAt,
       refundRequested: Boolean(m.refundRequestedAt),
     }));

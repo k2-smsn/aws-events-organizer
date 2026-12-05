@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { eventGsi1, eventGsi1Sk, holdGsi3, holdPk, memberTermGsi3 } from "../src/lib/keys";
-import { activeOrgIds, isActiveMember } from "../src/lib/membership";
+import { eventGsi1, eventGsi1Sk, holdGsi3, holdPk, termEndGsi3 } from "../src/lib/keys";
+import { activeOrgIds, feeOf, isActiveMember, paidCurrentTerm, paidUntil, renewRefusal, termRunning, termToJoin } from "../src/lib/membership";
 import { decodeCursor, encodeCursor, parseListQuery } from "../src/lib/paging";
 import { availableTickets, effectivePrice, lowestPrice } from "../src/lib/pricing";
 
@@ -11,7 +11,7 @@ vi.mock("../src/lib/db", () => ({
   ddb: { send: vi.fn(async () => pages.queue.shift()) },
 }));
 import { ddb } from "../src/lib/db";
-import { collectEvents, toCard } from "../src/lib/event-view";
+import { collectEvents, loadActiveOrgIds, toCard } from "../src/lib/event-view";
 
 const NOW = "2030-01-01T00:00:00.000Z";
 const SOON = "2030-01-10T00:00:00.000Z";
@@ -71,23 +71,117 @@ describe("availableTickets", () => {
   });
 });
 
-describe("isActiveMember / activeOrgIds", () => {
-  it("counts only approved members whose expiry is missing or in the future", () => {
-    expect(isActiveMember({ status: "approved" }, NOW)).toBe(true);
-    expect(isActiveMember({ status: "approved", expiresAt: SOON }, NOW)).toBe(true);
-    expect(isActiveMember({ status: "approved", expiresAt: LATER }, NOW)).toBe(false);
-    expect(isActiveMember({ status: "approved", expiresAt: NOW }, NOW)).toBe(false);
-    expect(isActiveMember({ status: "pending" }, NOW)).toBe(false);
-    expect(isActiveMember({ status: "rejected" }, NOW)).toBe(false);
-    expect(isActiveMember(undefined, NOW)).toBe(false);
+describe("feeOf", () => {
+  it("is the org's fee, or 0 when there is none", () => {
+    expect(feeOf({ membershipFeeCents: 25000 })).toBe(25000);
+    for (const o of [{}, { membershipFeeCents: null }, { membershipFeeCents: "x" }, { membershipFeeCents: 0 }]) expect(feeOf(o)).toBe(0);
   });
-  it("lists the org ids of active memberships", () => {
+});
+
+describe("paidCurrentTerm", () => {
+  const org = (over: Record<string, unknown> = {}) => ({ membershipFeeCents: 25000, termId: "t2", ...over });
+  const member = (over: Record<string, unknown> = {}) => ({ status: "approved", ...over });
+  it("is true only for the org's current term id", () => {
+    expect(paidCurrentTerm(member({ paidTermId: "t2" }), org())).toBe(true);
+    expect(paidCurrentTerm(member({ paidTermId: "t1" }), org())).toBe(false);
+    expect(paidCurrentTerm(member(), org({ termId: undefined }))).toBe(false);
+  });
+});
+
+describe("isActiveMember / paidUntil / activeOrgIds / termToJoin / renewRefusal", () => {
+  const open = { orgId: "f", status: "active" }; // free, no end date: no terms at all
+  const freeTerm = { orgId: "f", status: "active", termId: "t2", membershipExpiresAt: SOON };
+  const paid = { orgId: "p", status: "active", membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: SOON };
+  const approved = (over: Record<string, unknown> = {}) => ({ status: "approved", ...over });
+
+  it("an org with no end date has no terms: every approved member counts", () => {
+    expect(isActiveMember(approved(), open, NOW)).toBe(true);
+    expect(isActiveMember(approved({ paidTermId: "old", joinedTermId: "old" }), open, NOW)).toBe(true);
+  });
+  it("a free term: only the members who JOINED it (approval or Renew), while it runs", () => {
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), freeTerm, NOW)).toBe(true);
+    expect(isActiveMember(approved({ joinedTermId: "t1" }), freeTerm, NOW)).toBe(false); // last term's member: must renew
+    expect(isActiveMember(approved(), freeTerm, NOW)).toBe(false);
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), { ...freeTerm, membershipExpiresAt: NOW }, NOW)).toBe(false); // ended
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), { ...freeTerm, membershipExpiresAt: LATER }, NOW)).toBe(false);
+  });
+  it("a term with a fee: joined AND paid", () => {
+    expect(isActiveMember(approved({ joinedTermId: "t2", paidTermId: "t2" }), paid, NOW)).toBe(true);
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), paid, NOW)).toBe(false); // approved, awaiting payment
+    expect(isActiveMember(approved({ joinedTermId: "t1", paidTermId: "t1" }), paid, NOW)).toBe(false); // last term's payer
+    expect(isActiveMember(approved({ joinedTermId: "t2", paidTermId: "t2" }), { ...paid, membershipExpiresAt: NOW }, NOW)).toBe(false);
+  });
+  it("a fee dropped mid-term: everyone who joined this term counts; a fee added mid-term: only payers do", () => {
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), { ...paid, membershipFeeCents: 0 }, NOW)).toBe(true);
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), { ...freeTerm, membershipFeeCents: 25000 }, NOW)).toBe(false);
+  });
+  it("an org with an end date but no termId (set before terms) counts nobody until its date is saved again", () => {
+    expect(isActiveMember(approved({ joinedTermId: "t2" }), { ...freeTerm, termId: undefined }, NOW)).toBe(false);
+  });
+  it("termRunning: no end date, or an end still ahead", () => {
+    expect(termRunning({}, NOW)).toBe(true);
+    expect(termRunning({ membershipExpiresAt: SOON }, NOW)).toBe(true);
+    expect(termRunning({ membershipExpiresAt: NOW }, NOW)).toBe(false);
+  });
+  it("pending, rejected, a missing member or a missing org never count", () => {
+    expect(isActiveMember({ status: "pending" }, open, NOW)).toBe(false);
+    expect(isActiveMember({ status: "rejected" }, open, NOW)).toBe(false);
+    expect(isActiveMember(undefined, open, NOW)).toBe(false);
+    expect(isActiveMember(approved(), undefined, NOW)).toBe(false);
+  });
+  it("paidUntil is the current term's end for a member who paid for it, else null", () => {
+    expect(paidUntil(approved({ paidTermId: "t2" }), paid)).toBe(SOON);
+    expect(paidUntil(approved({ paidTermId: "t1" }), paid)).toBeNull();
+    expect(paidUntil(approved({ paidTermId: "t2" }), { ...paid, membershipFeeCents: 0 })).toBeNull(); // free now: no paid-up date
+    expect(paidUntil(approved(), undefined)).toBeNull();
+  });
+  it("lists the org ids of active memberships, each judged by its own org", () => {
     const items = [
-      { orgId: "a", status: "approved" },
-      { orgId: "b", status: "pending" },
-      { orgId: "c", status: "approved", expiresAt: LATER },
+      { orgId: "f", status: "approved" },
+      { orgId: "p", status: "approved", joinedTermId: "t2", paidTermId: "t2" },
+      { orgId: "q", status: "approved" }, // its org was not read
+      { orgId: "f", status: "pending" },
     ];
-    expect([...activeOrgIds(items, NOW)]).toEqual(["a"]);
+    const orgs = new Map<string, Record<string, unknown>>([["f", open], ["p", paid]]);
+    expect([...activeOrgIds(items, orgs, NOW)]).toEqual(["f", "p"]);
+  });
+  it("termToJoin: an approval joins the running term, and none when there is no term or it has ended", () => {
+    expect(termToJoin(freeTerm, NOW)).toBe("t2");
+    expect(termToJoin(paid, NOW)).toBe("t2");
+    expect(termToJoin(open, NOW)).toBeUndefined();
+    expect(termToJoin({ ...freeTerm, membershipExpiresAt: LATER }, NOW)).toBeUndefined();
+    expect(termToJoin({ ...freeTerm, termId: undefined }, NOW)).toBeUndefined();
+  });
+  it("renewRefusal: Renew is for an approved member of a running FREE term they have not joined", () => {
+    expect(renewRefusal(approved({ joinedTermId: "t1" }), freeTerm, NOW)).toBeNull();
+    expect(renewRefusal(approved(), freeTerm, NOW)).toBeNull(); // approved before terms existed
+    expect(renewRefusal(undefined, freeTerm, NOW)).toEqual({ status: 404, error: "You are not a member of this org" });
+    expect(renewRefusal(approved(), undefined, NOW)).toMatchObject({ status: 404 });
+    expect(renewRefusal(approved(), { ...freeTerm, status: "inactive" }, NOW)).toMatchObject({ status: 404 });
+    expect(renewRefusal({ status: "pending" }, freeTerm, NOW)).toMatchObject({ status: 409, error: expect.stringContaining("not been approved") });
+    expect(renewRefusal(approved(), paid, NOW)).toMatchObject({ status: 409, error: expect.stringContaining("pay it to renew") });
+    expect(renewRefusal(approved(), open, NOW)).toMatchObject({ status: 409, error: expect.stringContaining("no open term") });
+    expect(renewRefusal(approved(), { ...freeTerm, membershipExpiresAt: LATER }, NOW)).toMatchObject({ error: expect.stringContaining("no open term") });
+    expect(renewRefusal(approved({ joinedTermId: "t2" }), freeTerm, NOW)).toMatchObject({ status: 409, error: expect.stringContaining("already a member") });
+  });
+});
+
+describe("loadActiveOrgIds", () => {
+  const send = ddb.send as unknown as ReturnType<typeof vi.fn>;
+  it("no approved membership: one query and no org read", async () => {
+    send.mockClear();
+    pages.queue.push({ Items: [{ orgId: "a", status: "pending" }] });
+    expect([...(await loadActiveOrgIds("u1", NOW))]).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("reads the fee and term of the approved memberships' orgs in one BatchGet and judges each by its org", async () => {
+    send.mockClear();
+    pages.queue.push({ Items: [{ orgId: "f", status: "approved" }, { orgId: "p", status: "approved" }, { orgId: "x", status: "rejected" }] });
+    pages.queue.push({ Responses: { "test-table": [{ orgId: "f" }, { orgId: "p", membershipFeeCents: 25000, termId: "t", membershipExpiresAt: SOON }] } } as never);
+    expect([...(await loadActiveOrgIds("u1", NOW))]).toEqual(["f"]); // p charges a fee and u1 has not paid this term
+    const batch = send.mock.calls[1]![0].input.RequestItems["test-table"];
+    expect(batch.Keys).toEqual([{ PK: "ORG#f", SK: "META" }, { PK: "ORG#p", SK: "META" }]);
+    expect(batch.ProjectionExpression).toBe("orgId, #fee, #term, #ends");
   });
 });
 
@@ -124,7 +218,7 @@ describe("keys", () => {
   it("hold keys: GSI3 partition per event, sort key = expiry", () => {
     expect(holdPk("e1")).toBe("HOLD#e1");
     expect(holdGsi3("e1", SOON)).toEqual({ GSI3PK: "HOLD#e1", GSI3SK: SOON });
-    expect(memberTermGsi3(SOON)).toEqual({ GSI3PK: "MEMBERTERMS", GSI3SK: SOON }); // a partition of its own, apart from the holds
+    expect(termEndGsi3(SOON)).toEqual({ GSI3PK: "TERMENDS", GSI3SK: SOON }); // a partition of its own, apart from the holds
   });
 });
 
