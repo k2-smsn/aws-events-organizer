@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionError, orgTabs, roleFormError, settingsChanges, settingsForm, tabOf } from "../src/lib/org-page";
+import { actionError, canRemoveMember, orgTabs, refundConfirmText, removeConfirmText, roleFormError, settingsChanges, settingsForm, tabOf } from "../src/lib/org-page";
 
 const member = (permissions: string[], isDirector = false) => ({ status: "approved" as const, permissions, isDirector });
 
@@ -70,4 +70,34 @@ describe("roleFormError", () => {
     expect(roleFormError("x".repeat(41), ["members.review"])).toBe("The title must be 2 to 40 characters.");
   });
   it("refuses no permissions", () => expect(roleFormError("Treasurer", [])).toBe("Choose at least one permission."));
+});
+
+describe("canRemoveMember (Step 12c, the same rule as the API)", () => {
+  const reviewer = { canReview: true, isDirector: false };
+  const director = { canReview: true, isDirector: true };
+  const plain = { canReview: false, isDirector: false };
+  it("a reviewer removes a plain approved member; a viewer without members.review never sees the button", () => {
+    expect(canRemoveMember({ status: "approved", roleId: null }, reviewer)).toBe(true);
+    expect(canRemoveMember({ status: "approved", roleId: null }, plain)).toBe(false);
+  });
+  it("a member who holds a custom role: the Director only", () => {
+    expect(canRemoveMember({ status: "approved", roleId: "r1" }, reviewer)).toBe(false);
+    expect(canRemoveMember({ status: "approved", roleId: "r1" }, director)).toBe(true);
+  });
+  it("never the Director, never a member who is not approved", () => {
+    expect(canRemoveMember({ status: "approved", roleId: "director" }, director)).toBe(false);
+    for (const status of ["pending", "rejected", "removed"] as const) expect(canRemoveMember({ status, roleId: null }, director), status).toBe(false);
+  });
+});
+
+describe("confirm texts", () => {
+  it("removing says what happens: access goes, no automatic refund, tickets stay, may apply again", () => {
+    expect(removeConfirmText("Ana Reyes")).toBe(
+      "Remove Ana Reyes from the org? They lose member access at once. Their fee is not refunded automatically and tickets they already have stay. They can apply again.",
+    );
+  });
+  it("a refund ends the membership only of an approved member", () => {
+    expect(refundConfirmText({ name: "Ana", status: "approved" })).toBe("Refund Ana's last membership fee? Their membership ends when the refund goes through.");
+    expect(refundConfirmText({ name: "Ana", status: "removed" })).toBe("Refund Ana's last membership fee?");
+  });
 });

@@ -28,7 +28,7 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
   );
   if (!member.Item) return null;
 
-  // Pending or rejected members have no org permissions, whatever their roleId says.
+  // Pending, rejected or removed members have no org permissions, whatever their roleId says.
   if (member.Item.status !== "approved") {
     return { approved: false, roleId: null, isDirector: false, permissions: [] };
   }

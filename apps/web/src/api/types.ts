@@ -138,10 +138,13 @@ export type MembershipCheckoutResult = { checkoutUrl: string };
 
 export type OrgList = { orgs: Org[] };
 
+// A membership's status. removed = an officer removed an approved member (Step 12c); like rejected, they may apply again.
+export type MemberStatus = "pending" | "approved" | "rejected" | "removed";
+
 export type Membership = {
   orgId: string;
   orgName: string | null;
-  status: "pending" | "approved" | "rejected";
+  status: MemberStatus;
   appliedAt: string;
   decidedAt: string | null;
   roleId: string | null;
@@ -183,9 +186,10 @@ export type MemberRow = {
   roleId: string | null;
   roleTitle: string | null;
   email?: string;
-  status?: "pending" | "approved" | "rejected";
+  status?: MemberStatus;
   appliedAt?: string;
   decidedAt?: string | null;
+  removedAt?: string | null;
   expiresAt?: string | null; // membership fee paid up until (null = no expiry)
   canRefundFee?: boolean;
   refundRequested?: boolean;

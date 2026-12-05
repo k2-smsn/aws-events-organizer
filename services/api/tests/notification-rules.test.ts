@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipEndedText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
+  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipEndedText, membershipRemovedText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
 } from "../src/lib/notification-rules";
 
 const ID = "2030-01-01T00:00:00.000Z-0a1b2c3d";
@@ -129,6 +129,15 @@ describe("membershipEndedText", () => {
   });
   it("reads well without the org name", () => {
     expect(membershipEndedText(undefined).body).toBe("Your membership in the org has ended. Check the org's page when the next term opens.");
+  });
+});
+
+describe("membershipRemovedText", () => {
+  it("names the org and gives no reason", () => {
+    expect(membershipRemovedText("Chess Club")).toEqual({ kind: "membership_removed", title: "Membership removed", body: "You were removed from Chess Club." });
+  });
+  it("reads well without the org name", () => {
+    expect(membershipRemovedText(undefined).body).toBe("You were removed from the org.");
   });
 });
 

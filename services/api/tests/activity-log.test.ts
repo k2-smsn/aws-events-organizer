@@ -125,6 +125,7 @@ describe("reading", () => {
   it("sentences name who did it and to what; missing names still read well", () => {
     expect(logText({ action: "member.approved", actorName: "Ben Cruz", targetName: "Ana Reyes" })).toBe("Ben Cruz approved Ana Reyes's application.");
     expect(logText({ action: "event.recalled", targetName: "Gala" })).toBe("Someone recalled the event Gala.");
+    expect(logText({ action: "member.removed", actorName: "Ben Cruz", targetName: "Ana Reyes" })).toBe("Ben Cruz removed Ana Reyes from the org.");
     expect(logText({ action: "role.deleted", actorName: "Ben" })).toBe("Ben deleted the role (unnamed).");
     expect(logText({ action: "something.new", actorName: "Ben" })).toBe("Ben did something.new.");
   });

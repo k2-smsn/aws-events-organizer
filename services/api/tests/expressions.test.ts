@@ -12,7 +12,7 @@ import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/notification-items";
 import { ticketConfirmedText } from "../src/lib/notification-rules";
 import { needsRefundItems } from "../src/lib/payment-items";
-import { decideMembershipItems, renewItems } from "../src/lib/membership-items";
+import { applyPut, decideMembershipItems, REMOVE_ITEM, removeMemberItems, renewItems } from "../src/lib/membership-items";
 import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
 import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } from "../src/lib/membership-expiry-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
@@ -247,6 +247,22 @@ describe("reserved words", () => {
     for (const { expressions, names } of parts) {
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+
+describe("Step 12c: applying again and removing a member", () => {
+  it("use no bare reserved word and no unused alias", () => {
+    const parts = [
+      applyPut({ orgId: "o", userId: "u", name: "n", email: "e", now: "n", previous: { status: "removed", lastPaymentId: "p", refundRequestedAt: "r" } }),
+      applyPut({ orgId: "o", userId: "u", name: "n", email: "e", now: "n", previous: { status: "rejected" } }),
+      removeMemberItems({ orgId: "o", userId: "u", roleId: "r", by: "b", now: "n" })[REMOVE_ITEM.member]!.Update,
+      removeMemberItems({ orgId: "o", userId: "u", roleId: null, by: "b", now: "n" })[REMOVE_ITEM.member]!.Update,
+    ] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = expressionsOf(part);
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
     }
   });
 });

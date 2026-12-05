@@ -120,6 +120,17 @@ export const useDecideMembership = (orgId: string) => {
   });
 };
 
+// DELETE /orgs/{orgId}/members/{userId}: remove an approved member (members.review; one who holds a role: the Director only).
+// The member's item stays as "removed"; they may apply again.
+export const useRemoveMember = (orgId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}`), { method: "DELETE" }),
+    onError: (err) => reloadPermissionsOn403(queryClient, err),
+    onSettled: () => refreshOrgPeople(queryClient, orgId),
+  });
+};
+
 // POST /orgs/{orgId}/members/{userId}/refund: refund a member's last membership fee (members.review). The membership ends
 // when PayMongo accepts the refund, a few minutes later.
 export const useRefundMemberFee = (orgId: string) => {
