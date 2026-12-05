@@ -222,3 +222,25 @@ export const useImageChange = (base: string, refresh: QueryKey[]) => {
     onSettled: () => Promise.all(refresh.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 };
+
+// ---- Admin ----
+
+// POST /orgs (admin only).
+export const useCreateOrg = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: unknown) => apiFetch<{ orgId: string }>("/orgs", { method: "POST", body }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["orgs"] }),
+  });
+};
+
+// PUT /orgs/{orgId}/director {email} (admin only). The admin may name themselves, so their own memberships reload too.
+export const useSetDirector = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orgId, email }: { orgId: string; email: string }) =>
+      apiFetch<{ changed: boolean }>(orgPath(orgId, "/director"), { method: "PUT", body: { email } }),
+    onSettled: (_data, _err, vars) =>
+      Promise.all([queryClient.invalidateQueries({ queryKey: ["memberships"] }), queryClient.invalidateQueries({ queryKey: ["members", vars.orgId] })]),
+  });
+};

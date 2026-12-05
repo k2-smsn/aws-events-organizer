@@ -196,3 +196,6 @@ export type MemberList = { members: MemberRow[] };
 export type Role = { roleId: string; title: string; permissions: string[]; createdAt: string; updatedAt?: string };
 export type PermissionInfo = { id: string; label: string; description: string };
 export type RoleList = { roles: Role[]; availablePermissions: PermissionInfo[] };
+
+// GET /me: who the token belongs to, and the global groups ("admin" sees the admin page).
+export type Me = { userId: string; groups: string[] };
