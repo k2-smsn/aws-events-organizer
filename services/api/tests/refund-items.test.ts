@@ -148,13 +148,22 @@ describe("recording a refund", () => {
     expect(ok.ConditionExpression).toBe("#status = :refunded OR #status = :failed");
   });
   it("a MEMBERSHIP fee: payment refunded and the term ends now, only if it is still the member's last payment", () => {
-    const items = membershipRefundedItems({ ...base, orgId: "o1", userId: "u1" });
-    expect(items).toHaveLength(2);
+    const items = membershipRefundedItems({ ...base, orgId: "o1", userId: "u1", amountCents: 25000, orgName: "Chess Club" });
+    expect(items).toHaveLength(3);
     expect(upd(items[MEMBERSHIP_FINALIZE_ITEM.payment]).ConditionExpression).toBe("#status = :refunding");
     const member = upd(items[MEMBERSHIP_FINALIZE_ITEM.member]);
     expect(member.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
     expect(member.UpdateExpression).toBe("REMOVE #paidTerm, #last, #requested"); // no paid term: not active, and no "ended" note later
     expect(member.ConditionExpression).toBe("#last = :paymentId");
+    // 12e: the student is told the fee went back
+    expect(items[MEMBERSHIP_FINALIZE_ITEM.note]!.Put!.Item).toMatchObject({
+      PK: "USER#u1",
+      kind: "fee_refund_sent",
+      body: "Your membership fee of PHP 250.00 for Chess Club was refunded. It can take a few days to show in your account.",
+      orgId: "o1",
+    });
+    const unnamed = membershipRefundedItems({ ...base, orgId: "o1", userId: "u1", amountCents: 25000 });
+    expect(unnamed[MEMBERSHIP_FINALIZE_ITEM.note]!.Put!.Item!.body).toContain("for the org was refunded");
   });
   it("kindOf: only an explicit 'sale' or 'membership' counts; an older flagged payment is an orphan", () => {
     expect(kindOf({ refundKind: "sale" })).toBe("sale");
@@ -176,7 +185,7 @@ describe("every refund expression aliases DynamoDB reserved words", () => {
       paymentIdFoundUpdate({ paymentId: "p", paymongoPaymentId: "pay_1", now: NOW }),
       refundErrorNote({ paymentId: "p", message: "m", now: NOW }),
       refundStatusUpdate({ paymentId: "p", refundStatus: "failed", now: NOW }),
-      ...membershipRefundedItems({ paymentId: "p", orgId: "o", userId: "u", refundId: "r", refundStatus: "pending", now: NOW }).map((i) => i.Update as UpdateInput),
+      ...membershipRefundedItems({ paymentId: "p", orgId: "o", userId: "u", amountCents: 100, refundId: "r", refundStatus: "pending", now: NOW }).flatMap((i) => (i.Update ? [i.Update as UpdateInput] : [])),
     ];
     for (const part of all) {
       for (const key of ["UpdateExpression", "ConditionExpression"] as const) {

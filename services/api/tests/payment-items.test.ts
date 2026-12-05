@@ -48,8 +48,8 @@ describe("transaction items", () => {
   it("confirm: leaves out the pay id and session id when the event did not carry them", () => {
     const bare = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
     const pay = bare[0]!.Update!;
-    expect(pay.UpdateExpression).toBe("SET #status = :paid, #paidAt = :now, #updatedAt = :now");
-    expect(Object.keys(pay.ExpressionAttributeValues!).sort()).toEqual([":now", ":paid", ":pending"]);
+    expect(pay.UpdateExpression).toBe("SET #status = :paid, #paidAt = :now, #updatedAt = :now, #gsi3pk = :gsi3pk, #gsi3sk = :gsi3sk");
+    expect(Object.keys(pay.ExpressionAttributeValues!).sort()).toEqual([":gsi3pk", ":gsi3sk", ":now", ":paid", ":pending"]);
   });
 
   it("confirmFailure: names the first thing that went wrong", () => {
@@ -64,7 +64,7 @@ describe("transaction items", () => {
   });
 
   it("needsRefundUpdate: flags a pending payment and lists it on the sparse GSI1", () => {
-    const u = needsRefundUpdate({ paymentId: "p1", reason: "no_hold", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
+    const u = needsRefundUpdate({ paymentId: "p1", userId: "u1", reason: "no_hold", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
     const gsi = needsRefundGsi1(NOW, "p1");
     expect(u.Key).toEqual(paymentKey("p1"));
     expect(u.ConditionExpression).toBe("#status = :pending");
@@ -73,8 +73,8 @@ describe("transaction items", () => {
   });
 
   it("needsRefundItems: the same flag plus the student's note, in one transaction", () => {
-    const flag = { paymentId: "p1", reason: "no_hold" as const, paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW };
-    const items = needsRefundItems({ ...flag, userId: "u1", eventId: "e1", eventTitle: "Gala" });
+    const flag = { paymentId: "p1", userId: "u1", reason: "no_hold" as const, paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW };
+    const items = needsRefundItems({ ...flag, eventId: "e1", eventTitle: "Gala" });
     expect(items).toHaveLength(2);
     expect(items[NEEDS_REFUND_ITEM.payment].Update).toEqual(needsRefundUpdate(flag));
     expect(items[NEEDS_REFUND_ITEM.note].Put!.Item).toMatchObject({
@@ -84,7 +84,7 @@ describe("transaction items", () => {
       eventId: "e1",
       createdAt: NOW,
     });
-    const bare = needsRefundItems({ ...flag, reason: "counters", userId: "u1", eventId: "e1" });
+    const bare = needsRefundItems({ ...flag, reason: "counters", eventId: "e1" });
     expect(bare[NEEDS_REFUND_ITEM.note].Put!.Item!.body).toBe("We could not confirm your ticket for the event, so your payment is being refunded.");
   });
 
@@ -93,7 +93,7 @@ describe("transaction items", () => {
       ...start.map((i) => i.Put ?? i.Update),
       ...confirm.map((i) => i.Update ?? i.ConditionCheck ?? i.Put),
       sessionSavedUpdate({ paymentId: "p", sessionId: "s", checkoutUrl: "u", now: NOW }),
-      needsRefundUpdate({ paymentId: "p", reason: "counters", paymongoPaymentId: null, checkoutSessionId: null, now: NOW }),
+      needsRefundUpdate({ paymentId: "p", userId: "u", reason: "counters", paymongoPaymentId: null, checkoutSessionId: null, now: NOW }),
       extraPaymentUpdate({ paymentId: "p", paymongoPaymentId: "pay_2", now: NOW }),
     ];
     for (const part of all) {
@@ -109,7 +109,7 @@ describe("PayMongo's pay_ id becomes a lookup key", () => {
   it("confirm and needs-refund both store GSI2 PAYID#<pay_id> so a refund update can find the payment", () => {
     const confirm = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: "pay_1", checkoutSessionId: null, now: NOW })[0]!.Update!;
     expect(confirm.ExpressionAttributeValues).toMatchObject({ ":gsi2pk": "PAYID#pay_1", ":gsi2sk": "PAYMENT" });
-    const flagged = needsRefundUpdate({ paymentId: "p1", reason: "no_hold", paymongoPaymentId: "pay_1", checkoutSessionId: null, now: NOW });
+    const flagged = needsRefundUpdate({ paymentId: "p1", userId: "u1", reason: "no_hold", paymongoPaymentId: "pay_1", checkoutSessionId: null, now: NOW });
     expect(flagged.ExpressionAttributeValues).toMatchObject({ ":gsi2pk": "PAYID#pay_1", ":gsi2sk": "PAYMENT" });
   });
   it("no pay_ id, no lookup key", () => {
@@ -118,9 +118,23 @@ describe("PayMongo's pay_ id becomes a lookup key", () => {
   });
 });
 
+describe("the student's payment history (12e)", () => {
+  it("a paid payment and a payment flagged for a refund on arrival are both listed under MYPAY#userId, by arrival time", () => {
+    const paid = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: null, checkoutSessionId: null, now: NOW })[0]!.Update!;
+    expect(paid.ExpressionAttributeValues).toMatchObject({ ":gsi3pk": "MYPAY#u1", ":gsi3sk": `${NOW}#p1` });
+    expect(paid.UpdateExpression).toContain("#gsi3pk = :gsi3pk, #gsi3sk = :gsi3sk");
+    const flagged = needsRefundUpdate({ paymentId: "p1", userId: "u1", reason: "no_hold", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
+    expect(flagged.ExpressionAttributeValues).toMatchObject({ ":gsi3pk": "MYPAY#u1", ":gsi3sk": `${NOW}#p1` });
+  });
+  it("a ticket payment gets no refund window of its own (the ticket has it)", () => {
+    const paid = confirmItems({ paymentId: "p1", eventId: "e1", userId: "u1", tierId: "t1", paymongoPaymentId: null, checkoutSessionId: null, now: NOW })[0]!.Update!;
+    expect(paid.UpdateExpression).not.toContain("#until");
+  });
+});
+
 describe("refundFlagParts", () => {
   it("an orphan payment (late or wrong amount) is flagged as an 'orphan'", () => {
-    const u = needsRefundUpdate({ paymentId: "p1", reason: "no_hold", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
+    const u = needsRefundUpdate({ paymentId: "p1", userId: "u1", reason: "no_hold", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
     expect(u.ExpressionAttributeValues).toMatchObject({ ":kind": "orphan", ":reason": "no_hold" });
   });
   it("lists the payment on the sparse GSI1 partition, oldest first", () => {

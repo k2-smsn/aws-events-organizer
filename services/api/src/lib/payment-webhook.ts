@@ -37,12 +37,12 @@ const noteDuplicate = async (payment: Item, paid: PaidEvent, now: string): Promi
 // The payment is flagged for a refund. A TICKET payment is flagged together with the student's note that it is being refunded
 // (one transaction); a membership payment is flagged alone.
 const flagForRefund = async (payment: Item, paid: PaidEvent, reason: RefundReason, eventTitle: string | undefined, now: string): Promise<PaidOutcome> => {
-  const flag = { paymentId: paid.paymentRef, reason, paymongoPaymentId: paid.paymongoPaymentId, checkoutSessionId: paid.checkoutSessionId, now };
+  const flag = { paymentId: paid.paymentRef, userId: payment.userId as string, reason, paymongoPaymentId: paid.paymongoPaymentId, checkoutSessionId: paid.checkoutSessionId, now };
   try {
     if (purposeOf(payment) === "membership") {
       await ddb.send(new UpdateCommand(needsRefundUpdate(flag)));
     } else {
-      const items = needsRefundItems({ ...flag, userId: payment.userId as string, eventId: payment.eventId as string, ...(eventTitle !== undefined && { eventTitle }) });
+      const items = needsRefundItems({ ...flag, eventId: payment.eventId as string, ...(eventTitle !== undefined && { eventTitle }) });
       await ddb.send(new TransactWriteCommand({ TransactItems: items }));
     }
   } catch (err) {
@@ -92,6 +92,7 @@ const membershipFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
     orgId: payment.orgId as string,
     userId: payment.userId as string,
     termId: payment.termId as string,
+    termEndsAt: payment.termEndsAt as string,
     paymongoPaymentId: paid.paymongoPaymentId,
     checkoutSessionId: paid.checkoutSessionId,
     now,

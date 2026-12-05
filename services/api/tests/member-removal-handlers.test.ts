@@ -1,17 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Step 12c: removing a member, applying again afterwards, and the officers' list of removed members, called as API Gateway
-// would call them. DynamoDB, the permission check and the best-effort org name are replaced.
+// would call them. DynamoDB, the permission check, the best-effort org name and the refund queue are replaced.
 const send = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());
 const getOrgAccess = vi.hoisted(() => vi.fn());
 const readOrgName = vi.hoisted(() => vi.fn());
+const enqueueRefunds = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/db")>()),
   ddb: { send },
 }));
 vi.mock("../src/lib/org-access", () => ({ requireOrgAccess, getOrgAccess }));
 vi.mock("../src/lib/org-name", () => ({ readOrgName }));
+vi.mock("../src/lib/refund-queue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/refund-queue")>()),
+  enqueueRefunds,
+}));
 import { handler as removeMember } from "../src/handlers/remove-member";
 import { handler as apply } from "../src/handlers/apply-to-org";
 import { handler as listMembers } from "../src/handlers/list-members";
@@ -36,6 +41,8 @@ beforeEach(() => {
   requireOrgAccess.mockReset().mockResolvedValue(OFFICER);
   getOrgAccess.mockReset();
   readOrgName.mockReset().mockResolvedValue("Chess Club");
+  enqueueRefunds.mockReset().mockResolvedValue([]);
+  process.env.REFUND_QUEUE_URL = "https://sqs/queue";
 });
 
 describe("remove-member", () => {
@@ -45,7 +52,7 @@ describe("remove-member", () => {
     send.mockResolvedValueOnce(member()).mockResolvedValueOnce({});
     const res = await call(removeMember, P);
     expect(res.statusCode).toBe(200);
-    expect(bodyOf(res)).toEqual({ orgId: "o1", userId: "ana", status: "removed" });
+    expect(bodyOf(res)).toEqual({ orgId: "o1", userId: "ana", status: "removed", feeRefunded: false });
     expect(requireOrgAccess).toHaveBeenCalledWith("o1", "ben", "members.review");
     expect(cmd(0).input).toMatchObject({ Key: { PK: "ORG#o1", SK: "MEMBER#ana" }, ConsistentRead: true });
     const [m, note, log] = cmd(1).input.TransactItems;
@@ -54,6 +61,51 @@ describe("remove-member", () => {
     expect(note.Put.Item).toMatchObject({ PK: "USER#ana", kind: "membership_removed", title: "Membership removed", body: "You were removed from Chess Club." });
     expect(log.Put.Item).toMatchObject({ PK: "ORGLOG#o1", action: "member.removed", actorId: "ben", actorName: "Ben Cruz", userId: "ana", targetName: "Ana Reyes", subject: "MEMBER#ana" });
     expect(log.Put.Item).not.toHaveProperty("details");
+    expect(enqueueRefunds).not.toHaveBeenCalled();
+  });
+  describe("12e: the fee and its 28-day window", () => {
+    const SOON = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const fee = (over: Record<string, unknown> = {}) => ({ Item: { paymentId: "p1", purpose: "membership", status: "paid", amountCents: 25000, refundableUntil: SOON, ...over } });
+
+    it("removed inside the window: the fee is refunded in the same transaction, the note says so, the log keeps it, the refund is queued", async () => {
+      send.mockResolvedValueOnce(member({ lastPaymentId: "p1" })).mockResolvedValueOnce(fee()).mockResolvedValueOnce({});
+      const res = await call(removeMember, P);
+      expect(res.statusCode).toBe(200);
+      expect(bodyOf(res).feeRefunded).toBe(true);
+      expect(cmd(1).input).toMatchObject({ Key: { PK: "PAYMENT#p1", SK: "META" }, ConsistentRead: true });
+      const [m, note, pay, log] = cmd(2).input.TransactItems;
+      expect(m.Update.ConditionExpression).toBe("#s = :approved AND attribute_not_exists(#role) AND #last = :paymentId AND attribute_not_exists(#requested)");
+      expect(note.Put.Item.body).toBe("You were removed from Chess Club. Your membership fee of PHP 250.00 will be refunded.");
+      expect(pay.Update.Key).toEqual({ PK: "PAYMENT#p1", SK: "META" });
+      expect(pay.Update.ExpressionAttributeValues).toMatchObject({ ":reason": "member_removed", ":kind": "membership" });
+      expect(log.Put.Item.details).toEqual({ refundedPaymentId: "p1", refundCents: 25000 });
+      expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p1"]);
+    });
+    it("after the window, a fee from before 12e, or a refund already asked for: removed without a refund", async () => {
+      for (const [m, f] of [
+        [member({ lastPaymentId: "p1" }), fee({ refundableUntil: "2020-01-01T00:00:00.000Z" })],
+        [member({ lastPaymentId: "p1" }), fee({ refundableUntil: undefined })],
+        [member({ lastPaymentId: "p1", refundRequestedAt: "x" }), fee({ status: "needs_refund" })],
+      ]) {
+        send.mockReset();
+        send.mockResolvedValueOnce(m).mockResolvedValueOnce(f).mockResolvedValueOnce({});
+        const res = await call(removeMember, P);
+        expect([res.statusCode, bodyOf(res).feeRefunded]).toEqual([200, false]);
+        expect(cmd(2).input.TransactItems).toHaveLength(3); // member, note, log
+      }
+      expect(enqueueRefunds).not.toHaveBeenCalled();
+    });
+    it("a window that closes between the read and the write (the payment condition fails) is a 409, nothing queued", async () => {
+      send.mockResolvedValueOnce(member({ lastPaymentId: "p1" })).mockResolvedValueOnce(fee()).mockRejectedValueOnce(canceled(["None", "None", "ConditionalCheckFailed", "None"]));
+      expect((await call(removeMember, P)).statusCode).toBe(409);
+      expect(enqueueRefunds).not.toHaveBeenCalled();
+    });
+    it("a queue that fails does not fail the removal: the sweeper queues it", async () => {
+      enqueueRefunds.mockRejectedValueOnce(new Error("sqs down"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      send.mockResolvedValueOnce(member({ lastPaymentId: "p1" })).mockResolvedValueOnce(fee()).mockResolvedValueOnce({});
+      expect((await call(removeMember, P)).statusCode).toBe(200);
+    });
   });
   it("the Director removes a member who holds a custom role; the write re-checks that role and the log keeps it", async () => {
     requireOrgAccess.mockResolvedValueOnce(DIRECTOR);
@@ -159,12 +211,13 @@ describe("list-members ?status=removed", () => {
     { SK: "MEMBER#cid", userId: "cid", name: "Cid", email: "c@x", status: "approved", appliedAt: "1" },
   ];
 
-  it("officers see removed members with when they were removed, and whether the last fee can be refunded", async () => {
+  it("officers see removed members with when they were removed, and whether a fee refund is still on its way", async () => {
     getOrgAccess.mockResolvedValueOnce({ approved: true, permissions: ["members.review"] });
     send.mockResolvedValueOnce({ Items: items });
     const res = await call(listMembers, { orgId: "o1" }, { status: "removed" });
     expect(res.statusCode).toBe(200);
-    expect(bodyOf(res).members).toEqual([expect.objectContaining({ userId: "ana", status: "removed", removedAt: "3", canRefundFee: true, roleId: null })]);
+    expect(bodyOf(res).members).toEqual([expect.objectContaining({ userId: "ana", status: "removed", removedAt: "3", refundRequested: false, roleId: null })]);
+    expect(bodyOf(res).members[0]).not.toHaveProperty("canRefundFee");
   });
   it("a plain member's roster leaves removed members out, and may not ask for them", async () => {
     getOrgAccess.mockResolvedValueOnce({ approved: true, permissions: [] });

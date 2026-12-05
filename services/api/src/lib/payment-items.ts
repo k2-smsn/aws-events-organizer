@@ -1,7 +1,7 @@
 import type { UpdateCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
-import { eventMetaKey, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import { eventMetaKey, myPaymentGsi3, needsRefundGsi1, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
 import { noteItem } from "./notification-items";
 import { paymentRefundingText, ticketConfirmedText } from "./notification-rules";
 import type { RefundKind, RefundReason, RequestedRefundReason } from "./payment-rules";
@@ -29,6 +29,17 @@ const paymongoIdParts = (p: { paymongoPaymentId: string | null; checkoutSessionI
     values[":sessionId"] = p.checkoutSessionId;
   }
   return { sets, names, values };
+};
+
+// The money of this payment arrived (12e): the GSI3 keys that list it in the student's payment history (keys.ts myPaymentGsi3),
+// as extra SET clauses. Shared by the paid update and by the flag of a payment that arrived but must be refunded at once.
+const arrivedParts = (p: { paymentId: string; userId: string; now: string }) => {
+  const history = myPaymentGsi3(p.userId, p.now, p.paymentId);
+  return {
+    sets: ["#gsi3pk = :gsi3pk", "#gsi3sk = :gsi3sk"],
+    names: { "#gsi3pk": "GSI3PK", "#gsi3sk": "GSI3SK" } as Record<string, string>,
+    values: { ":gsi3pk": history.GSI3PK, ":gsi3sk": history.GSI3SK } as Record<string, unknown>,
+  };
 };
 
 // ---- Starting a payment ----
@@ -112,16 +123,26 @@ export type ConfirmParams = {
 };
 
 // A pending payment becomes paid (a second delivery of the same webhook fails the condition, which is how duplicates are
-// spotted). Shared by every kind of payment: it records PayMongo's ids and, with the pay_ id, the GSI2 lookup key.
-export const paymentPaidUpdate = (p: { paymentId: string; paymongoPaymentId: string | null; checkoutSessionId: string | null; now: string }): UpdateInput => {
+// spotted). Shared by every kind of payment: it records PayMongo's ids and, with the pay_ id, the GSI2 lookup key, and lists
+// the payment in the student's history (GSI3). A membership fee also gets the end of its refund window (refundableUntil, 12e).
+export const paymentPaidUpdate = (p: {
+  paymentId: string;
+  userId: string;
+  paymongoPaymentId: string | null;
+  checkoutSessionId: string | null;
+  refundableUntil?: string;
+  now: string;
+}): UpdateInput => {
   const ids = paymongoIdParts(p);
+  const arrived = arrivedParts(p);
+  const until = p.refundableUntil !== undefined;
   return {
     TableName: TABLE,
     Key: paymentKey(p.paymentId),
-    UpdateExpression: `SET ${["#status = :paid", "#paidAt = :now", "#updatedAt = :now", ...ids.sets].join(", ")}`,
+    UpdateExpression: `SET ${["#status = :paid", "#paidAt = :now", "#updatedAt = :now", ...ids.sets, ...arrived.sets, ...(until ? ["#until = :until"] : [])].join(", ")}`,
     ConditionExpression: "#status = :pending",
-    ExpressionAttributeNames: { "#status": "status", "#paidAt": "paidAt", "#updatedAt": "updatedAt", ...ids.names },
-    ExpressionAttributeValues: { ":paid": "paid", ":pending": "pending", ":now": p.now, ...ids.values },
+    ExpressionAttributeNames: { "#status": "status", "#paidAt": "paidAt", "#updatedAt": "updatedAt", ...ids.names, ...arrived.names, ...(until && { "#until": "refundableUntil" }) },
+    ExpressionAttributeValues: { ":paid": "paid", ":pending": "pending", ":now": p.now, ...ids.values, ...arrived.values, ...(until && { ":until": p.refundableUntil }) },
   };
 };
 
@@ -214,9 +235,11 @@ export const refundFlagParts = (p: { paymentId: string; reason: RefundReason | R
 
 // The payment is real money we hold but cannot give a ticket for (the hold was released or expired before the payment
 // arrived, the event was recalled, ...). It is flagged for the refund step: status needs_refund, with the sparse GSI1 keys
-// that list such payments oldest first. Only a still-pending payment can be flagged.
+// that list such payments oldest first. Only a still-pending payment can be flagged. The money did arrive, so the payment is
+// also listed in the student's history (GSI3), where it shows as being refunded.
 export const needsRefundUpdate = (p: {
   paymentId: string;
+  userId: string;
   reason: RefundReason;
   paymongoPaymentId: string | null;
   checkoutSessionId: string | null;
@@ -224,13 +247,14 @@ export const needsRefundUpdate = (p: {
 }): UpdateInput => {
   const flag = refundFlagParts({ paymentId: p.paymentId, reason: p.reason, kind: "orphan", now: p.now });
   const ids = paymongoIdParts(p);
+  const arrived = arrivedParts(p);
   return {
     TableName: TABLE,
     Key: paymentKey(p.paymentId),
-    UpdateExpression: `SET ${[...flag.sets, ...ids.sets].join(", ")}`,
+    UpdateExpression: `SET ${[...flag.sets, ...ids.sets, ...arrived.sets].join(", ")}`,
     ConditionExpression: "#status = :pending",
-    ExpressionAttributeNames: { ...flag.names, ...ids.names },
-    ExpressionAttributeValues: { ...flag.values, ":pending": "pending", ...ids.values },
+    ExpressionAttributeNames: { ...flag.names, ...ids.names, ...arrived.names },
+    ExpressionAttributeValues: { ...flag.values, ":pending": "pending", ...ids.values, ...arrived.values },
   };
 };
 

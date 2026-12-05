@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { paymentKey } from "../src/lib/keys";
 import type { UpdateInput } from "../src/lib/ddb-types";
 import {
-  applyPut, DECIDE_ITEM, decideMembershipItems, REMOVE_ITEM, removeMemberItems, RENEW_ITEM, renewItems, MEMBERSHIP_CONFIRM_ITEM, MEMBERSHIP_REFUND_ITEM, membershipConfirmFailure, membershipConfirmItems, membershipRefundItems, START_MEMBERSHIP_ITEM,
+  applyPut, DECIDE_ITEM, decideMembershipItems, REMOVE_ITEM, removeMemberItems, RENEW_ITEM, renewItems, MEMBERSHIP_CONFIRM_ITEM, membershipConfirmFailure, membershipConfirmItems, feePaymentFlag, SELF_REFUND_ITEM, selfRefundItems, START_MEMBERSHIP_ITEM,
   startMembershipPaymentItems,
 } from "../src/lib/membership-items";
 import { unaliasedReserved } from "./reserved-words";
@@ -29,7 +29,7 @@ describe("startMembershipPaymentItems", () => {
 });
 
 describe("membershipConfirmItems", () => {
-  const items = membershipConfirmItems({ paymentId: "p1", orgId: "o1", userId: "u1", termId: "t2", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
+  const items = membershipConfirmItems({ paymentId: "p1", orgId: "o1", userId: "u1", termId: "t2", termEndsAt: "2030-06-01T00:00:00.000Z", paymongoPaymentId: "pay_1", checkoutSessionId: "cs_1", now: NOW });
 
   it("keeps the three items in the order MEMBERSHIP_CONFIRM_ITEM names", () => {
     expect(items).toHaveLength(3);
@@ -41,6 +41,15 @@ describe("membershipConfirmItems", () => {
     const p = upd(items[0]);
     expect(p.ConditionExpression).toBe("#status = :pending");
     expect(p.ExpressionAttributeValues).toMatchObject({ ":paid": "paid", ":pmPaymentId": "pay_1", ":gsi2pk": "PAYID#pay_1" });
+  });
+  it("payment (12e): listed in the student's history and given its refund window, 28 days after paying", () => {
+    const p = upd(items[0]);
+    expect(p.ExpressionAttributeValues).toMatchObject({ ":gsi3pk": "MYPAY#u1", ":gsi3sk": `${NOW}#p1`, ":until": "2030-01-29T00:10:00.000Z" });
+    expect(p.ExpressionAttributeNames).toMatchObject({ "#until": "refundableUntil", "#gsi3pk": "GSI3PK" });
+  });
+  it("payment (12e): the window never runs past the end of the term paid for", () => {
+    const late = membershipConfirmItems({ paymentId: "p1", orgId: "o1", userId: "u1", termId: "t2", termEndsAt: "2030-01-10T00:00:00.000Z", paymongoPaymentId: null, checkoutSessionId: null, now: NOW });
+    expect(upd(late[0]).ExpressionAttributeValues[":until"]).toBe("2030-01-10T00:00:00.000Z");
   });
   it("member: only an approved member of THIS payment joins and pays the term, and the link is removed", () => {
     const m = upd(items[1]);
@@ -64,15 +73,23 @@ describe("membershipConfirmItems", () => {
   });
 });
 
-describe("membershipRefundItems", () => {
-  const items = membershipRefundItems({ orgId: "o1", userId: "u1", paymentId: "p1", now: NOW });
-  it("flags the payment as a membership refund and marks the member's request, once", () => {
+describe("selfRefundItems (12e)", () => {
+  const items = selfRefundItems({ orgId: "o1", userId: "u1", paymentId: "p1", now: NOW });
+  it("flags the paid fee for a membership refund, only while its window is open", () => {
     expect(items).toHaveLength(2);
-    const pay = upd(items[MEMBERSHIP_REFUND_ITEM.payment]);
-    expect(pay.ConditionExpression).toBe("#status = :paid");
-    expect(pay.ExpressionAttributeValues).toMatchObject({ ":needs": "needs_refund", ":kind": "membership", ":reason": "membership_refund", ":gsi1pk": "PAYMENTS#needs_refund" });
-    const member = upd(items[MEMBERSHIP_REFUND_ITEM.member]);
-    expect(member.ConditionExpression).toBe("#last = :paymentId AND attribute_not_exists(#requested)");
+    const pay = upd(items[SELF_REFUND_ITEM.payment]);
+    expect(pay.Key).toEqual(paymentKey("p1"));
+    expect(pay.ConditionExpression).toBe("#status = :paid AND #until >= :now");
+    expect(pay.ExpressionAttributeValues).toMatchObject({ ":needs": "needs_refund", ":kind": "membership", ":reason": "membership_refund", ":gsi1pk": "PAYMENTS#needs_refund", ":now": NOW });
+  });
+  it("marks the request on a still-approved member whose LAST fee this is, once", () => {
+    const member = upd(items[SELF_REFUND_ITEM.member]);
+    expect(member.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
+    expect(member.UpdateExpression).toBe("SET #requested = :now");
+    expect(member.ConditionExpression).toBe("#s = :approved AND #last = :paymentId AND attribute_not_exists(#requested)");
+  });
+  it("feePaymentFlag: a removal uses the reason member_removed", () => {
+    expect(feePaymentFlag({ paymentId: "p1", reason: "member_removed", now: NOW }).ExpressionAttributeValues).toMatchObject({ ":reason": "member_removed" });
   });
 });
 
@@ -188,6 +205,19 @@ describe("removeMemberItems", () => {
     expect(m.ConditionExpression).toBe("#s = :approved AND #role = :role");
     expect(m.ExpressionAttributeValues[":role"]).toBe("r1");
   });
+  it("inside the fee's window (12e): the fee is refunded in the same transaction, and the note says so", () => {
+    const withRefund = removeMemberItems({ orgId: "o1", userId: "u1", roleId: null, by: "ben", now: NOW, orgName: "Chess Club", refund: { paymentId: "p1", amountCents: 25000 } });
+    expect(withRefund).toHaveLength(3);
+    const m = upd(withRefund[REMOVE_ITEM.member]);
+    expect(m.UpdateExpression).toBe("SET #s = :removed, #at = :now, #by = :by, #requested = :now REMOVE #role");
+    expect(m.ConditionExpression).toBe("#s = :approved AND attribute_not_exists(#role) AND #last = :paymentId AND attribute_not_exists(#requested)");
+    expect(m.ExpressionAttributeValues[":paymentId"]).toBe("p1");
+    expect(withRefund[REMOVE_ITEM.note]!.Put!.Item!.body).toBe("You were removed from Chess Club. Your membership fee of PHP 250.00 will be refunded.");
+    const pay = upd(withRefund[REMOVE_ITEM.payment]);
+    expect(pay.Key).toEqual(paymentKey("p1"));
+    expect(pay.ConditionExpression).toBe("#status = :paid AND #until >= :now");
+    expect(pay.ExpressionAttributeValues).toMatchObject({ ":reason": "member_removed", ":kind": "membership" });
+  });
 });
 
 describe("every membership expression aliases DynamoDB reserved words", () => {
@@ -195,8 +225,9 @@ describe("every membership expression aliases DynamoDB reserved words", () => {
   it("has no bare reserved word", () => {
     const all: UpdateInput[] = [
       ...startMembershipPaymentItems({ paymentId: "p", orgId: "o", userId: "u", amountCents: 2000, termId: "t", termEndsAt: NOW, now: NOW }).map((i) => (i.Put ?? i.Update) as UpdateInput),
-      ...membershipConfirmItems({ paymentId: "p", orgId: "o", userId: "u", termId: "t", paymongoPaymentId: "pay_1", checkoutSessionId: "cs", now: NOW }).map((i) => (i.Update ?? i.ConditionCheck) as UpdateInput),
-      ...membershipRefundItems({ orgId: "o", userId: "u", paymentId: "p", now: NOW }).map((i) => i.Update as UpdateInput),
+      ...membershipConfirmItems({ paymentId: "p", orgId: "o", userId: "u", termId: "t", termEndsAt: NOW, paymongoPaymentId: "pay_1", checkoutSessionId: "cs", now: NOW }).map((i) => (i.Update ?? i.ConditionCheck) as UpdateInput),
+      ...selfRefundItems({ orgId: "o", userId: "u", paymentId: "p", now: NOW }).map((i) => i.Update as UpdateInput),
+      ...removeMemberItems({ orgId: "o", userId: "u", roleId: "r", by: "x", now: NOW, refund: { paymentId: "p", amountCents: 2000 } }).flatMap((i) => (i.Update ? [i.Update as UpdateInput] : [])),
       upd(decideMembershipItems({ orgId: "o", userId: "u", status: "approved", by: "x", now: NOW, feeDue: true, termId: "t" })[DECIDE_ITEM.member]),
       ...renewItems({ orgId: "o", userId: "u", termId: "t", now: NOW }).map((i) => (i.Update ?? i.ConditionCheck) as UpdateInput),
     ];

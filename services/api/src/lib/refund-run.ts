@@ -1,6 +1,7 @@
 import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "./db";
 import { readEventTitle } from "./event-title";
+import { readOrgName } from "./org-name";
 import { paymentKey } from "./keys";
 import { createRefund, fetchSessionPaymentId, isAlreadyRefunded } from "./paymongo-api";
 import type { TransactItem } from "./ddb-types";
@@ -18,7 +19,8 @@ type CreateRefund = typeof createRefund;
 type LookupPaymentId = typeof fetchSessionPaymentId;
 
 // The transaction that records a refund on our side, by what the payment was for (see refund-items.ts for each).
-const finalizeItems = (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string, eventTitle: string | undefined): TransactItem[] => {
+// `name` is what the student's note names: the event's title for a sale, the org's name for a membership fee (best effort).
+const finalizeItems = (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string, name: string | undefined): TransactItem[] => {
   const base = { paymentId: payment.paymentId as string, ...refund, now };
   switch (kindOf(payment)) {
     case "sale":
@@ -28,10 +30,16 @@ const finalizeItems = (payment: Item, refund: { refundId: string | null; refundS
         userId: payment.userId as string,
         tierId: payment.tierId as string,
         amountCents: payment.amountCents as number,
-        ...(eventTitle !== undefined && { eventTitle }),
+        ...(name !== undefined && { eventTitle: name }),
       });
     case "membership":
-      return membershipRefundedItems({ ...base, orgId: payment.orgId as string, userId: payment.userId as string });
+      return membershipRefundedItems({
+        ...base,
+        orgId: payment.orgId as string,
+        userId: payment.userId as string,
+        amountCents: payment.amountCents as number,
+        ...(name !== undefined && { orgName: name }),
+      });
     default:
       return paymentOnlyRefundedItems(base);
   }
@@ -43,10 +51,12 @@ const finalizeItems = (payment: Item, refund: { refundId: string | null; refundS
 // logged for a person.
 const finalize = async (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): Promise<void> => {
   const paymentId = payment.paymentId as string;
-  // A sale also gives the student a "refund sent" note, which names the event (read best effort).
-  const eventTitle = kindOf(payment) === "sale" ? await readEventTitle(payment.eventId as string) : undefined;
+  // A sale and a membership fee also give the student a "refund sent" note, which names the event or the org (read best effort).
+  const kind = kindOf(payment);
+  const name =
+    kind === "sale" ? await readEventTitle(payment.eventId as string) : kind === "membership" ? await readOrgName(payment.orgId as string) : undefined;
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: finalizeItems(payment, refund, now, eventTitle) }));
+    await ddb.send(new TransactWriteCommand({ TransactItems: finalizeItems(payment, refund, now, name) }));
     if (kindOf(payment) === "sale") {
       try {
         await syncSoldOut(payment.eventId as string);
@@ -119,7 +129,7 @@ export const processRefund = async (
     const { refundId, status } = await create(secretKey, {
       paymongoPaymentId,
       amountCents: payment.amountCents as number,
-      note: `ticket refund (${String(payment.refundReason ?? "refund")})`,
+      note: `${kindOf(payment) === "membership" ? "membership fee" : "ticket"} refund (${String(payment.refundReason ?? "refund")})`,
     });
     if (status === "failed") {
       await ddb.send(new UpdateCommand(refundFailedUpdate({ paymentId, reason: "PayMongo reported the refund as failed", now, refundId, refundStatus: status })));

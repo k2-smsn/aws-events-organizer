@@ -8,6 +8,7 @@ import { InboxPage } from "./pages/InboxPage";
 import { MyTicketsPage } from "./pages/MyTicketsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OrgsPage } from "./pages/OrgsPage";
+import { PaymentsPage } from "./pages/PaymentsPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SignUpPage } from "./pages/SignUpPage";
 
@@ -30,6 +31,7 @@ const App = () => (
           <Route path="/" element={<EventsPage />} />
           <Route path="/events/:eventId" element={<EventDetailPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
+          <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/orgs" element={<OrgsPage />} />

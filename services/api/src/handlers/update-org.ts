@@ -9,7 +9,7 @@ import { json } from "../lib/http";
 import { normalizeName, orgMetaKey, orgNameKey, termEndGsi3 } from "../lib/keys";
 import { mediaUrl } from "../lib/media-url";
 import { feeOf } from "../lib/membership";
-import { feeSettingsError, termAfterEdit } from "../lib/membership-fee";
+import { feeLockError, feeSettingsError, termAfterEdit } from "../lib/membership-fee";
 import { requireOrgAccess } from "../lib/org-access";
 import { orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
@@ -80,6 +80,11 @@ export const handler = async (event: ApiEvent) => {
   if (sentFee !== undefined || sentEnds !== undefined) {
     const problem = feeSettingsError(feeCents, endsAt, now);
     if (problem) return json(400, { error: problem });
+  }
+  // The fee is fixed while a term runs (12e).
+  if (sentFee !== undefined) {
+    const locked = feeLockError(org.Item, feeCents, now);
+    if (locked) return json(409, { error: locked });
   }
 
   // Build the update from only the fields that were sent.

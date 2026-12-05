@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipEndedText, membershipRemovedText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
+  eventRecalledText, eventReminderText, formatManila, formatPhp, membershipDecidedText, membershipEndedText, membershipRemovedText, feeRefundSentText, isNotificationId, notificationTtl, NOTIFICATION_TTL_DAYS, parseMarkReadBody, paymentRefundingText, refundSentText, ticketCancelledText, ticketConfirmedText, toNotificationRow,
 } from "../src/lib/notification-rules";
 
 const ID = "2030-01-01T00:00:00.000Z-0a1b2c3d";
@@ -138,6 +138,20 @@ describe("membershipRemovedText", () => {
   });
   it("reads well without the org name", () => {
     expect(membershipRemovedText(undefined).body).toBe("You were removed from the org.");
+  });
+  it("12e: removed inside the fee's window, it also says the fee is coming back", () => {
+    expect(membershipRemovedText("Chess Club", 25000).body).toBe("You were removed from Chess Club. Your membership fee of PHP 250.00 will be refunded.");
+  });
+});
+
+describe("feeRefundSentText (12e)", () => {
+  it("names the amount and the org, and reads well without the name", () => {
+    expect(feeRefundSentText("Chess Club", 25000)).toEqual({
+      kind: "fee_refund_sent",
+      title: "Fee refund sent",
+      body: "Your membership fee of PHP 250.00 for Chess Club was refunded. It can take a few days to show in your account.",
+    });
+    expect(feeRefundSentText(undefined, 2000).body).toContain("PHP 20.00 for the org");
   });
 });
 

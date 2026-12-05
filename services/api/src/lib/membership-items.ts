@@ -1,6 +1,7 @@
 import type { PutCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
+import { feeRefundableUntil } from "./fee-refund";
 import { memberGsi1, memberKey, orgMetaKey, paymentKey } from "./keys";
 import { staleBefore } from "./membership-fee";
 import { noteItem } from "./notification-items";
@@ -95,26 +96,55 @@ export const applyPut = (p: { orgId: string; userId: string; name: unknown; emai
 
 // ---- Removing a member (12c) ----
 
-export const REMOVE_ITEM = { member: 0, note: 1 } as const;
+export const REMOVE_ITEM = { member: 0, note: 1, payment: 2 } as const;
 
 // An officer removes an approved member. The item stays as the record (status removed, when, by whom); the role goes, so a later
 // re-approval never brings back officer powers. The member and the student's note are written together (the handler adds the
-// activity log entry as a third item).
-//   0 member: still approved and still holding the role that was read (none = still none)
-//   1 note:   "You were removed from X." with the org name when it could be read
-export const removeMemberItems = (p: { orgId: string; userId: string; roleId: string | null; by: string; now: string; orgName?: string }): TransactItem[] => [
-  {
-    Update: {
-      TableName: TABLE,
-      Key: memberKey(p.orgId, p.userId),
-      UpdateExpression: "SET #s = :removed, #at = :now, #by = :by REMOVE #role",
-      ConditionExpression: `#s = :approved AND ${p.roleId ? "#role = :role" : "attribute_not_exists(#role)"}`,
-      ExpressionAttributeNames: { "#s": "status", "#at": "removedAt", "#by": "removedBy", "#role": "roleId" },
-      ExpressionAttributeValues: { ":removed": "removed", ":approved": "approved", ":now": p.now, ":by": p.by, ...(p.roleId && { ":role": p.roleId }) },
+// activity log entry after them). Removed inside the 28-day window of their fee (lib/fee-refund.ts removalRefundsFee), the
+// member also gets the fee back (12e): `refund` names that fee.
+//   0 member:  still approved and still holding the role that was read (none = still none); with a refund also: this fee is
+//              still their last one and no refund was asked for yet, and the request is noted (refundRequestedAt)
+//   1 note:    "You were removed from X." with the org name when it could be read (and the refund with its amount)
+//   2 payment: (with a refund only) paid and inside its window -> needs_refund (kind membership, reason member_removed)
+export const removeMemberItems = (p: {
+  orgId: string;
+  userId: string;
+  roleId: string | null;
+  by: string;
+  now: string;
+  orgName?: string;
+  refund?: { paymentId: string; amountCents: number };
+}): TransactItem[] => {
+  const refund = p.refund;
+  const conditions = ["#s = :approved", p.roleId ? "#role = :role" : "attribute_not_exists(#role)", ...(refund ? ["#last = :paymentId", "attribute_not_exists(#requested)"] : [])];
+  return [
+    {
+      Update: {
+        TableName: TABLE,
+        Key: memberKey(p.orgId, p.userId),
+        UpdateExpression: `SET #s = :removed, #at = :now, #by = :by${refund ? ", #requested = :now" : ""} REMOVE #role`,
+        ConditionExpression: conditions.join(" AND "),
+        ExpressionAttributeNames: {
+          "#s": "status",
+          "#at": "removedAt",
+          "#by": "removedBy",
+          "#role": "roleId",
+          ...(refund && { "#last": "lastPaymentId", "#requested": "refundRequestedAt" }),
+        },
+        ExpressionAttributeValues: {
+          ":removed": "removed",
+          ":approved": "approved",
+          ":now": p.now,
+          ":by": p.by,
+          ...(p.roleId && { ":role": p.roleId }),
+          ...(refund && { ":paymentId": refund.paymentId }),
+        },
+      },
     },
-  },
-  noteItem({ userId: p.userId, now: p.now, text: membershipRemovedText(p.orgName), refs: { orgId: p.orgId } }),
-];
+    noteItem({ userId: p.userId, now: p.now, text: membershipRemovedText(p.orgName, refund?.amountCents), refs: { orgId: p.orgId } }),
+    ...(refund ? [{ Update: feePaymentFlag({ paymentId: refund.paymentId, reason: "member_removed", now: p.now }) }] : []),
+  ];
+};
 
 // ---- Starting a payment ----
 
@@ -170,7 +200,8 @@ export const startMembershipPaymentItems = (p: {
 export const MEMBERSHIP_CONFIRM_ITEM = { payment: 0, member: 1, org: 2 } as const;
 
 // The member has paid for the term, the payment becomes paid. All three or none:
-//   0 payment: pending -> paid (duplicates fail here)
+//   0 payment: pending -> paid (duplicates fail here), with the end of its refund window (lib/fee-refund.ts: 28 days, at most
+//              until the term ends)
 //   1 member:  still approved and still THIS payment's membership: paying joins the term that was charged and pays for it
 //              (joinedTermId and paidTermId), lastPaymentId remembered (it is what an officer can refund), the pending link removed
 //   2 org:     ConditionCheck that the org is still active AND still runs that term (a payment that arrives after a new term
@@ -180,11 +211,12 @@ export const membershipConfirmItems = (p: {
   orgId: string;
   userId: string;
   termId: string;
+  termEndsAt: string;
   paymongoPaymentId: string | null;
   checkoutSessionId: string | null;
   now: string;
 }): TransactItem[] => [
-  { Update: paymentPaidUpdate(p) },
+  { Update: paymentPaidUpdate({ ...p, refundableUntil: feeRefundableUntil(p.now, p.termEndsAt) }) },
   {
     Update: {
       TableName: TABLE,
@@ -255,35 +287,39 @@ export const renewItems = (p: { orgId: string; userId: string; termId: string; n
   },
 ];
 
-// ---- An officer refunds the fee ----
+// ---- Refunding the fee (12e) ----
 
-export const MEMBERSHIP_REFUND_ITEM = { payment: 0, member: 1 } as const;
-
-// The fee payment is flagged for a full refund and the member notes that a refund was asked for (so it cannot be asked twice).
-// The membership stays active until PayMongo accepts the refund (refund-items.ts finishes it).
-//   0 payment: paid -> needs_refund (kind membership)
-//   1 member:  only the member's LAST fee payment, and only once
-export const membershipRefundItems = (p: { orgId: string; userId: string; paymentId: string; now: string }): TransactItem[] => {
-  const flag = refundFlagParts({ paymentId: p.paymentId, reason: "membership_refund", kind: "membership", now: p.now });
-  const payment: UpdateInput = {
+// A paid fee inside its refund window is flagged for a full refund (kind membership). Shared by the student's own refund and by
+// a removal inside the window. The window is checked here, in the write, not only by the handler's read.
+export const feePaymentFlag = (p: { paymentId: string; reason: "membership_refund" | "member_removed"; now: string }): UpdateInput => {
+  const flag = refundFlagParts({ paymentId: p.paymentId, reason: p.reason, kind: "membership", now: p.now });
+  return {
     TableName: TABLE,
     Key: paymentKey(p.paymentId),
     UpdateExpression: `SET ${flag.sets.join(", ")}`,
-    ConditionExpression: "#status = :paid",
-    ExpressionAttributeNames: flag.names,
+    ConditionExpression: "#status = :paid AND #until >= :now",
+    ExpressionAttributeNames: { ...flag.names, "#until": "refundableUntil" },
     ExpressionAttributeValues: { ...flag.values, ":paid": "paid" },
   };
-  return [
-    { Update: payment },
-    {
-      Update: {
-        TableName: TABLE,
-        Key: memberKey(p.orgId, p.userId),
-        UpdateExpression: "SET #requested = :now",
-        ConditionExpression: "#last = :paymentId AND attribute_not_exists(#requested)",
-        ExpressionAttributeNames: { "#requested": "refundRequestedAt", "#last": "lastPaymentId" },
-        ExpressionAttributeValues: { ":now": p.now, ":paymentId": p.paymentId },
-      },
-    },
-  ];
 };
+
+export const SELF_REFUND_ITEM = { payment: 0, member: 1 } as const;
+
+// The student takes their fee back inside its window (lib/fee-refund.ts). Both or none:
+//   0 payment: paid and inside its window -> needs_refund (reason membership_refund)
+//   1 member:  still approved, this fee is still their LAST one, and no refund was asked for yet. The request is noted
+//              (refundRequestedAt), which ends the paid membership at once (lib/membership.ts feePaid); PayMongo's acceptance
+//              finishes it later (refund-items.ts).
+export const selfRefundItems = (p: { orgId: string; userId: string; paymentId: string; now: string }): TransactItem[] => [
+  { Update: feePaymentFlag({ paymentId: p.paymentId, reason: "membership_refund", now: p.now }) },
+  {
+    Update: {
+      TableName: TABLE,
+      Key: memberKey(p.orgId, p.userId),
+      UpdateExpression: "SET #requested = :now",
+      ConditionExpression: "#s = :approved AND #last = :paymentId AND attribute_not_exists(#requested)",
+      ExpressionAttributeNames: { "#s": "status", "#requested": "refundRequestedAt", "#last": "lastPaymentId" },
+      ExpressionAttributeValues: { ":approved": "approved", ":now": p.now, ":paymentId": p.paymentId },
+    },
+  },
+];

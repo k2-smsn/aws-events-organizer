@@ -1,31 +1,29 @@
-import { useRefundMemberFee, useRemoveMember, useSetMemberRole } from "../../api/mutations";
+import { useRemoveMember, useSetMemberRole } from "../../api/mutations";
 import { useOrgMembers, useRoles } from "../../api/queries";
 import type { MemberRow, Role } from "../../api/types";
 import { Badge, ErrorBox, inputClass, secondaryButton, Spinner } from "../../components/ui";
 import { errorMessage, formatDateTime } from "../../lib/format";
-import { actionError, canRemoveMember, refundConfirmText, removeConfirmText } from "../../lib/org-page";
+import { actionError, canRemoveMember, removeConfirmText } from "../../lib/org-page";
 
 type Props = { orgId: string; canReview: boolean; isDirector: boolean };
 
-// The approved members. Everyone sees names and roles; a reviewer also sees emails, fee dates and can refund a member's
-// last fee and remove a plain member; the Director can give or take away a custom role (never the Director's own) and remove a
+// The approved members. Everyone sees names and roles; a reviewer also sees emails and fee dates and can remove a plain member
+// (officers do not refund fees: 12e); the Director can give or take away a custom role (never the Director's own) and remove a
 // member who holds one.
 export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
   // A reviewer asks for the approved ones only (their full list also holds applicants); a plain member gets the roster.
   const members = useOrgMembers(orgId, canReview ? "approved" : null);
   const roles = useRoles(orgId, isDirector);
   const setRole = useSetMemberRole(orgId);
-  const refund = useRefundMemberFee(orgId);
   const remove = useRemoveMember(orgId);
 
   if (members.isPending || (isDirector && roles.isPending)) return <Spinner />;
   if (members.error) return <ErrorBox>{errorMessage(members.error)}</ErrorBox>;
   const list = members.data.members;
-  const actionFailed = setRole.error ?? refund.error ?? remove.error;
+  const actionFailed = setRole.error ?? remove.error;
   // Only one action at a time shows its error: starting one clears the others'.
   const resetAll = () => {
     setRole.reset();
-    refund.reset();
     remove.reset();
   };
 
@@ -41,18 +39,12 @@ export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
             roles={isDirector ? (roles.data?.roles ?? []) : null}
             busy={
               (setRole.isPending && setRole.variables?.userId === m.userId) ||
-              (refund.isPending && refund.variables === m.userId) ||
               (remove.isPending && remove.variables === m.userId)
             }
             canRemove={canRemoveMember(m, { canReview, isDirector })}
             onRole={(roleId) => {
               resetAll();
               setRole.mutate({ userId: m.userId, roleId });
-            }}
-            onRefund={() => {
-              if (!window.confirm(refundConfirmText(m))) return;
-              resetAll();
-              refund.mutate(m.userId);
             }}
             onRemove={() => {
               if (!window.confirm(removeConfirmText(m.name))) return;
@@ -72,11 +64,10 @@ type ItemProps = {
   busy: boolean;
   canRemove: boolean;
   onRole: (roleId: string | null) => void;
-  onRefund: () => void;
   onRemove: () => void;
 };
 
-const MemberItem = ({ member: m, roles, busy, canRemove, onRole, onRefund, onRemove }: ItemProps) => {
+const MemberItem = ({ member: m, roles, busy, canRemove, onRole, onRemove }: ItemProps) => {
   const isTheDirector = m.roleId === "director";
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -104,11 +95,6 @@ const MemberItem = ({ member: m, roles, busy, canRemove, onRole, onRefund, onRem
             </option>
           ))}
         </select>
-      )}
-      {m.canRefundFee && (
-        <button type="button" className={secondaryButton} disabled={busy} onClick={onRefund}>
-          Refund last fee
-        </button>
       )}
       {canRemove && (
         <button type="button" className={secondaryButton} disabled={busy} onClick={onRemove}>

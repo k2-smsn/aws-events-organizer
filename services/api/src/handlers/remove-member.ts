@@ -3,16 +3,19 @@ import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
-import { memberKey } from "../lib/keys";
+import { removalRefundsFee } from "../lib/fee-refund";
+import { memberKey, paymentKey } from "../lib/keys";
 import { REMOVE_ITEM, removeMemberItems } from "../lib/membership-items";
 import { readOrgName } from "../lib/org-name";
 import { requireOrgAccess } from "../lib/org-access";
 import { DIRECTOR_ROLE_ID } from "../lib/permissions";
+import { enqueueRefunds } from "../lib/refund-queue";
 
 // DELETE /orgs/{orgId}/members/{userId} (12c): an officer removes an approved member.
 //   - members.review removes a plain member; a member who holds a custom role only the Director; the Director never.
 //   - The item stays as the record: status removed, removedAt, removedBy; the role is taken away. The student may apply again.
-//   - No automatic refund (the officer's refund button does that), tickets are kept.
+//   - Removed inside the 28-day refund window of their last fee (lib/fee-refund.ts), the member gets the fee back in full, in
+//     the same transaction (12e); after the window there is no refund. Tickets are kept.
 //   - The student's note and the activity log entry are written in the same transaction as the removal.
 // The global admin group gets no access here.
 export const handler = async (event: ApiEvent) => {
@@ -36,28 +39,42 @@ export const handler = async (event: ApiEvent) => {
   if (roleId && !access.access.isDirector) return json(403, { error: "Only the Director can remove a member who holds a role" });
 
   const now = new Date().toISOString();
+  // The member's last fee: refunded by the removal while its window is open.
+  const paymentId = typeof member.lastPaymentId === "string" ? member.lastPaymentId : undefined;
+  const payment = paymentId ? (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(paymentId), ConsistentRead: true }))).Item : undefined;
+  const refund = payment && removalRefundsFee(member, payment, now) ? { paymentId: paymentId as string, amountCents: payment.amountCents as number } : undefined;
+
   try {
     await ddb.send(
       new TransactWriteCommand({
         TransactItems: [
-          ...removeMemberItems({ orgId, userId, roleId, by: callerId, now, ...(orgName && { orgName }) }),
+          ...removeMemberItems({ orgId, userId, roleId, by: callerId, now, ...(orgName && { orgName }), ...(refund && { refund }) }),
           logItem({
             orgId,
             action: "member.removed",
             actor: orgActor(callerId, access.access),
             now,
             target: { userId, ...(typeof member.name === "string" && { name: member.name }) },
-            ...(roleId && { details: { roleId } }),
+            ...((roleId || refund) && { details: { ...(roleId && { roleId }), ...(refund && { refundedPaymentId: refund.paymentId, refundCents: refund.amountCents }) } }),
           }),
         ],
       })
     );
   } catch (err) {
-    if (isTransactionCanceled(err) && cancellationCodes(err)[REMOVE_ITEM.member] === "ConditionalCheckFailed") {
+    const codes = isTransactionCanceled(err) ? cancellationCodes(err) : [];
+    if (codes[REMOVE_ITEM.member] === "ConditionalCheckFailed" || codes[REMOVE_ITEM.payment] === "ConditionalCheckFailed") {
       return json(409, { error: "The member changed while removing; please reload" });
     }
     throw err;
   }
 
-  return json(200, { orgId, userId, status: "removed" });
+  // Fast path: queue the refund now. If this fails the payment is still flagged, and the sweeper queues it within minutes.
+  if (refund) {
+    try {
+      await enqueueRefunds(process.env.REFUND_QUEUE_URL as string, [refund.paymentId]);
+    } catch (err) {
+      console.error("could not queue the refund, the sweeper will", refund.paymentId, err);
+    }
+  }
+  return json(200, { orgId, userId, status: "removed", feeRefunded: refund !== undefined });
 };

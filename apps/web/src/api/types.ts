@@ -114,6 +114,24 @@ export type TicketRow = {
 
 export type TicketList = { tickets: TicketRow[]; nextCursor: string | null };
 
+// GET /me/payments (12e): the caller's payments whose money arrived, newest first.
+export type PaymentRowStatus = "paid" | "refund_pending" | "refunded";
+export type PaymentRow = {
+  paymentId: string;
+  kind: "ticket" | "membership";
+  amountCents: number;
+  currency: string;
+  status: PaymentRowStatus;
+  paidAt: string;
+  refundedAt: string | null;
+  orgId: string | null;
+  eventId: string | null;
+  title: string | null; // the event's title or the org's name
+  refundableUntil: string | null; // a membership fee's 28-day refund window
+  canRefund: boolean; // a fee the caller can take back now
+};
+export type PaymentList = { payments: PaymentRow[]; nextCursor: string | null };
+
 // The answer of POST /events/{eventId}/tickets: free = confirmed at once, paid = a timed hold.
 export type ClaimResult = { eventId: string; tierId: string; status: "confirmed" | "held"; holdExpiresAt?: string };
 
@@ -198,8 +216,7 @@ export type MemberRow = {
   decidedAt?: string | null;
   removedAt?: string | null;
   expiresAt?: string | null; // membership fee paid up until (null = no expiry)
-  canRefundFee?: boolean;
-  refundRequested?: boolean;
+  refundRequested?: boolean; // the member's fee refund is on its way (12e: asked by the member, or by a removal)
 };
 
 export type MemberList = { members: MemberRow[] };

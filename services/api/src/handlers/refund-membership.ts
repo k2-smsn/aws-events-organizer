@@ -1,52 +1,42 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
+import { selfRefundRefusal } from "../lib/fee-refund";
 import { json } from "../lib/http";
-import { memberKey } from "../lib/keys";
-import { membershipRefundItems } from "../lib/membership-items";
-import { requireOrgAccess } from "../lib/org-access";
+import { memberKey, paymentKey } from "../lib/keys";
+import { selfRefundItems } from "../lib/membership-items";
 import { enqueueRefunds } from "../lib/refund-queue";
 
-// POST /orgs/{orgId}/members/{userId}/refund: an officer (members.review) refunds a member's LAST membership fee in full. The
-// payment is flagged for a refund and queued; the membership ends when PayMongo accepts the refund (refund-run.ts), not now.
-// A fee can be refunded once. The global admin group gets no access here.
+// POST /orgs/{orgId}/membership/refund (12e): a member takes their LAST membership fee back, in full and without asking anyone,
+// inside its refund window (28 days after paying, at most until the term ends: lib/fee-refund.ts). The paid membership ends at
+// once; the money goes back through the refund queue, and PayMongo's acceptance finishes it (refund-run.ts). Allowed in an
+// inactive org too (the money is the student's while the window is open). A student action: not in the org's activity log.
+// (Before 12e this route was an officer's refund of a member's fee; officers no longer refund fees.)
 export const handler = async (event: ApiEvent) => {
-  const { userId: callerId } = getCaller(event);
-  const { orgId, userId } = event.pathParameters ?? {};
-  if (!orgId || !userId) return json(400, { error: "orgId and userId are required" });
-
-  // Allowed while the org is inactive (12d): it is the only way to give a member's fee back.
-  const access = await requireOrgAccess(orgId, callerId, "members.review", { whileInactive: true });
-  if (!access.ok) return access.response;
+  const { userId } = getCaller(event);
+  const { orgId } = event.pathParameters ?? {};
+  if (!orgId) return json(400, { error: "orgId is required" });
 
   const member = (await ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true }))).Item;
-  if (!member) return json(404, { error: "Member not found" });
-  const paymentId = member.lastPaymentId as string | undefined;
-  if (!paymentId) return json(409, { error: "This member has no membership fee to refund" });
-  if (member.refundRequestedAt) return json(409, { error: "A refund of this fee was already requested" });
+  const paymentId = typeof member?.lastPaymentId === "string" ? member.lastPaymentId : undefined;
+  const payment = paymentId ? (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(paymentId), ConsistentRead: true }))).Item : undefined;
+
+  const now = new Date().toISOString();
+  const refused = selfRefundRefusal(member, payment, now);
+  if (refused) return json(refused.status, { error: refused.error });
 
   try {
-    const now = new Date().toISOString();
-    const log = logItem({
-      orgId,
-      action: "member.fee_refund_requested",
-      actor: orgActor(callerId, access.access),
-      now,
-      target: { userId, ...(typeof member.name === "string" && { name: member.name }) },
-      details: { paymentId },
-    });
-    await ddb.send(new TransactWriteCommand({ TransactItems: [...membershipRefundItems({ orgId, userId, paymentId, now }), log] }));
+    await ddb.send(new TransactWriteCommand({ TransactItems: selfRefundItems({ orgId, userId, paymentId: paymentId as string, now }) }));
   } catch (err) {
     if (!isTransactionCanceled(err)) throw err;
-    return json(409, { error: "This fee can no longer be refunded (it changed or was already refunded). Please reload" });
+    return json(409, { error: "This fee can no longer be refunded (it changed, or its refund window has just ended). Please reload" });
   }
 
   // Fast path: queue it now. If this fails the payment is still flagged, and the sweeper queues it within minutes.
   try {
-    await enqueueRefunds(process.env.REFUND_QUEUE_URL as string, [paymentId]);
+    await enqueueRefunds(process.env.REFUND_QUEUE_URL as string, [paymentId as string]);
   } catch (err) {
     console.error("could not queue the refund, the sweeper will", paymentId, err);
   }
-  return json(200, { orgId, userId, status: "refund_requested" });
+  return json(200, { orgId, status: "refund_requested", amountCents: payment?.amountCents });
 };

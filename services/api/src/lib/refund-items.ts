@@ -3,7 +3,7 @@ import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { eventMetaKey, memberKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
 import { noteItem } from "./notification-items";
-import { eventRecalledText, refundSentText, ticketCancelledText } from "./notification-rules";
+import { eventRecalledText, feeRefundSentText, refundSentText, ticketCancelledText } from "./notification-rules";
 import { refundFlagParts } from "./payment-items";
 import type { RefundKind } from "./payment-rules";
 
@@ -190,17 +190,20 @@ export const saleRefundedItems = (p: {
 ];
 
 // Positions of the items in the finalize transaction of a MEMBERSHIP fee.
-export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1 } as const;
+export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1, note: 2 } as const;
 
-// PayMongo accepted the refund of a membership fee. Both or none:
+// PayMongo accepted the refund of a membership fee. All three or none:
 //   0 payment: refunding -> refunded
 //   1 member:  the member no longer has a paid term (paidTermId removed: not active from now on while the term has a fee) and
 //              the fee bookkeeping is cleared, only if this payment is still the member's last one (a newer payment is never cut
 //              short by an old refund). While the org charges a fee, a member without a paid term also gets no "membership ended" note later.
+//   2 note:    the student's "fee refund sent" note (12e), with the org name when it could be read
 export const membershipRefundedItems = (p: {
   paymentId: string;
   orgId: string;
   userId: string;
+  amountCents: number;
+  orgName?: string;
   refundId: string | null;
   refundStatus: string;
   now: string;
@@ -216,6 +219,7 @@ export const membershipRefundedItems = (p: {
       ExpressionAttributeValues: { ":paymentId": p.paymentId },
     },
   },
+  noteItem({ userId: p.userId, now: p.now, text: feeRefundSentText(p.orgName, p.amountCents), refs: { orgId: p.orgId } }),
 ];
 
 // PayMongo itself reports the refund as failed (or the payment cannot be refunded at all): a person has to look.

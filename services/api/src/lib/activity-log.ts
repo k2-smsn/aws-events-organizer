@@ -13,6 +13,7 @@ import { formatPhp } from "./notification-rules";
 //   Example: Ben approves Ana's application -> ORGLOG#org1 / 2030-01-01T02:00:00.000Z-1a2b3c4d
 //            { action: "member.approved", actorId: "ben", actorName: "Ben Cruz", userId: "ana", targetName: "Ana Reyes" }
 
+// member.fee_refund_requested is no longer written (12e: officers do not refund fees); it stays so older entries still read well.
 export const LOG_ACTIONS = [
   "org.created",
   "org.director_set",

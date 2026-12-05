@@ -1,5 +1,6 @@
-# Step 8c: POST /orgs/{orgId}/members/{userId}/refund (an officer with members.review): refunds a member's LAST membership
-# fee in full. The refund itself is done by the refund worker (process_refund.tf).
+# Step 8c, changed in 12e: POST /orgs/{orgId}/membership/refund: a member takes their LAST membership fee back in full,
+# inside its 28-day refund window (before 12e this was an officer's refund route; officers no longer refund fees). The refund
+# itself is done by the refund worker (process_refund.tf).
 
 data "archive_file" "refund_membership" {
   type        = "zip"
@@ -33,13 +34,12 @@ resource "aws_iam_role_policy" "refund_membership" {
     Version = "2012-10-17"
     Statement = [
       {
-        # GetItem: the caller's own membership and role (the permission check) and the member being refunded. UpdateItem: the
-        # two items of the refund request (the fee payment is flagged, the member notes the request).
+        # GetItem: the caller's own membership and their last fee payment. UpdateItem: the two items of the refund request (the
+        # fee payment is flagged, the member notes the request). A student action: no activity log entry, so no PutItem.
         Effect = "Allow"
         Action = [
           "dynamodb:GetItem",
           "dynamodb:UpdateItem",
-          "dynamodb:PutItem", # the activity log entry (Step 12b), in the same transaction
         ]
         Resource = aws_dynamodb_table.main.arn
       },
@@ -80,7 +80,7 @@ resource "aws_apigatewayv2_integration" "refund_membership" {
 
 resource "aws_apigatewayv2_route" "refund_membership" {
   api_id             = aws_apigatewayv2_api.main.id
-  route_key          = "POST /orgs/{orgId}/members/{userId}/refund"
+  route_key          = "POST /orgs/{orgId}/membership/refund"
   target             = "integrations/${aws_apigatewayv2_integration.refund_membership.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.cognito.id

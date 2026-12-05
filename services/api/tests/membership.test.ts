@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeOrgIds, feeOf, isActiveMember, paidUntil, renewRefusal, termRunning, termToJoin } from "../src/lib/membership";
+import { activeOrgIds, feeOf, feePaid, isActiveMember, paidUntil, renewRefusal, termRunning, termToJoin } from "../src/lib/membership";
 
 const NOW = "2030-01-01T00:10:00.000Z";
 const TERM_END = "2030-06-01T00:00:00.000Z";
@@ -65,6 +65,19 @@ describe("isActiveMember", () => {
   });
   it("an org with an end date but no termId (set before 12a) counts nobody until its date is saved again", () => {
     expect(isActiveMember(member({ joinedTermId: "t2" }), freeOrg({ termId: undefined }), NOW)).toBe(false);
+  });
+});
+
+describe("12e: a fee refund ends the paid membership when it is ASKED for", () => {
+  it("a member who asked for their fee back is not active and not paid up, though paidTermId is still set", () => {
+    const asked = member({ joinedTermId: "t2", paidTermId: "t2", refundRequestedAt: NOW });
+    expect(isActiveMember(member({ joinedTermId: "t2", paidTermId: "t2" }), feeOrg(), NOW)).toBe(true);
+    expect(isActiveMember(asked, feeOrg(), NOW)).toBe(false);
+    expect(paidUntil(asked, feeOrg())).toBeNull();
+    expect(feePaid(asked, feeOrg())).toBe(false);
+  });
+  it("in a free term a leftover request changes nothing (no fee to be paid up for)", () => {
+    expect(isActiveMember(member({ joinedTermId: "t2", refundRequestedAt: NOW }), freeOrg(), NOW)).toBe(true);
   });
 });
 

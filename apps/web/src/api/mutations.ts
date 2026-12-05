@@ -131,14 +131,13 @@ export const useRemoveMember = (orgId: string) => {
   });
 };
 
-// POST /orgs/{orgId}/members/{userId}/refund: refund a member's last membership fee (members.review). The membership ends
-// when PayMongo accepts the refund, a few minutes later.
-export const useRefundMemberFee = (orgId: string) => {
+// POST /orgs/{orgId}/membership/refund (12e): the member takes their own last fee back, inside its 28-day window. The paid
+// membership ends at once; the money follows when PayMongo accepts the refund.
+export const useRefundMyFee = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (userId: string) => apiFetch<unknown>(orgPath(orgId, `/members/${encodeURIComponent(userId)}/refund`), { method: "POST" }),
-    onError: (err) => reloadPermissionsOn403(queryClient, err),
-    onSettled: () => refreshOrgPeople(queryClient, orgId),
+    mutationFn: (orgId: string) => apiFetch<unknown>(orgPath(orgId, "/membership/refund"), { method: "POST" }),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["my-payments"] }), queryClient.invalidateQueries({ queryKey: ["memberships"] })]),
   });
 };
 
