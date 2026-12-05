@@ -30,7 +30,8 @@ export const handler = async (event: ApiEvent) => {
   if (!firstLook) return json(404, { error: "Event not found" });
 
   // The scanner must belong to the TICKET'S OWN org: the org comes from the event item, never from the request.
-  const access = await requireOrgAccess(firstLook.orgId as string, userId, ["events.checkin", "events.manage"]);
+  // Allowed while the org is inactive (12d): an event already running still works at the door.
+  const access = await requireOrgAccess(firstLook.orgId as string, userId, ["events.checkin", "events.manage"], { whileInactive: true });
   if (!access.ok) return json(403, { result: "forbidden", error: CHECK_IN_MESSAGES.forbidden });
 
   const code = parseCheckInBody(event.body);

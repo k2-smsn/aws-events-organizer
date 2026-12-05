@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Membership } from "../src/api/types";
-import { applyLabel, applyState, feeText, mayApply, membershipFeeNote, membershipFor, membershipReturnNotice, notActive, notActiveBadge, payFeeLabel, renewLabel, windowText } from "../src/lib/orgs";
+import { applyLabel, applyState, feeText, inactiveText, isInactive, mayApply, membershipFeeNote, membershipFor, membershipReturnNotice, notActive, notActiveBadge, payFeeLabel, renewLabel, windowText } from "../src/lib/orgs";
 
 const NOW = "2030-06-15T00:00:00.000Z";
 
@@ -23,8 +23,21 @@ describe("windowText", () => {
   });
 });
 
+describe("an inactive org (Step 12d)", () => {
+  it("isInactive only for the status inactive", () => {
+    expect(isInactive({ status: "inactive" })).toBe(true);
+    expect(isInactive({ status: "active" })).toBe(false);
+  });
+  it("the banner gives the reason when there is one", () => {
+    expect(inactiveText({ deactivateReason: "The org has closed." })).toBe(
+      "This organization is inactive. Nothing can be changed until the admin reactivates it. Reason: The org has closed."
+    );
+    expect(inactiveText({ deactivateReason: null })).toBe("This organization is inactive. Nothing can be changed until the admin reactivates it.");
+  });
+});
+
 describe("membershipFor", () => {
-  const m = (orgId: string): Membership => ({ orgId, orgName: "X", status: "approved", appliedAt: NOW, decidedAt: null, roleId: null, roleTitle: null, isDirector: false, permissions: [], expiresAt: null, active: true, feeCents: null, termEndsAt: null, canPay: false, canRenew: false });
+  const m = (orgId: string): Membership => ({ orgId, orgName: "X", status: "approved", appliedAt: NOW, decidedAt: null, roleId: null, roleTitle: null, isDirector: false, permissions: [], expiresAt: null, active: true, feeCents: null, termEndsAt: null, canPay: false, canRenew: false, orgActive: true });
   it("finds the membership of an org, or undefined", () => {
     expect(membershipFor([m("a"), m("b")], "b")?.orgId).toBe("b");
     expect(membershipFor([m("a")], "z")).toBeUndefined();
@@ -39,6 +52,11 @@ describe("membership fees", () => {
     expect(feeText({ membershipFeeCents: 25000, membershipExpiresAt: "2030-06-01T00:00:00.000Z" })).toContain("fee \u20B1250, valid until");
     expect(feeText({ membershipFeeCents: 25000, membershipExpiresAt: null })).toBe("Membership fee \u20B1250");
     expect(feeText({ membershipFeeCents: null, membershipExpiresAt: null })).toBeNull();
+  });
+  it("in an inactive org an approved member's badge says so and no fee note shows (the banner explains)", () => {
+    expect(notActiveBadge(member({ active: false, orgActive: false }))).toBe("Org inactive");
+    expect(membershipFeeNote(member({ active: false, orgActive: false }))).toBeNull();
+    expect(notActiveBadge(member({ active: false, orgActive: true }))).toBe("Membership ended");
   });
   it("notActive: an approved member who is not active; the badge says why", () => {
     expect(notActive(member({ active: false }))).toBe(true);

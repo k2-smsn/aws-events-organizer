@@ -16,7 +16,8 @@ export const handler = async (event: ApiEvent) => {
   const { orgId, userId } = event.pathParameters ?? {};
   if (!orgId || !userId) return json(400, { error: "orgId and userId are required" });
 
-  const access = await requireOrgAccess(orgId, callerId, "members.review");
+  // Allowed while the org is inactive (12d): it is the only way to give a member's fee back.
+  const access = await requireOrgAccess(orgId, callerId, "members.review", { whileInactive: true });
   if (!access.ok) return access.response;
 
   const member = (await ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true }))).Item;

@@ -6,10 +6,13 @@ import { applicationWindow } from "../lib/application-window";
 import { mediaUrl } from "../lib/media-url";
 import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
 import { feeOf } from "../lib/membership";
+import { isOrgInactive } from "../lib/org-status";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // An org whose application window has not opened yet is visible only to admins and to
 // people who hold a role in it (its Director or a custom-role holder).
+// An inactive org (12d) is visible only to admins and to people with a membership item in it (any status): they still see it
+// in My orgs, and its page (read-only) is built from this list.
 export const handler = async (event: ApiEvent) => {
   const { userId, groups } = getCaller(event);
   const isAdmin = groups.includes("admin");
@@ -28,10 +31,11 @@ export const handler = async (event: ApiEvent) => {
   const now = new Date().toISOString();
   const notYetOpen = (o: Record<string, unknown>) => applicationWindow(o, now) === "not-open-yet";
 
-  // Orgs where the caller holds a role. Only looked up when it can change the result:
-  // a non-admin and at least one hidden-by-window org in the list.
+  // Orgs where the caller holds a role, and orgs where they have any membership. Only looked up when it can change the
+  // result: a non-admin and at least one hidden org in the list.
   let roleOrgIds = new Set<string>();
-  if (!isAdmin && items.some(notYetOpen)) {
+  let memberOrgIds = new Set<string>();
+  if (!isAdmin && items.some((o) => notYetOpen(o) || isOrgInactive(o))) {
     const mine = await ddb.send(
       new QueryCommand({
         TableName: TABLE,
@@ -43,9 +47,12 @@ export const handler = async (event: ApiEvent) => {
     roleOrgIds = new Set(
       (mine.Items ?? []).filter((m) => m.status === "approved" && m.roleId).map((m) => m.orgId as string)
     );
+    memberOrgIds = new Set((mine.Items ?? []).map((m) => m.orgId as string));
   }
 
-  const visible = items.filter((o) => isAdmin || !notYetOpen(o) || roleOrgIds.has(o.orgId));
+  const visible = items.filter(
+    (o) => isAdmin || (isOrgInactive(o) ? memberOrgIds.has(o.orgId) : !notYetOpen(o) || roleOrgIds.has(o.orgId))
+  );
 
   // Return only the fields the client needs, not internal keys.
   // Orgs created before application windows existed have no dates, so default to null.
@@ -59,6 +66,9 @@ export const handler = async (event: ApiEvent) => {
     membershipFeeCents: feeOf(o) || null,
     membershipExpiresAt: o.membershipExpiresAt ?? null,
     logoUrl: mediaUrl(o.logoKey),
+    // Set while the org is inactive (12d), else null.
+    deactivatedAt: o.deactivatedAt ?? null,
+    deactivateReason: o.deactivateReason ?? null,
   }));
 
   return json(200, { orgs });

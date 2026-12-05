@@ -2,9 +2,9 @@ import { Link, useLocation } from "react-router";
 import { useMyMemberships, useOrgs } from "../api/queries";
 import { MembershipBadges } from "../components/MembershipBadges";
 import { OrgLogo } from "../components/OrgLogo";
-import { ErrorBox, Spinner } from "../components/ui";
+import { Badge, ErrorBox, Spinner } from "../components/ui";
 import { errorMessage } from "../lib/format";
-import { applyState, feeText, membershipFor, membershipReturnNotice, windowText } from "../lib/orgs";
+import { applyState, feeText, isInactive, membershipFor, membershipReturnNotice, windowText } from "../lib/orgs";
 import { checkoutReturn } from "../lib/tickets";
 
 // All organizations with the caller's standing in each; a card opens the org page (Apply and Pay are there).
@@ -32,7 +32,7 @@ export const OrgsPage = () => {
       <ul className="space-y-3">
         {orgs.data.orgs.map((org) => {
           const fee = feeText(org);
-          const note = windowText(org, applyState(org, nowIso));
+          const note = isInactive(org) ? null : windowText(org, applyState(org, nowIso));
           return (
             <li key={org.orgId}>
               <Link to={`/orgs/${encodeURIComponent(org.orgId)}`} className="flex gap-4 rounded-lg border border-slate-200 bg-white p-4 transition hover:border-indigo-300 hover:shadow">
@@ -40,6 +40,7 @@ export const OrgsPage = () => {
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold">{org.name}</h2>
+                    {isInactive(org) && <Badge>Inactive</Badge>}
                     <MembershipBadges membership={membershipFor(memberships.data.memberships, org.orgId)} />
                   </div>
                   {org.description && <p className="line-clamp-2 text-sm text-slate-700">{org.description}</p>}

@@ -36,6 +36,24 @@ export const newOrgBody = (f: NewOrgForm): { ok: true; value: NewOrgBody } | { o
 export const directorEmailError = (email: string): string | null =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : "Enter the email address the person signed up with.";
 
+// ---- Deactivating an org (Step 12d) ----
+
+// The same limits as the API (set-org-status: 5 to 500 characters, trimmed). The reason is shown to ticket holders.
+export const deactivateReasonError = (reason: string): string | null => {
+  const r = reason.trim();
+  if (r.length < 5) return "Give a reason of at least 5 characters. Ticket holders will see it.";
+  if (r.length > 500) return "The reason must be at most 500 characters.";
+  return null;
+};
+
+export const deactivateConfirmText = (name: string): string =>
+  `Deactivate ${name}? Its officers can no longer change anything, and every upcoming published event is recalled: ticket holders are told the reason and paid tickets are refunded in full. Recalled events stay recalled even if you reactivate the org.`;
+
+// What the admin sees after a deactivation. Events that kept failing (rare) are recalled by pressing Deactivate again.
+export const deactivateResultText = (name: string, r: { recalled: number; failed: number }): string =>
+  `${name} is inactive. ${r.recalled === 1 ? "1 upcoming event was" : `${r.recalled} upcoming events were`} recalled.` +
+  (r.failed > 0 ? ` ${r.failed} could not be recalled yet: press Deactivate again to finish.` : "");
+
 // What the admin sees after PUT /orgs/{orgId}/director.
 export const directorResultText = (email: string, changed: boolean): string =>
   changed ? `${email} is now the Director.` : `${email} was already the Director.`;

@@ -1,7 +1,8 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLE } from "./db";
 import { json } from "./http";
-import { memberKey, roleKey } from "./keys";
+import { memberKey, orgMetaKey, roleKey } from "./keys";
+import { isOrgInactive, ORG_INACTIVE_ERROR } from "./org-status";
 import { DIRECTOR_ROLE_ID, resolvePermissions, type Permission } from "./permissions";
 
 export type OrgAccess = {
@@ -62,12 +63,30 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
 //   need = a list of permissions -> Director or a role holding AT LEAST ONE of them
 //   need = "director" -> the Director only (role and promotion management)
 // On failure it returns a ready-made 403 response for the handler to return.
+// An inactive org (12d, lib/org-status.ts) is frozen: after the permission check passes, the answer is 409 "This org is
+// inactive". The org's status is read in parallel with the membership, so the check costs no extra wait, and no officer
+// action can forget it. The few actions still allowed while inactive (reads, check-in at the door, refunding a member's fee)
+// pass { whileInactive: true } and skip the read.
 export const requireOrgAccess = async (
   orgId: string,
   userId: string,
-  need: Permission | readonly Permission[] | "director"
+  need: Permission | readonly Permission[] | "director",
+  opts: { whileInactive?: boolean } = {}
 ) => {
-  const access = await getOrgAccess(orgId, userId);
+  const [access, org] = await Promise.all([
+    getOrgAccess(orgId, userId),
+    opts.whileInactive
+      ? Promise.resolve(null)
+      : ddb.send(
+          new GetCommand({
+            TableName: TABLE,
+            Key: orgMetaKey(orgId),
+            ConsistentRead: true,
+            ProjectionExpression: "#status",
+            ExpressionAttributeNames: { "#status": "status" },
+          })
+        ),
+  ]);
 
   let allowed = false;
   if (access !== null && access.approved) {
@@ -77,5 +96,6 @@ export const requireOrgAccess = async (
   }
 
   if (!allowed) return { ok: false as const, response: json(403, { error: "Forbidden" }) };
+  if (isOrgInactive(org?.Item)) return { ok: false as const, response: json(409, { error: ORG_INACTIVE_ERROR }) };
   return { ok: true as const, access: access as OrgAccess };
 };

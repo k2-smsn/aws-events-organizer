@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { noConnectionOutcome, scanOutcome, type ScanOutcome } from "../lib/scan";
 import { ApiError, apiFetch } from "./client";
-import type { CheckoutResult, ClaimResult, MembershipCheckoutResult } from "./types";
+import type { CheckoutResult, ClaimResult, DeactivateResult, MembershipCheckoutResult } from "./types";
 import { uploadImage } from "./upload";
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
@@ -252,6 +252,19 @@ export const useCreateOrg = () => {
   return useMutation({
     mutationFn: (body: unknown) => apiFetch<{ orgId: string }>("/orgs", { method: "POST", body }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["orgs"] }),
+  });
+};
+
+// POST /orgs/{orgId}/deactivate {reason} or POST /orgs/{orgId}/reactivate (admin only, Step 12d). The org list and everyone's
+// memberships (the badge) reload.
+export const useSetOrgStatus = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orgId, reason }: { orgId: string; reason?: string }): Promise<DeactivateResult | { status: string }> =>
+      reason === undefined
+        ? apiFetch<{ status: string }>(orgPath(orgId, "/reactivate"), { method: "POST", body: {} })
+        : apiFetch<DeactivateResult>(orgPath(orgId, "/deactivate"), { method: "POST", body: { reason } }),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["orgs"] }), queryClient.invalidateQueries({ queryKey: ["memberships"] })]),
   });
 };
 

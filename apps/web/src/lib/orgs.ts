@@ -18,6 +18,13 @@ export const windowText = (org: Pick<Org, "applicationsOpenAt" | "applicationsCl
   return null; // no window: always open
 };
 
+// ---- An inactive org (Step 12d) ----
+// The admin deactivated it: its members still see it, read-only. Nobody can apply, pay or renew (the API refuses too).
+export const isInactive = (org: Pick<Org, "status">): boolean => org.status === "inactive";
+
+export const inactiveText = (org: Pick<Org, "deactivateReason">): string =>
+  `This organization is inactive. Nothing can be changed until the admin reactivates it.${org.deactivateReason ? ` Reason: ${org.deactivateReason}` : ""}`;
+
 export const membershipFor = (memberships: Membership[], orgId: string): Membership | undefined =>
   memberships.find((m) => m.orgId === orgId);
 
@@ -34,18 +41,18 @@ export const applyLabel = (m: Pick<Membership, "status"> | undefined, busy: bool
 export const feeText = (org: Pick<Org, "membershipFeeCents" | "membershipExpiresAt">): string | null =>
   org.membershipFeeCents ? `Membership fee ${formatPrice(org.membershipFeeCents)}${org.membershipExpiresAt ? `, valid until ${formatDateTime(org.membershipExpiresAt)}` : ""}` : null;
 
-type FeeMembership = Pick<Membership, "status" | "active" | "expiresAt" | "canPay" | "canRenew" | "feeCents" | "termEndsAt">;
+type FeeMembership = Pick<Membership, "status" | "active" | "expiresAt" | "canPay" | "canRenew" | "feeCents" | "termEndsAt" | "orgActive">;
 
 // Approved, but not an active member right now: the fee is not paid yet, or the term ended and they have not rejoined the next
 // one (nobody is carried into a new term: they renew, or pay).
 export const notActive = (m: FeeMembership): boolean => m.status === "approved" && !m.active;
 
-// The badge of an approved member who is not active: a fee to pay, or a membership that ended.
-export const notActiveBadge = (m: FeeMembership): string => (m.canPay ? "Membership fee due" : "Membership ended");
+// The badge of an approved member who is not active: the org is inactive, a fee to pay, or a membership that ended.
+export const notActiveBadge = (m: FeeMembership): string => (m.orgActive === false ? "Org inactive" : m.canPay ? "Membership fee due" : "Membership ended");
 
 // The line under an approved member's badge about their term and fee (null when there is nothing to say).
 export const membershipFeeNote = (m: FeeMembership): string | null => {
-  if (m.status !== "approved") return null;
+  if (m.status !== "approved" || m.orgActive === false) return null; // an inactive org: the page's banner says it
   if (notActive(m)) {
     if (m.canPay) return "Pay the membership fee to become an active member.";
     if (m.canRenew) return "Your membership has ended. Renew it to become an active member again.";

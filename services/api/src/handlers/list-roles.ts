@@ -13,7 +13,7 @@ export const handler = async (event: ApiEvent) => {
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });
 
-  const access = await requireOrgAccess(orgId, callerId, "director");
+  const access = await requireOrgAccess(orgId, callerId, "director", { whileInactive: true }); // a read: allowed while inactive
   if (!access.ok) return access.response;
 
   // "ROLE#" (with the #) matches role items but not the ROLETITLE# guard items.

@@ -5,6 +5,7 @@ import { json } from "../lib/http";
 import { MEMBER_PREFIX, orgMetaKey, roleKey, userPk } from "../lib/keys";
 import { canPayMembership } from "../lib/membership-fee";
 import { feeOf, isActiveMember, paidUntil, renewRefusal } from "../lib/membership";
+import { isOrgInactive } from "../lib/org-status";
 import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE, resolvePermissions } from "../lib/permissions";
 
 // Lists the caller's own memberships (any status) with org name, role and permissions.
@@ -58,6 +59,8 @@ export const handler = async (event: ApiEvent) => {
         orgId: m.orgId as string,
         orgName: (org.Item?.name as string | undefined) ?? null,
         status: m.status as string,
+        // false while the admin has deactivated the org (12d): the page shows it read-only, with a banner.
+        orgActive: !isOrgInactive(org.Item),
         appliedAt: m.appliedAt as string,
         decidedAt: (m.decidedAt as string | undefined) ?? null,
         roleId,

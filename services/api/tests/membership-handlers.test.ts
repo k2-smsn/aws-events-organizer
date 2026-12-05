@@ -207,7 +207,7 @@ describe("refund-membership", () => {
     expect(cmd(1).input.TransactItems).toHaveLength(3);
     expect(cmd(1).input.TransactItems[2].Put.Item).toMatchObject({ action: "member.fee_refund_requested", actorName: "Ben Cruz", userId: "u1", details: { paymentId: "p1" } });
     expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p1"]);
-    expect(requireOrgAccess).toHaveBeenCalledWith("o1", "officer1", "members.review");
+    expect(requireOrgAccess).toHaveBeenCalledWith("o1", "officer1", "members.review", { whileInactive: true });
   });
   it("is refused without the permission", async () => {
     requireOrgAccess.mockResolvedValueOnce({ ok: false, response: { statusCode: 403, body: "{}" } });

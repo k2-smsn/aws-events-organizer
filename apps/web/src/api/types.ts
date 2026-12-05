@@ -131,7 +131,13 @@ export type Org = {
   membershipFeeCents: number | null;
   membershipExpiresAt: string | null;
   logoUrl: string | null;
+  // status "inactive" (Step 12d): the admin deactivated it, when and why (both null while active).
+  deactivatedAt: string | null;
+  deactivateReason: string | null;
 };
+
+// The answer of POST /orgs/{orgId}/deactivate: how many upcoming events were recalled, and how many could not be yet.
+export type DeactivateResult = { recalled: number; failed: number };
 
 // The answer of POST /orgs/{orgId}/membership/checkout: the PayMongo page to send the browser to.
 export type MembershipCheckoutResult = { checkoutUrl: string };
@@ -159,6 +165,7 @@ export type Membership = {
   termEndsAt: string | null;
   canPay: boolean;
   canRenew: boolean;
+  orgActive: boolean; // false while the admin has deactivated the org (Step 12d)
 };
 
 export type MembershipList = { memberships: Membership[] };
