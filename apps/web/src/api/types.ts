@@ -139,3 +139,18 @@ export type Membership = {
 };
 
 export type MembershipList = { memberships: Membership[] };
+
+// One inbox note (GET /me/notifications). The wording is fixed when the note is written. eventId or orgId says what it is about.
+export type InboxNote = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  eventId?: string;
+  orgId?: string;
+  createdAt: string;
+  readAt: string | null;
+};
+
+// unreadCount counts the unread notes in THIS page only.
+export type InboxPage = { notifications: InboxNote[]; unreadCount: number; nextCursor: string | null };
