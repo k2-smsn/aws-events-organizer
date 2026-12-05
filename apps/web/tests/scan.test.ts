@@ -19,6 +19,7 @@ const card = (over: Partial<EventCard> = {}): EventCard => ({
   soldOut: false,
   fromPriceCents: 0,
   earlyBirdActive: false,
+  coverUrl: null,
   ...over,
 });
 

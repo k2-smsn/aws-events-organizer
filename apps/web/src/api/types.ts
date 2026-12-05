@@ -17,7 +17,11 @@ export type EventCard = {
   soldOut: boolean;
   fromPriceCents: number | null;
   earlyBirdActive: boolean;
+  coverUrl: string | null;
 };
+
+// GET /orgs/{orgId}/events also says whether the caller manages the org's events (then drafts and recalled events are listed too).
+export type OrgEventList = EventList & { canManage: boolean };
 
 export type EventList = { events: EventCard[]; nextCursor: string | null };
 
@@ -112,6 +116,7 @@ export type Org = {
   // The membership fee in centavos (null = free) and the date every paid membership ends.
   membershipFeeCents: number | null;
   membershipExpiresAt: string | null;
+  logoUrl: string | null;
 };
 
 // The answer of POST /orgs/{orgId}/membership/checkout: the PayMongo page to send the browser to.
@@ -154,3 +159,26 @@ export type InboxNote = {
 
 // unreadCount counts the unread notes in THIS page only.
 export type InboxPage = { notifications: InboxNote[]; unreadCount: number; nextCursor: string | null };
+
+// One row of GET /orgs/{orgId}/members. A plain member gets the roster (name and role only); someone with members.review
+// also gets the rest.
+export type MemberRow = {
+  userId: string;
+  name: string;
+  roleId: string | null;
+  roleTitle: string | null;
+  email?: string;
+  status?: "pending" | "approved" | "rejected";
+  appliedAt?: string;
+  decidedAt?: string | null;
+  expiresAt?: string | null; // membership fee paid up until (null = no expiry)
+  canRefundFee?: boolean;
+  refundRequested?: boolean;
+};
+
+export type MemberList = { members: MemberRow[] };
+
+// GET /orgs/{orgId}/roles (Director only): the custom roles and the fixed permission list with labels.
+export type Role = { roleId: string; title: string; permissions: string[]; createdAt: string; updatedAt?: string };
+export type PermissionInfo = { id: string; label: string; description: string };
+export type RoleList = { roles: Role[]; availablePermissions: PermissionInfo[] };

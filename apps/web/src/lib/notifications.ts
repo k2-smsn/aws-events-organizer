@@ -16,9 +16,9 @@ export const bellBadge = (unreadCount: number, hasMore: boolean): string | null 
 // What a screen reader hears for the bell.
 export const bellLabel = (badge: string | null): string => (badge ? `Notifications, ${badge} unread` : "Notifications");
 
-// Where a note leads when clicked: its event, or the organizations page for a membership note, or nowhere.
+// Where a note leads when clicked: its event, or its org for a membership note, or nowhere.
 export const noteLink = (note: Pick<InboxNote, "eventId" | "orgId">): string | null => {
   if (note.eventId) return `/events/${encodeURIComponent(note.eventId)}`;
-  if (note.orgId) return "/orgs";
+  if (note.orgId) return `/orgs/${encodeURIComponent(note.orgId)}`;
   return null;
 };
