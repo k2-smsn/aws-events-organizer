@@ -21,12 +21,16 @@ export const feeOf = (org: Item): number => (typeof org.membershipFeeCents === "
 // Did this member pay for the org's current term? (Ended or not: see isActiveMember for "and it is still running".)
 export const paidCurrentTerm = (member: Item, org: Item): boolean => typeof org.termId === "string" && member.paidTermId === org.termId;
 
+// Is the member paid up for the current term? Paid for it, and no refund of that fee asked for (12e: a refund ends the paid
+// membership at once, not only when PayMongo accepts it, so member prices stop the moment it is asked).
+export const feePaid = (member: Item, org: Item): boolean => paidCurrentTerm(member, org) && !member.refundRequestedAt;
+
 // Did this member join the org's current term? (Ended or not.)
 export const joinedCurrentTerm = (member: Item, org: Item): boolean => typeof org.termId === "string" && member.joinedTermId === org.termId;
 
 // Until when this member is paid up: the current term's end if they paid for it, else null (unpaid, or a free org).
 export const paidUntil = (member: Item, org: Item | undefined): string | null =>
-  org && feeOf(org) > 0 && paidCurrentTerm(member, org) ? ((org.membershipExpiresAt as string | undefined) ?? null) : null;
+  org && feeOf(org) > 0 && feePaid(member, org) ? ((org.membershipExpiresAt as string | undefined) ?? null) : null;
 
 // The org's term is running: it has no end date, or the end is still ahead.
 export const termRunning = (org: Item, now: string): boolean => {
@@ -38,7 +42,7 @@ export const isActiveMember = (member: Item | null | undefined, org: Item | null
   // An inactive org (12d) has no active members: no member prices, no member-only events.
   if (!member || !org || member.status !== "approved" || isOrgInactive(org) || !termRunning(org, now)) return false;
   if (typeof org.membershipExpiresAt !== "string") return true; // no terms at all
-  return joinedCurrentTerm(member, org) && (feeOf(org) <= 0 || paidCurrentTerm(member, org));
+  return joinedCurrentTerm(member, org) && (feeOf(org) <= 0 || feePaid(member, org));
 };
 
 // The term a member joins when an officer approves them now: the running term, if there is one (none when the org has no end

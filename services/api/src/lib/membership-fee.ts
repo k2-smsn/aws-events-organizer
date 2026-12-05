@@ -17,6 +17,17 @@ export const feeSettingsError = (feeCents: number, endsAt: string | null, now: s
   return null;
 };
 
+// The fee is fixed for a running term (12e): every member of a term pays the same amount, and a fee changed mid-term would
+// leave some members paid at the old price and others suddenly unpaid. Officers change it once the term has ended (or with no
+// term), together with the next end date. null = the change is allowed.
+//   Example: the term runs until 31 May at PHP 250.00. On 1 March an officer tries PHP 300.00: refused. On 2 June it is fine.
+export const feeLockError = (org: Item, newFeeCents: number, now: string): string | null => {
+  if (newFeeCents === feeOf(org)) return null;
+  const endsAt = org.membershipExpiresAt;
+  const running = typeof org.termId === "string" && typeof endsAt === "string" && endsAt > now;
+  return running ? "The membership fee cannot change while a term is running. Change it after the term ends" : null;
+};
+
 // The term after officers set the end date (update-org). While the current term is still running, a new date EDITS it: the
 // term keeps its id, so everyone who paid for it follows the new date. Once it has ended (or if there was none), a date OPENS
 // a new term with a new id, which everyone pays for again. Clearing the date (only possible in a free org) ends the term.
@@ -41,6 +52,7 @@ const checkPayable = (member: Item | undefined, org: Item | undefined, now: stri
   const endsAt = org.membershipExpiresAt as string | undefined;
   if (!endsAt || typeof org.termId !== "string") return no(409, "The org has not set a membership end date yet");
   if (endsAt <= now) return no(409, "The membership term has ended. Ask the officers to set the new end date");
+  if (member.refundRequestedAt) return no(409, "Your fee refund is still being processed. Please try again in a few minutes");
   if (paidCurrentTerm(member, org)) return no(409, "You are already a member until the end of the current term");
   return { ok: true, member, org };
 };

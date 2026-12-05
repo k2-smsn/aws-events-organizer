@@ -28,14 +28,23 @@ resource "aws_iam_role_policy" "remove_member" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      # GetItem: the caller's membership and role (the permission check), the member being removed, the org name for the note.
-      # UpdateItem: the member (status removed, role taken away). PutItem: the student's note and the activity log entry, both
-      # extra items of the removal's own transaction.
-      Effect   = "Allow"
-      Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:PutItem"]
-      Resource = aws_dynamodb_table.main.arn
-    }]
+    Statement = [
+      {
+        # GetItem: the caller's membership and role (the permission check), the member being removed, their last fee payment
+        # (12e), the org name for the note. UpdateItem: the member (status removed, role taken away) and, inside the fee's
+        # refund window, the fee payment (flagged for a refund). PutItem: the student's note and the activity log entry, both
+        # extra items of the removal's own transaction.
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:PutItem"]
+        Resource = aws_dynamodb_table.main.arn
+      },
+      {
+        # 12e: a fee refunded by the removal is queued at once (the sweeper is the fallback if this send fails).
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = aws_sqs_queue.refunds.arn
+      },
+    ]
   })
 }
 
@@ -51,7 +60,8 @@ resource "aws_lambda_function" "remove_member" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.main.name
+      TABLE_NAME       = aws_dynamodb_table.main.name
+      REFUND_QUEUE_URL = aws_sqs_queue.refunds.url
     }
   }
 }

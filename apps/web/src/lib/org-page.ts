@@ -44,11 +44,7 @@ export const canRemoveMember = (m: Pick<MemberRow, "roleId" | "status">, viewer:
 };
 
 export const removeConfirmText = (name: string): string =>
-  `Remove ${name} from the org? They lose member access at once. Their fee is not refunded automatically and tickets they already have stay. They can apply again.`;
-
-// The question before refunding a member's last fee. Only an approved member's membership ends with the refund.
-export const refundConfirmText = (m: Pick<MemberRow, "name" | "status">): string =>
-  `Refund ${m.name}'s last membership fee?${m.status === "approved" ? " Their membership ends when the refund goes through." : ""}`;
+  `Remove ${name} from the org? They lose member access at once. If they paid the membership fee in the last 28 days, it is refunded to them in full; tickets they already have stay. They can apply again.`;
 
 // The text shown when an officer action fails. A 403 means the officer's permissions changed since the page loaded (the
 // page then reloads them, so the tab or button goes away).

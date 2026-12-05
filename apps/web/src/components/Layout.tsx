@@ -40,6 +40,9 @@ const NavLinks = () => (
     <NavLink to="/tickets" className={navClass}>
       My tickets
     </NavLink>
+    <NavLink to="/payments" className={navClass}>
+      Payments
+    </NavLink>
     <NavLink to="/orgs" className={navClass}>
       Organizations
     </NavLink>

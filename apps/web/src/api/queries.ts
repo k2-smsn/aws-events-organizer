@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, InboxPage, Me, MemberList, MembershipList, MemberStatus, OrgEventList, OrgList, RoleList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, InboxPage, Me, MemberList, MembershipList, MemberStatus, OrgEventList, OrgList, PaymentList, RoleList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -71,6 +71,19 @@ export const useMyTickets = (past: boolean) =>
       if (past) query.set("past", "true");
       if (pageParam) query.set("cursor", pageParam);
       return apiFetch<TicketList>(`/me/tickets?${query.toString()}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+// GET /me/payments (12e): the caller's payment history, newest first.
+export const useMyPayments = () =>
+  useInfiniteQuery({
+    queryKey: ["my-payments"],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (pageParam) query.set("cursor", pageParam);
+      return apiFetch<PaymentList>(`/me/payments?${query.toString()}`);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });

@@ -11,8 +11,10 @@ import { checkInItems } from "../src/lib/check-in";
 import { ttlReleaseItems } from "../src/lib/ttl-release";
 import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/notification-items";
 import { ticketConfirmedText } from "../src/lib/notification-rules";
-import { needsRefundItems } from "../src/lib/payment-items";
-import { applyPut, decideMembershipItems, REMOVE_ITEM, removeMemberItems, renewItems } from "../src/lib/membership-items";
+import { confirmItems, needsRefundItems } from "../src/lib/payment-items";
+import { myPaymentsQuery } from "../src/lib/my-payments";
+import { membershipRefundedItems } from "../src/lib/refund-items";
+import { applyPut, decideMembershipItems, membershipConfirmItems, REMOVE_ITEM, removeMemberItems, renewItems, selfRefundItems } from "../src/lib/membership-items";
 import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
 import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } from "../src/lib/membership-expiry-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
@@ -282,6 +284,25 @@ describe("Step 12d: deactivating and reactivating an org", () => {
     ] as Record<string, unknown>[];
     for (const part of parts) {
       const expressions = [...expressionsOf(part), ...["KeyConditionExpression", "ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+
+describe("Step 12e: fee refunds and the payment history", () => {
+  it("the paid updates, the fee refund transactions and the history query use no bare reserved word and no unused alias", () => {
+    const query = myPaymentsQuery({ userId: "u", limit: 1 });
+    const parts = [
+      confirmItems({ paymentId: "p", eventId: "e", userId: "u", tierId: "t", paymongoPaymentId: "pay", checkoutSessionId: "cs", now: "n" })[0]!.Update,
+      ...membershipConfirmItems({ paymentId: "p", orgId: "o", userId: "u", termId: "t", termEndsAt: "2030-01-01T00:00:00.000Z", paymongoPaymentId: "pay", checkoutSessionId: "cs", now: "2029-01-01T00:00:00.000Z" }).map((i) => i.Update ?? i.ConditionCheck),
+      ...selfRefundItems({ orgId: "o", userId: "u", paymentId: "p", now: "n" }).map((i) => i.Update),
+      ...removeMemberItems({ orgId: "o", userId: "u", roleId: null, by: "b", now: "n", refund: { paymentId: "p", amountCents: 100 } }).flatMap((i) => (i.Update ? [i.Update] : [])),
+      ...membershipRefundedItems({ paymentId: "p", orgId: "o", userId: "u", amountCents: 100, refundId: "r", refundStatus: "pending", now: "n" }).flatMap((i) => (i.Update ? [i.Update] : [])),
+      { KeyConditionExpression: query.KeyConditionExpression, ExpressionAttributeNames: query.ExpressionAttributeNames },
+    ] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = [...expressionsOf(part), ...["KeyConditionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
     }

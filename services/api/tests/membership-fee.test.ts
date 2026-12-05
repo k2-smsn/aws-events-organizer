@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPayMembership, feeSettingsError, MEMBERSHIP_PAYMENT_STALE_MS, planMembershipCheckout, staleBefore, termAfterEdit } from "../src/lib/membership-fee";
+import { canPayMembership, feeLockError, feeSettingsError, MEMBERSHIP_PAYMENT_STALE_MS, planMembershipCheckout, staleBefore, termAfterEdit } from "../src/lib/membership-fee";
 import { MIN_PAID_PRICE_CENTS } from "../src/lib/payment-rules";
 
 const NOW = "2030-01-01T00:10:00.000Z";
@@ -55,9 +55,26 @@ describe("who can pay the fee", () => {
     ["an org with a fee but no end date", member(), org({ membershipExpiresAt: undefined })],
     ["an org from before terms (no termId until its date is saved again)", member(), org({ termId: undefined })],
     ["an inactive org", member(), org({ status: "inactive" })],
+    ["a member whose fee refund is still being processed (12e)", member({ refundRequestedAt: NOW }), org()],
     ["a missing org", member(), undefined],
   ])("cannot: %s", (_label, m, o) => {
     expect(canPayMembership(m, o as never, NOW)).toBe(false);
+  });
+});
+
+describe("feeLockError (12e)", () => {
+  it("refuses any change of the fee while a term runs, also from free to paid and back", () => {
+    expect(feeLockError(org(), 30000, NOW)).toBe("The membership fee cannot change while a term is running. Change it after the term ends");
+    expect(feeLockError(org(), 0, NOW)).not.toBeNull();
+    expect(feeLockError(org({ membershipFeeCents: undefined }), 25000, NOW)).not.toBeNull();
+  });
+  it("allows the same fee, a change after the term ended, and a change in an org without terms", () => {
+    expect(feeLockError(org(), 25000, NOW)).toBeNull();
+    expect(feeLockError(org({ membershipExpiresAt: "2029-12-01T00:00:00.000Z" }), 30000, NOW)).toBeNull();
+    expect(feeLockError(org({ termId: undefined, membershipExpiresAt: undefined, membershipFeeCents: undefined }), 30000, NOW)).toBeNull();
+  });
+  it("the very end of the term still counts as running only before it", () => {
+    expect(feeLockError(org(), 30000, TERM_END)).toBeNull();
   });
 });
 

@@ -1,22 +1,21 @@
 import { useState } from "react";
-import { useDecideMembership, useRefundMemberFee } from "../../api/mutations";
+import { useDecideMembership } from "../../api/mutations";
 import { useOrgMembers } from "../../api/queries";
 import type { MemberStatus } from "../../api/types";
 import { Badge, ErrorBox, primaryButton, secondaryButton, Segmented, Spinner } from "../../components/ui";
 import { errorMessage, formatDateTime } from "../../lib/format";
-import { actionError, refundConfirmText } from "../../lib/org-page";
+import { actionError } from "../../lib/org-page";
 
 const FILTERS: MemberStatus[] = ["pending", "approved", "rejected", "removed"];
 const FILTER_LABELS: Record<MemberStatus, string> = { pending: "Waiting", approved: "Approved", rejected: "Declined", removed: "Removed" };
 
 // Applications for a reviewer (members.review): waiting ones, oldest first, with Approve and Decline. Decided and removed ones
-// can be looked at with the filter; any row whose last fee can still be refunded has the refund button (Step 12c).
+// can be looked at with the filter. Officers do not refund fees (12e): a member refunds their own fee inside its window.
 export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
   const [filter, setFilter] = useState<MemberStatus>("pending");
   const list = useOrgMembers(orgId, filter);
   const decide = useDecideMembership(orgId);
-  const refund = useRefundMemberFee(orgId);
-  const actionFailed = decide.error ?? refund.error;
+  const actionFailed = decide.error;
 
   return (
     <div className="space-y-3">
@@ -31,7 +30,7 @@ export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {list.data.members.map((m) => {
-            const busy = (decide.isPending && decide.variables?.userId === m.userId) || (refund.isPending && refund.variables === m.userId);
+            const busy = decide.isPending && decide.variables?.userId === m.userId;
             return (
               <li key={m.userId} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -52,10 +51,7 @@ export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
                       type="button"
                       className={primaryButton}
                       disabled={busy}
-                      onClick={() => {
-                        refund.reset();
-                        decide.mutate({ userId: m.userId, status: "approved" });
-                      }}
+                      onClick={() => decide.mutate({ userId: m.userId, status: "approved" })}
                     >
                       Approve
                     </button>
@@ -65,27 +61,12 @@ export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
                       disabled={busy}
                       onClick={() => {
                         if (!window.confirm(`Decline ${m.name}'s application?`)) return;
-                        refund.reset();
                         decide.mutate({ userId: m.userId, status: "rejected" });
                       }}
                     >
                       Decline
                     </button>
                   </div>
-                )}
-                {m.canRefundFee && (
-                  <button
-                    type="button"
-                    className={secondaryButton}
-                    disabled={busy}
-                    onClick={() => {
-                      if (!window.confirm(refundConfirmText(m))) return;
-                      decide.reset();
-                      refund.mutate(m.userId);
-                    }}
-                  >
-                    Refund last fee
-                  </button>
                 )}
               </li>
             );

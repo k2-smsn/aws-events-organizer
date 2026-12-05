@@ -156,6 +156,19 @@ describe("update-org: the fee and the term end", () => {
     await call(updateOrg, { orgId: "o1" }, { membershipExpiresAt: later });
     expect(cmd(3).input.TransactItems[0].Update.ExpressionAttributeValues[":term"]).not.toBe("t2");
   });
+  it("12e: the fee cannot change while a term runs (409, nothing written); the same fee, or after the term ended, is fine", async () => {
+    send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: FUTURE }));
+    const res = await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 30000 });
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body).error).toContain("cannot change while a term is running");
+    expect(send).toHaveBeenCalledTimes(1);
+    send.mockResolvedValueOnce(org({ termId: "t2", membershipExpiresAt: FUTURE }));
+    expect((await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 25000 })).statusCode).toBe(409); // free -> paid mid-term
+    send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: FUTURE })).mockResolvedValueOnce({});
+    expect((await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 25000, description: "x" })).statusCode).toBe(200);
+    send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: "2020-01-01T00:00:00.000Z" })).mockResolvedValueOnce({});
+    expect((await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 30000, membershipExpiresAt: FUTURE })).statusCode).toBe(200);
+  });
   it("clearing the date in a free org ends the term and takes the org off the index", async () => {
     send.mockResolvedValueOnce(org({ termId: "t2", membershipExpiresAt: FUTURE })).mockResolvedValueOnce({});
     expect((await call(updateOrg, { orgId: "o1" }, { membershipExpiresAt: null })).statusCode).toBe(200);
@@ -196,41 +209,59 @@ describe("renew-membership", () => {
   });
 });
 
-describe("refund-membership", () => {
-  const member = (over: Record<string, unknown> = {}) => ({ Item: { lastPaymentId: "p1", ...over } });
+describe("refund-membership: the student takes their fee back (12e)", () => {
+  // The caller (officer1 in call()) is the member here.
+  const SOON = new Date(Date.now() + 5 * 86_400_000).toISOString();
+  const member = (over: Record<string, unknown> = {}) => ({ Item: { status: "approved", lastPaymentId: "p1", ...over } });
+  const payment = (over: Record<string, unknown> = {}) => ({ Item: { paymentId: "p1", purpose: "membership", status: "paid", amountCents: 25000, refundableUntil: SOON, ...over } });
 
-  it("flags the fee payment, queues it at once and answers refund_requested", async () => {
-    send.mockResolvedValueOnce(member()).mockResolvedValueOnce({});
-    const res = await call(refund, { orgId: "o1", userId: "u1" });
+  it("inside the window: flags the fee, notes the request on the member, queues it at once and answers refund_requested", async () => {
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment()).mockResolvedValueOnce({});
+    const res = await call(refund, { orgId: "o1" });
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toMatchObject({ status: "refund_requested" });
-    expect(cmd(1).input.TransactItems).toHaveLength(3);
-    expect(cmd(1).input.TransactItems[2].Put.Item).toMatchObject({ action: "member.fee_refund_requested", actorName: "Ben Cruz", userId: "u1", details: { paymentId: "p1" } });
+    expect(JSON.parse(res.body)).toEqual({ orgId: "o1", status: "refund_requested", amountCents: 25000 });
+    expect(cmd(0).input).toMatchObject({ Key: { PK: "ORG#o1", SK: "MEMBER#officer1" }, ConsistentRead: true });
+    expect(cmd(1).input).toMatchObject({ Key: { PK: "PAYMENT#p1", SK: "META" }, ConsistentRead: true });
+    const items = cmd(2).input.TransactItems;
+    expect(items).toHaveLength(2); // a student action: no activity log entry
+    expect(items[0].Update.ConditionExpression).toBe("#status = :paid AND #until >= :now");
+    expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#officer1" });
     expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p1"]);
-    expect(requireOrgAccess).toHaveBeenCalledWith("o1", "officer1", "members.review", { whileInactive: true });
+    expect(requireOrgAccess).not.toHaveBeenCalled();
   });
-  it("is refused without the permission", async () => {
-    requireOrgAccess.mockResolvedValueOnce({ ok: false, response: { statusCode: 403, body: "{}" } });
-    expect((await call(refund, { orgId: "o1", userId: "u1" })).statusCode).toBe(403);
-    expect(send).not.toHaveBeenCalled();
-  });
-  it("404 for an unknown member, 409 when there is no fee or a refund was already asked for", async () => {
+  it("404 when not a member; 409 when not approved, with no fee, already asked, after the window, or a fee from before 12e", async () => {
     send.mockResolvedValueOnce({});
-    expect((await call(refund, { orgId: "o1", userId: "u1" })).statusCode).toBe(404);
+    expect((await call(refund, { orgId: "o1" })).statusCode).toBe(404);
+    send.mockResolvedValueOnce(member({ status: "removed" })).mockResolvedValueOnce(payment());
+    expect(JSON.parse((await call(refund, { orgId: "o1" })).body).error).toBe("Only a current member can refund the membership fee");
     send.mockResolvedValueOnce(member({ lastPaymentId: undefined }));
-    expect((await call(refund, { orgId: "o1", userId: "u1" })).statusCode).toBe(409);
-    send.mockResolvedValueOnce(member({ refundRequestedAt: "2030-01-01T00:00:00Z" }));
-    expect((await call(refund, { orgId: "o1", userId: "u1" })).statusCode).toBe(409);
+    expect(JSON.parse((await call(refund, { orgId: "o1" })).body).error).toBe("You have no membership fee to refund");
+    send.mockResolvedValueOnce(member({ refundRequestedAt: "2030-01-01T00:00:00Z" })).mockResolvedValueOnce(payment());
+    expect(JSON.parse((await call(refund, { orgId: "o1" })).body).error).toBe("A refund of your fee is already on its way");
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment({ refundableUntil: "2020-01-01T00:00:00.000Z" }));
+    const late = await call(refund, { orgId: "o1" });
+    expect(late.statusCode).toBe(409);
+    expect(JSON.parse(late.body).error).toContain("28-day refund window has ended");
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment({ refundableUntil: undefined }));
+    expect((await call(refund, { orgId: "o1" })).statusCode).toBe(409);
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment({ status: "refunded" }));
+    expect((await call(refund, { orgId: "o1" })).statusCode).toBe(409);
+    expect(send.mock.calls.every((c) => c[0].constructor.name === "GetCommand")).toBe(true); // nothing was written
+    expect(enqueueRefunds).not.toHaveBeenCalled();
+  });
+  it("works in an inactive org too (no org check at all)", async () => {
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment()).mockResolvedValueOnce({});
+    expect((await call(refund, { orgId: "o1" })).statusCode).toBe(200);
     expect(send).toHaveBeenCalledTimes(3);
   });
-  it("a fee that changed meanwhile (the transaction is cancelled) is a 409 and nothing is queued", async () => {
-    send.mockResolvedValueOnce(member()).mockRejectedValueOnce(canceled());
-    expect((await call(refund, { orgId: "o1", userId: "u1" })).statusCode).toBe(409);
+  it("a fee that changed meanwhile, or a window that just closed (the transaction is cancelled), is a 409 and nothing is queued", async () => {
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment()).mockRejectedValueOnce(canceled());
+    expect((await call(refund, { orgId: "o1" })).statusCode).toBe(409);
     expect(enqueueRefunds).not.toHaveBeenCalled();
   });
   it("a queue that fails does not fail the request: the sweeper queues it", async () => {
-    send.mockResolvedValueOnce(member()).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce(member()).mockResolvedValueOnce(payment()).mockResolvedValueOnce({});
     enqueueRefunds.mockRejectedValueOnce(new Error("sqs down"));
-    expect((await call(refund, { orgId: "o1", userId: "u1" })).statusCode).toBe(200);
+    expect((await call(refund, { orgId: "o1" })).statusCode).toBe(200);
   });
 });

@@ -79,6 +79,8 @@ describe("processPaidEvent", () => {
       expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
       expect(items[1].Update.ExpressionAttributeValues[":termId"]).toBe("t2"); // the term the payment charged
       expect(items[2].ConditionCheck.ExpressionAttributeValues[":termId"]).toBe("t2");
+      // 12e: the fee's refund window (28 days, capped at the term end) and the student's history key
+      expect(items[0].Update.ExpressionAttributeValues).toMatchObject({ ":until": "2030-01-29T00:10:00.000Z", ":gsi3pk": "MYPAY#u1" });
       expect(syncSoldOut).not.toHaveBeenCalled();
       expect(readEventTitle).not.toHaveBeenCalled(); // no note for a membership payment yet
     });

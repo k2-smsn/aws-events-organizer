@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionError, canRemoveMember, orgTabs, refundConfirmText, removeConfirmText, roleFormError, settingsChanges, settingsForm, tabOf } from "../src/lib/org-page";
+import { actionError, canRemoveMember, orgTabs, removeConfirmText, roleFormError, settingsChanges, settingsForm, tabOf } from "../src/lib/org-page";
 
 const member = (permissions: string[], isDirector = false) => ({ status: "approved" as const, permissions, isDirector });
 
@@ -91,13 +91,9 @@ describe("canRemoveMember (Step 12c, the same rule as the API)", () => {
 });
 
 describe("confirm texts", () => {
-  it("removing says what happens: access goes, no automatic refund, tickets stay, may apply again", () => {
+  it("removing says what happens: access goes, a fee paid in the last 28 days is refunded (12e), tickets stay, may apply again", () => {
     expect(removeConfirmText("Ana Reyes")).toBe(
-      "Remove Ana Reyes from the org? They lose member access at once. Their fee is not refunded automatically and tickets they already have stay. They can apply again.",
+      "Remove Ana Reyes from the org? They lose member access at once. If they paid the membership fee in the last 28 days, it is refunded to them in full; tickets they already have stay. They can apply again.",
     );
-  });
-  it("a refund ends the membership only of an approved member", () => {
-    expect(refundConfirmText({ name: "Ana", status: "approved" })).toBe("Refund Ana's last membership fee? Their membership ends when the refund goes through.");
-    expect(refundConfirmText({ name: "Ana", status: "removed" })).toBe("Refund Ana's last membership fee?");
   });
 });

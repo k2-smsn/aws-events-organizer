@@ -60,7 +60,8 @@ export const planCheckout = (ticket: Item | undefined, event: Item | undefined, 
 export type RefundReason = "no_hold" | "event_not_published" | "counters" | "amount_mismatch" | "no_membership";
 
 // Why a payment that DID turn into a ticket or a membership is refunded (a person or an event asked for it).
-export type RequestedRefundReason = "student_cancel" | "event_recalled" | "membership_refund";
+// membership_refund = the student took their fee back inside its window; member_removed = an officer removed them inside it (12e).
+export type RequestedRefundReason = "student_cancel" | "event_recalled" | "membership_refund" | "member_removed";
 
 // orphan = money with nothing behind it (nothing to give back but the money); sale = a confirmed ticket was sold, so the seat
 // goes back on sale when the refund is accepted; membership = a paid membership term, which ends when the refund is accepted.

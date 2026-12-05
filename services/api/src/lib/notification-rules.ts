@@ -19,7 +19,8 @@ export type NotificationKind =
   | "membership_rejected"
   | "event_reminder"
   | "membership_ended"
-  | "membership_removed";
+  | "membership_removed"
+  | "fee_refund_sent";
 
 export type NotificationText = { kind: NotificationKind; title: string; body: string };
 
@@ -118,11 +119,20 @@ export const membershipEndedText = (orgName: string | undefined): NotificationTe
   body: `Your membership in ${orgName || "the org"} has ended. Check the org's page when the next term opens.`,
 });
 
-// An officer removed the student from the org (12c). No reason is given; the student may apply again.
-export const membershipRemovedText = (orgName: string | undefined): NotificationText => ({
+// An officer removed the student from the org (12c). No reason is given; the student may apply again. Removed inside the
+// refund window of their fee (12e), the note also says the fee is coming back.
+export const membershipRemovedText = (orgName: string | undefined, refundCents?: number): NotificationText => ({
   kind: "membership_removed",
   title: "Membership removed",
-  body: `You were removed from ${orgName || "the org"}.`,
+  body: `You were removed from ${orgName || "the org"}.${refundCents === undefined ? "" : ` Your membership fee of ${formatPhp(refundCents)} will be refunded.`}`,
+});
+
+// PayMongo accepted the refund of a membership fee (12e: the student's own refund, or a removal inside the window). "Sent", as
+// for a ticket (refundSentText).
+export const feeRefundSentText = (orgName: string | undefined, amountCents: number): NotificationText => ({
+  kind: "fee_refund_sent",
+  title: "Fee refund sent",
+  body: `Your membership fee of ${formatPhp(amountCents)} for ${orgName || "the org"} was refunded. It can take a few days to show in your account.`,
 });
 
 // Unix seconds, for the table's TTL attribute.

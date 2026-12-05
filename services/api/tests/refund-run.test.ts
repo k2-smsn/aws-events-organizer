@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const send = vi.hoisted(() => vi.fn());
 const syncSoldOut = vi.hoisted(() => vi.fn());
 const readEventTitle = vi.hoisted(() => vi.fn());
+const readOrgName = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/db")>()),
   ddb: { send },
 }));
 vi.mock("../src/lib/sold-out", () => ({ syncSoldOut }));
 vi.mock("../src/lib/event-title", () => ({ readEventTitle }));
+vi.mock("../src/lib/org-name", () => ({ readOrgName }));
 import { PayMongoError } from "../src/lib/paymongo-api";
 import { processRefund } from "../src/lib/refund-run";
 
@@ -34,6 +36,8 @@ beforeEach(() => {
   syncSoldOut.mockReset();
   readEventTitle.mockReset();
   readEventTitle.mockResolvedValue("Gala");
+  readOrgName.mockReset();
+  readOrgName.mockResolvedValue("Chess Club");
   create.mockReset();
   lookup.mockReset();
   for (const k of Object.keys(queues)) delete queues[k];
@@ -79,10 +83,14 @@ describe("processRefund", () => {
     create.mockResolvedValueOnce({ refundId: "ref_1", status: "succeeded" });
     expect(await processRefund("p1", "sk", NOW, create, lookup)).toBe("refunded");
     const items = send.mock.calls[2]![0].input.TransactItems;
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
+    // 12e: the student's note names the org (read best effort) and the amount
+    expect(items[2].Put.Item).toMatchObject({ kind: "fee_refund_sent", body: expect.stringContaining("PHP 150.00 for Chess Club") });
+    expect(readOrgName).toHaveBeenCalledWith("o1");
+    expect(create).toHaveBeenCalledWith("sk", { paymongoPaymentId: "pay_1", amountCents: 15000, note: "membership fee refund (membership_refund)" });
     expect(syncSoldOut).not.toHaveBeenCalled();
-    expect(readEventTitle).not.toHaveBeenCalled(); // no note for a membership refund yet
+    expect(readEventTitle).not.toHaveBeenCalled();
   });
 
   it("an ORPHAN payment (also: one flagged before kinds existed) only changes the payment: no seat, no sold-out refresh", async () => {

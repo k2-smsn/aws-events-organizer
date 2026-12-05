@@ -83,10 +83,9 @@ export const handler = async (event: ApiEvent) => {
       appliedAt: m.appliedAt,
       decidedAt: m.decidedAt ?? null,
       removedAt: m.removedAt ?? null,
-      // The membership fee: paid up until (the current term's end if they paid for it, else null), and whether an officer
-      // may still refund the last fee.
+      // The membership fee: paid up until (the current term's end if they paid for it and did not take it back, else null), and
+      // whether a refund of the last fee was asked for and is not finished yet (officers do not refund fees: 12e).
       expiresAt: paidUntil(m, org),
-      canRefundFee: Boolean(m.lastPaymentId) && !m.refundRequestedAt,
       refundRequested: Boolean(m.refundRequestedAt),
     }));
   return json(200, { members: full });

@@ -116,3 +116,10 @@ export const needsRefundGsi1 = (since: string, paymentId: string) => ({ GSI1PK: 
 // is separate from theirs.)
 export const PAYID_PREFIX = "PAYID#";
 export const payIdGsi2 = (paymongoPaymentId: string) => ({ GSI2PK: `${PAYID_PREFIX}${paymongoPaymentId}`, GSI2SK: "PAYMENT" });
+
+// GSI3 attributes of a payment whose money ARRIVED (12e): MYPAY#userId / <time the money arrived>#paymentId, so a backwards
+// query lists a student's payments newest first. Set by the paid webhook (and on a payment that arrived but had to be refunded
+// at once), never on a checkout that was opened and not paid. Payments from before 12e have none. (GSI3 also holds the HOLD#
+// and TERMENDS partitions; this one is separate from theirs.)
+export const myPaymentsPk = (userId: string) => `MYPAY#${userId}`;
+export const myPaymentGsi3 = (userId: string, at: string, paymentId: string) => ({ GSI3PK: myPaymentsPk(userId), GSI3SK: `${at}#${paymentId}` });
