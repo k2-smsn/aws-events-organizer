@@ -212,12 +212,12 @@ export const useEventChange = (orgId: string, eventId: string) => {
   });
 };
 
-// Upload (a File) or remove (null) an image: the org logo or an event cover. `base` is the image's API path; `refresh` lists
-// the cached data that shows it.
-export const useImageChange = (base: string, refresh: QueryKey[]) => {
+// Upload (a File, shrunk to maxSide first if big) or remove (null) an image: the org logo or an event cover. `base` is the
+// image's API path; `refresh` lists the cached data that shows it.
+export const useImageChange = (base: string, refresh: QueryKey[], maxSide: number) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (file: File | null) => (file ? uploadImage(base, file) : apiFetch<unknown>(base, { method: "DELETE" })),
+    mutationFn: (file: File | null) => (file ? uploadImage(base, file, maxSide) : apiFetch<unknown>(base, { method: "DELETE" })),
     onError: (err) => reloadPermissionsOn403(queryClient, err),
     onSettled: () => Promise.all(refresh.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });

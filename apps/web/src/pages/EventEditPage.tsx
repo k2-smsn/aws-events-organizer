@@ -4,6 +4,7 @@ import { useEvent } from "../api/queries";
 import { ImagePicker } from "../components/ImagePicker";
 import { Badge, ErrorBox, Spinner } from "../components/ui";
 import { errorMessage } from "../lib/format";
+import { COVER_MAX_SIDE } from "../lib/images";
 import { DetailsSection, StatusSection, TiersSection, VisibilitySection } from "./event-edit/sections";
 
 const STATUS_BADGE = { draft: <Badge>Draft</Badge>, published: <Badge tone="green">Published</Badge>, recalled: <Badge tone="red">Recalled</Badge> };
@@ -47,8 +48,9 @@ export const EventEditPage = () => {
           url={event.coverUrl}
           refresh={[["event", eventId], ["org-page-events", orgId], ["events"]]}
           previewClass="aspect-[3/1] w-full max-w-xl"
-          hint="PNG, JPEG or WebP, up to 2 MB, 200 to 4096 pixels a side. A wide picture (3:1) fits best."
+          hint="PNG, JPEG or WebP, at least 200 pixels a side. Big photos are made smaller before upload. A wide picture (3:1) fits best."
           canUpload={event.status !== "recalled"}
+          maxSide={COVER_MAX_SIDE}
         />
       </section>
       {event.status !== "recalled" && <DetailsSection key={`details-${version}`} event={event} />}

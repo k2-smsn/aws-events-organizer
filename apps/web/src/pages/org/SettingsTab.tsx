@@ -3,6 +3,7 @@ import { useUpdateOrg } from "../../api/mutations";
 import type { Org } from "../../api/types";
 import { ImagePicker } from "../../components/ImagePicker";
 import { ErrorBox, Field, inputClass, primaryButton } from "../../components/ui";
+import { LOGO_MAX_SIDE } from "../../lib/images";
 import { actionError, settingsChanges, settingsForm, type SettingsForm } from "../../lib/org-page";
 
 // The org's settings (org.settings.edit). Only changed fields are sent. Times are Philippine time.
@@ -16,7 +17,8 @@ export const SettingsTab = ({ org }: { org: Org }) => (
         url={org.logoUrl}
         refresh={[["orgs"]]}
         previewClass="h-24 w-24"
-        hint="PNG, JPEG or WebP, up to 2 MB, 64 to 4096 pixels a side. A square picture fits best."
+        maxSide={LOGO_MAX_SIDE}
+        hint="PNG, JPEG or WebP, at least 64 pixels a side. Big pictures are made smaller before upload. A square picture fits best."
       />
     </section>
     <SettingsEditor key={JSON.stringify(settingsForm(org))} org={org} />

@@ -1,7 +1,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { useState, type ChangeEvent } from "react";
 import { useImageChange } from "../api/mutations";
-import { imageFileProblem } from "../lib/images";
+import { imageTypeProblem } from "../lib/images";
 import { actionError } from "../lib/org-page";
 import { dangerButton, ErrorBox, secondaryButton } from "./ui";
 
@@ -12,18 +12,20 @@ type Props = {
   hint: string;
   previewClass: string; // size and shape of the preview
   canUpload?: boolean; // false: the image may only be removed (a recalled event's cover)
+  maxSide: number; // a bigger picture is shrunk to this many pixels on its longest side before upload
 };
 
-// Shows the current image with Choose and Remove. A chosen file is checked here first (type, size), then uploaded.
-export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload = true }: Props) => {
-  const change = useImageChange(base, refresh);
+// Shows the current image with Choose and Remove. A chosen file is checked here first (its type), then shrunk if big and
+// uploaded.
+export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload = true, maxSide }: Props) => {
+  const change = useImageChange(base, refresh, maxSide);
   const [problem, setProblem] = useState<string | null>(null);
 
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // the same file can be picked again after an error
     if (!file) return;
-    const bad = imageFileProblem(file);
+    const bad = imageTypeProblem(file.type);
     setProblem(bad);
     if (!bad) change.mutate(file);
   };
