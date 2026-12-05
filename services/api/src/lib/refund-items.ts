@@ -196,7 +196,7 @@ export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1 } as const;
 //   0 payment: refunding -> refunded
 //   1 member:  the member no longer has a paid term (paidTermId removed: not active from now on while the term has a fee) and
 //              the fee bookkeeping is cleared, only if this payment is still the member's last one (a newer payment is never cut
-//              short by an old refund). Without a paid term, the member also gets no "membership ended" note later.
+//              short by an old refund). While the org charges a fee, a member without a paid term also gets no "membership ended" note later.
 export const membershipRefundedItems = (p: {
   paymentId: string;
   orgId: string;
