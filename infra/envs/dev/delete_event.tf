@@ -31,8 +31,9 @@ resource "aws_iam_role_policy" "delete_event" {
     Statement = [
       {
         # GetItem: permission check and event read. Query: "does any ticket item exist?". DeleteItem: the transaction.
+        # PutItem: the activity log entry (Step 12b), an extra item of the change's own transaction.
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DeleteItem"]
+        Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DeleteItem", "dynamodb:PutItem"]
         Resource = aws_dynamodb_table.main.arn
       },
       {

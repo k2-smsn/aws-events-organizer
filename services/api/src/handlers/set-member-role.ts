@@ -1,7 +1,8 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE, isConditionFailed } from "../lib/db";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
 import { memberKey, roleKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
@@ -42,20 +43,36 @@ export const handler = async (event: ApiEvent) => {
 
   try {
     await ddb.send(
-      new UpdateCommand({
-        TableName: TABLE,
-        Key: memberKey(orgId, userId),
-        UpdateExpression: "SET roleId = :roleId",
-        // Re-check at write time: still an approved member and still not the Director
-        // (an admin could have reassigned the Director since we read). "status" is aliased as #s.
-        ConditionExpression:
-          "attribute_exists(PK) AND #s = :approved AND (attribute_not_exists(roleId) OR roleId <> :director)",
-        ExpressionAttributeNames: { "#s": "status" },
-        ExpressionAttributeValues: { ":roleId": roleId, ":approved": "approved", ":director": DIRECTOR_ROLE_ID },
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE,
+              Key: memberKey(orgId, userId),
+              UpdateExpression: "SET roleId = :roleId",
+              // Re-check at write time: still an approved member and still not the Director
+              // (an admin could have reassigned the Director since we read). "status" is aliased as #s.
+              ConditionExpression:
+                "attribute_exists(PK) AND #s = :approved AND (attribute_not_exists(roleId) OR roleId <> :director)",
+              ExpressionAttributeNames: { "#s": "status" },
+              ExpressionAttributeValues: { ":roleId": roleId, ":approved": "approved", ":director": DIRECTOR_ROLE_ID },
+            },
+          },
+          // The activity log: who gave whom which role (and what they held before).
+          logItem({
+            orgId,
+            action: "member.role_set",
+            actor: orgActor(callerId, access.access),
+            now: new Date().toISOString(),
+            target: { userId, ...(typeof member.Item.name === "string" && { name: member.Item.name }) },
+            changes: [{ field: "roleId", from: (member.Item.roleId as string | undefined) ?? null, to: roleId }],
+            details: { roleTitle: role.Item.title as string },
+          }),
+        ],
       })
     );
   } catch (err) {
-    if (isConditionFailed(err)) return json(409, { error: "The member changed while updating; please try again" });
+    if (isTransactionCanceled(err)) return json(409, { error: "The member changed while updating; please try again" });
     throw err;
   }
 

@@ -1,4 +1,5 @@
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/draft-event";
@@ -33,6 +34,14 @@ export const handler = async (event: ApiEvent) => {
         TransactItems: [
           { Delete: { TableName: TABLE, Key: tierKey(eventId, tierId), ConditionExpression: "attribute_exists(PK)" } },
           eventTierUpdate(draft, remaining, now),
+          logItem({
+            orgId,
+            action: "tier.deleted",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { eventId, tierId, name: draft.tiers.find((t) => t.tierId === tierId)!.name },
+            details: { event: draft.title },
+          }),
         ],
       })
     );

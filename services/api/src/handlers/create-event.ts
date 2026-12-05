@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, logValue, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { tierSummary } from "../lib/event-model";
@@ -64,9 +65,27 @@ export const handler = async (event: ApiEvent) => {
 
   await ddb.send(
     new TransactWriteCommand({
-      TransactItems: [eventItem, ...tierItems].map((Item) => ({
-        Put: { TableName: TABLE, Item, ConditionExpression: "attribute_not_exists(PK)" },
-      })),
+      TransactItems: [
+        ...[eventItem, ...tierItems].map((Item) => ({
+          Put: { TableName: TABLE, Item, ConditionExpression: "attribute_not_exists(PK)" },
+        })),
+        // The activity log: who created the event, as what (status, start, visibility, tiers).
+        logItem({
+          orgId,
+          action: "event.created",
+          actor: orgActor(callerId, access.access),
+          now,
+          target: { eventId, name: data.title },
+          details: {
+            status: data.status,
+            startsAt: data.startsAt,
+            endsAt: data.endsAt,
+            location: data.location,
+            visibility: data.visibility,
+            tiers: logValue(tiers.map((t) => `${t.name} (${t.capacity})`)),
+          },
+        }),
+      ],
     })
   );
 

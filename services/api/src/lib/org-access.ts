@@ -9,6 +9,7 @@ export type OrgAccess = {
   roleId: string | null; // "director", a custom role id, or null
   isDirector: boolean;
   permissions: Permission[]; // everything this member may do in the org
+  name?: string; // the name on their membership, for the activity log (absent if the item has none)
 };
 
 // Works out what a user may do in one org. At most two single-item reads:
@@ -33,14 +34,15 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
   }
 
   const roleId: string | null = member.Item.roleId ?? null;
+  const name = typeof member.Item.name === "string" ? { name: member.Item.name } : {};
 
   // The Director is built in: all permissions, no role item to read.
   if (roleId === DIRECTOR_ROLE_ID) {
-    return { approved: true, roleId, isDirector: true, permissions: resolvePermissions(roleId, undefined) };
+    return { approved: true, roleId, isDirector: true, permissions: resolvePermissions(roleId, undefined), ...name };
   }
 
   if (!roleId) {
-    return { approved: true, roleId: null, isDirector: false, permissions: [] };
+    return { approved: true, roleId: null, isDirector: false, permissions: [], ...name };
   }
 
   const role = await ddb.send(
@@ -52,7 +54,7 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
   );
 
   // A missing role item (deleted role) or unknown permission strings simply grant nothing.
-  return { approved: true, roleId, isDirector: false, permissions: resolvePermissions(roleId, role.Item?.permissions) };
+  return { approved: true, roleId, isDirector: false, permissions: resolvePermissions(roleId, role.Item?.permissions), ...name };
 };
 
 // The check every protected org endpoint calls.

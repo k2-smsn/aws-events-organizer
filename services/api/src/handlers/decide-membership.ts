@@ -1,9 +1,10 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { cancellationCodes, ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
-import { orgMetaKey } from "../lib/keys";
+import { memberKey, orgMetaKey } from "../lib/keys";
 import { feeOf, termToJoin } from "../lib/membership";
 import { DECIDE_ITEM, decideMembershipItems } from "../lib/membership-items";
 import { readOrgName } from "../lib/org-name";
@@ -19,7 +20,8 @@ const bodySchema = z.object({
 // pay; their note says so.
 // Needs the members.review permission in THIS org (the Director has every permission).
 // The global admin group gets no access here.
-// The student also gets a note ("application approved / not approved"), written in the same transaction as the decision.
+// The student also gets a note ("application approved / not approved"), and the org's activity log an entry (who decided), both
+// written in the same transaction as the decision.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
 
@@ -32,6 +34,10 @@ export const handler = async (event: ApiEvent) => {
   const parsed = parseBody(event.body, bodySchema);
   if (!parsed.ok) return json(400, { error: parsed.error });
   const { status } = parsed.data;
+
+  // The applicant's name, for the log entry (a consistent read; the decision itself re-checks the status).
+  const applicant = await ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true, ProjectionExpression: "#name", ExpressionAttributeNames: { "#name": "name" } }));
+  const applicantName = applicant.Item?.name as string | undefined;
 
   const now = new Date().toISOString();
   let feeDue = false;
@@ -53,7 +59,17 @@ export const handler = async (event: ApiEvent) => {
     // does not exist) the member item's condition fails, nothing is written, and the note is not written either.
     await ddb.send(
       new TransactWriteCommand({
-        TransactItems: decideMembershipItems({ orgId, userId, status, by: callerId, now, feeDue, ...(termId && { termId }), ...(orgName && { orgName }) }),
+        TransactItems: [
+          ...decideMembershipItems({ orgId, userId, status, by: callerId, now, feeDue, ...(termId && { termId }), ...(orgName && { orgName }) }),
+          logItem({
+            orgId,
+            action: status === "approved" ? "member.approved" : "member.rejected",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { userId, ...(applicantName && { name: applicantName }) },
+            ...(termId && { details: { termId } }),
+          }),
+        ],
       })
     );
   } catch (err) {

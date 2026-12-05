@@ -1,5 +1,6 @@
+import { logItem, type LogActor } from "./activity-log";
 import { TABLE } from "./db";
-import type { UpdateInput } from "./ddb-types";
+import type { TransactItem, UpdateInput } from "./ddb-types";
 import type { ImageRules } from "./image-check";
 import { eventMetaKey, orgMetaKey } from "./keys";
 import type { Permission } from "./permissions";
@@ -123,3 +124,17 @@ export const removeImageUpdate = (target: ImageTarget, currentKey: string, now: 
   ExpressionAttributeNames: { "#img": target.field, "#u": "updatedAt" },
   ExpressionAttributeValues: { ":old": currentKey, ":now": now },
 });
+
+// The activity log entry of an image change (12b): who set or removed the org logo or an event cover. item = the org or event
+// as read before the change (its name or title names the entry).
+export const imageLogItem = (p: { target: ImageTarget; item: Record<string, unknown> | undefined; actor: LogActor; now: string; set: boolean }): TransactItem => {
+  const name = (p.target.eventId === undefined ? p.item?.name : p.item?.title) as string | undefined;
+  const logo = p.target.eventId === undefined;
+  return logItem({
+    orgId: p.target.orgId,
+    action: logo ? (p.set ? "org.logo_set" : "org.logo_removed") : p.set ? "event.cover_set" : "event.cover_removed",
+    actor: p.actor,
+    now: p.now,
+    target: { ...(!logo && { eventId: p.target.eventId }), ...(name !== undefined && { name }) },
+  });
+};

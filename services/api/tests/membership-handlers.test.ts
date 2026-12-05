@@ -33,18 +33,22 @@ const FUTURE = new Date(Date.now() + 90 * 86_400_000).toISOString();
 beforeEach(() => {
   send.mockReset();
   enqueueRefunds.mockReset().mockResolvedValue([]);
-  requireOrgAccess.mockReset().mockResolvedValue({ ok: true, access: {} });
+  requireOrgAccess.mockReset().mockResolvedValue({ ok: true, access: { name: "Ben Cruz" } });
   process.env.REFUND_QUEUE_URL = "https://sqs/queue";
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("decide-membership: approving into an org with a fee", () => {
+  // The first read is the applicant's name, for the activity log entry.
+  const APPLICANT = { Item: { name: "Ana Reyes" } };
+
   it("a fee org's new member awaits payment (no paid term yet), and the note says to pay", async () => {
-    send.mockResolvedValueOnce({ Item: { name: "Robotics Club", membershipFeeCents: 25000 } }).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce(APPLICANT).mockResolvedValueOnce({ Item: { name: "Robotics Club", membershipFeeCents: 25000 } }).mockResolvedValueOnce({});
     const res = await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" });
     expect(res.statusCode).toBe(200);
-    const [update, note] = cmd(1).input.TransactItems;
+    const [update, note, log] = cmd(2).input.TransactItems;
     expect(update.Update.UpdateExpression).toBe("SET #s = :new, decidedAt = :now, decidedBy = :by");
+    expect(log.Put.Item).toMatchObject({ PK: "ORGLOG#o1", action: "member.approved", actorId: "officer1", actorName: "Ben Cruz", userId: "u1", targetName: "Ana Reyes", subject: "MEMBER#u1" });
     expect(note.Put.Item).toMatchObject({
       PK: "USER#u1",
       kind: "membership_approved",
@@ -53,41 +57,42 @@ describe("decide-membership: approving into an org with a fee", () => {
     });
   });
   it("an approval while a term runs joins that term", async () => {
-    send.mockResolvedValueOnce({ Item: { name: "Robotics Club", termId: "t2", membershipExpiresAt: FUTURE } }).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce(APPLICANT).mockResolvedValueOnce({ Item: { name: "Robotics Club", termId: "t2", membershipExpiresAt: FUTURE } }).mockResolvedValueOnce({});
     await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" });
-    const update = cmd(1).input.TransactItems[0].Update;
+    const update = cmd(2).input.TransactItems[0].Update;
     expect(update.UpdateExpression).toBe("SET #s = :new, decidedAt = :now, decidedBy = :by, #joined = :termId");
     expect(update.ExpressionAttributeValues[":termId"]).toBe("t2");
   });
   it("a free org's member is active at once, and the note has no fee wording", async () => {
-    send.mockResolvedValueOnce({ Item: { name: "Robotics Club", membershipFeeCents: 0 } }).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce(APPLICANT).mockResolvedValueOnce({ Item: { name: "Robotics Club", membershipFeeCents: 0 } }).mockResolvedValueOnce({});
     await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" });
-    const [update, note] = cmd(1).input.TransactItems;
+    const [update, note] = cmd(2).input.TransactItems;
     expect(update.Update.UpdateExpression).not.toContain("expiresAt");
     expect(note.Put.Item.body).toBe("Your application to Robotics Club was approved.");
   });
   it("rejecting reads only the org's name (best effort) and writes the decision with its note", async () => {
-    send.mockResolvedValueOnce({ Item: { name: "Robotics Club" } }).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce(APPLICANT).mockResolvedValueOnce({ Item: { name: "Robotics Club" } }).mockResolvedValueOnce({});
     expect((await call(decide, { orgId: "o1", userId: "u1" }, { status: "rejected" })).statusCode).toBe(200);
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(cmd(0).input.ProjectionExpression).toBe("#name");
-    const [update, note] = cmd(1).input.TransactItems;
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(cmd(1).input.ProjectionExpression).toBe("#name");
+    const [update, note] = cmd(2).input.TransactItems;
     expect(update.Update.UpdateExpression).not.toContain("expiresAt");
     expect(update.Update.ExpressionAttributeValues[":new"]).toBe("rejected");
     expect(note.Put.Item).toMatchObject({ PK: "USER#u1", kind: "membership_rejected", body: "Your application to Robotics Club was not approved." });
+    expect(cmd(2).input.TransactItems[2].Put.Item).toMatchObject({ action: "member.rejected", targetName: "Ana Reyes" });
   });
   it("a rejection still goes through when the org's name cannot be read: the note says 'the org'", async () => {
-    send.mockRejectedValueOnce(new Error("throttled")).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce(APPLICANT).mockRejectedValueOnce(new Error("throttled")).mockResolvedValueOnce({});
     expect((await call(decide, { orgId: "o1", userId: "u1" }, { status: "rejected" })).statusCode).toBe(200);
-    expect(cmd(1).input.TransactItems[1].Put.Item.body).toBe("Your application to the org was not approved.");
+    expect(cmd(2).input.TransactItems[1].Put.Item.body).toBe("Your application to the org was not approved.");
   });
   it("an application already decided is a 409 and no note is written", async () => {
-    send.mockResolvedValueOnce({ Item: {} }).mockRejectedValueOnce(canceled());
+    send.mockResolvedValueOnce(APPLICANT).mockResolvedValueOnce({ Item: {} }).mockRejectedValueOnce(canceled());
     expect((await call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" })).statusCode).toBe(409);
   });
   it("any other failure of the transaction is thrown, not a 409", async () => {
     const other = Object.assign(new Error("conflict"), { name: "TransactionCanceledException", CancellationReasons: [{ Code: "None" }, { Code: "TransactionConflict" }] });
-    send.mockResolvedValueOnce({ Item: {} }).mockRejectedValueOnce(other);
+    send.mockResolvedValueOnce(APPLICANT).mockResolvedValueOnce({ Item: {} }).mockRejectedValueOnce(other);
     await expect(call(decide, { orgId: "o1", userId: "u1" }, { status: "approved" })).rejects.toThrow("conflict");
   });
 });
@@ -199,7 +204,8 @@ describe("refund-membership", () => {
     const res = await call(refund, { orgId: "o1", userId: "u1" });
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body)).toMatchObject({ status: "refund_requested" });
-    expect(cmd(1).input.TransactItems).toHaveLength(2);
+    expect(cmd(1).input.TransactItems).toHaveLength(3);
+    expect(cmd(1).input.TransactItems[2].Put.Item).toMatchObject({ action: "member.fee_refund_requested", actorName: "Ben Cruz", userId: "u1", details: { paymentId: "p1" } });
     expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p1"]);
     expect(requireOrgAccess).toHaveBeenCalledWith("o1", "officer1", "members.review");
   });

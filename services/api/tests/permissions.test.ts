@@ -6,7 +6,8 @@ describe("permissions", () => {
     expect(PERMISSIONS).toContain("events.recall");
     expect(PERMISSIONS).toContain("events.manage");
     expect(isPermission("events.recall")).toBe(true);
-    expect(PERMISSIONS).toHaveLength(6);
+    expect(PERMISSIONS).toHaveLength(7);
+    expect(isPermission("logs.view")).toBe(true); // 12b: reading the activity log
   });
   it("every permission has a label and a description for the role page", () => {
     for (const p of PERMISSIONS) {

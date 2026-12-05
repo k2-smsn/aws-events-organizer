@@ -39,6 +39,7 @@ resource "aws_iam_role_policy" "refund_membership" {
         Action = [
           "dynamodb:GetItem",
           "dynamodb:UpdateItem",
+          "dynamodb:PutItem", # the activity log entry (Step 12b), in the same transaction
         ]
         Resource = aws_dynamodb_table.main.arn
       },

@@ -1,4 +1,5 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
@@ -63,6 +64,15 @@ export const handler = async (event: ApiEvent) => {
       },
     },
     ...tierIds.map((tierId) => ({ Delete: { TableName: TABLE, Key: tierKey(eventId, tierId) } })),
+    // The activity log keeps a record of the deleted draft (the event item itself is gone).
+    logItem({
+      orgId,
+      action: "event.deleted",
+      actor: orgActor(callerId, access.access),
+      now: new Date().toISOString(),
+      target: { eventId, name: stored.title as string },
+      details: { startsAt: stored.startsAt as string, tiers: tierIds.length },
+    }),
   ];
 
   try {

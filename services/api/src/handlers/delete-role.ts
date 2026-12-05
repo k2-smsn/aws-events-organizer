@@ -1,4 +1,5 @@
 import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, logValue, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
@@ -53,6 +54,14 @@ export const handler = async (event: ApiEvent) => {
             },
           },
           { Delete: { TableName: TABLE, Key: titleKey(orgId, role.Item.title) } },
+          logItem({
+            orgId,
+            action: "role.deleted",
+            actor: orgActor(callerId, access.access),
+            now: new Date().toISOString(),
+            target: { roleId, name: role.Item.title as string },
+            details: { permissions: logValue(role.Item.permissions) },
+          }),
         ],
       })
     );

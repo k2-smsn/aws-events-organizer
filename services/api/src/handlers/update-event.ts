@@ -1,6 +1,7 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { fieldChanges, logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isConditionFailed, TABLE } from "../lib/db";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { checkEventTimes } from "../lib/event-model";
 import { updateEventSchema } from "../lib/events";
 import { json } from "../lib/http";
@@ -53,7 +54,8 @@ export const handler = async (event: ApiEvent) => {
   // One SET clause per sent field. Every attribute name is aliased (#x) so reserved words such as
   // "location" and "status" can never break the expression.
   const names: Record<string, string> = { "#status": "status", "#updatedAt": "updatedAt" };
-  const values: Record<string, unknown> = { ":now": new Date().toISOString(), ":status": stored.status };
+  const now = new Date().toISOString();
+  const values: Record<string, unknown> = { ":now": now, ":status": stored.status };
   const sets = ["#updatedAt = :now"];
   for (const [field, value] of Object.entries(changes)) {
     names[`#${field}`] = field;
@@ -76,35 +78,51 @@ export const handler = async (event: ApiEvent) => {
   }
 
   try {
-    const result = await ddb.send(
-      new UpdateCommand({
-        TableName: TABLE,
-        Key: eventMetaKey(eventId),
-        UpdateExpression: `SET ${sets.join(", ")}`,
-        ConditionExpression: condition,
-        ExpressionAttributeNames: names,
-        ExpressionAttributeValues: values,
-        ReturnValues: "ALL_NEW",
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE,
+              Key: eventMetaKey(eventId),
+              UpdateExpression: `SET ${sets.join(", ")}`,
+              ConditionExpression: condition,
+              ExpressionAttributeNames: names,
+              ExpressionAttributeValues: values,
+            },
+          },
+          // The activity log: who edited the event, and each sent field before and after.
+          logItem({
+            orgId,
+            action: "event.updated",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { eventId, name: (changes.title ?? stored.title) as string },
+            changes: fieldChanges(stored, changes),
+          }),
+        ],
       })
     );
-    const e = result.Attributes ?? {};
-    return json(200, {
-      eventId,
-      orgId,
-      title: e.title,
-      description: e.description,
-      location: e.location,
-      startsAt: e.startsAt,
-      endsAt: e.endsAt,
-      visibility: e.visibility,
-      status: e.status,
-      refundPolicy: e.refundPolicy,
-      updatedAt: e.updatedAt,
-    });
   } catch (err) {
-    if (isConditionFailed(err)) {
+    if (isTransactionCanceled(err)) {
       return json(409, { error: "The event changed while you were editing it. Reload it and try again." });
     }
     throw err;
   }
+
+  // The event as it is now: the stored one with the edit applied (the write succeeded, so nothing else changed it).
+  const e: Record<string, unknown> = { ...stored, ...changes, updatedAt: now };
+  return json(200, {
+    eventId,
+    orgId,
+    title: e.title,
+    description: e.description,
+    location: e.location,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    visibility: e.visibility,
+    status: e.status,
+    refundPolicy: e.refundPolicy,
+    updatedAt: e.updatedAt,
+  });
 };

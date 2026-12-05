@@ -37,6 +37,16 @@ const call = (h: typeof createUpload, routeKey: string, requestBody: unknown, or
     requestContext: { authorizer: { jwt: { claims: { sub: CALLER } } } },
   } as never) as Promise<Res>;
 const named = (name: string) => Object.assign(new Error(name), { name });
+// The image write is a transaction (12b): item 0 changes the item, item 1 is the activity log entry.
+const canceledWrite = () => Object.assign(named("TransactionCanceledException"), { CancellationReasons: [{ Code: "ConditionalCheckFailed" }, { Code: "None" }] });
+const imageWrite = () => {
+  const write = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "TransactWriteCommand")!;
+  return (write.input.TransactItems as { Update: Record<string, unknown> }[])[0].Update;
+};
+const logWrite = () => {
+  const write = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "TransactWriteCommand")!;
+  return (write.input.TransactItems as { Put: { Item: Record<string, unknown> } }[])[1].Put.Item;
+};
 
 // A valid 256 x 256 PNG header.
 const be32 = (n: number) => [(n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
@@ -61,7 +71,7 @@ beforeEach(() => {
   ddbSend.mockReset().mockImplementation(async (cmd: Cmd) => {
     order.push(cmd.constructor.name);
     if (cmd.constructor.name === "GetCommand") return { Item: updated && orgAfterUpdate ? orgAfterUpdate : org };
-    if (cmd.constructor.name === "UpdateCommand") {
+    if (cmd.constructor.name === "TransactWriteCommand") {
       updated = true;
       if (updateError) throw updateError;
       return {};
@@ -205,7 +215,7 @@ describe("finish-image-upload", () => {
       `GetObjectCommand incoming/${ID}`,
       `CopyObjectCommand media/${ID}`,
       `DeleteObjectCommand incoming/${ID}`,
-      "UpdateCommand",
+      "TransactWriteCommand",
     ]);
     const copy = s3Send.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "CopyObjectCommand")!;
     expect(copy.input).toEqual({
@@ -216,31 +226,32 @@ describe("finish-image-upload", () => {
       ContentType: "image/png",
       CacheControl: "public, max-age=31536000, immutable",
     });
-    const update = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "UpdateCommand")!;
-    expect(update.input.ConditionExpression).toBe("attribute_exists(PK) AND attribute_not_exists(#img)");
-    expect(update.input.Key).toEqual({ PK: `ORG#${ORG}`, SK: "META" });
+    const update = imageWrite();
+    expect(update.ConditionExpression).toBe("attribute_exists(PK) AND attribute_not_exists(#img)");
+    expect(update.Key).toEqual({ PK: `ORG#${ORG}`, SK: "META" });
+    expect(logWrite()).toMatchObject({ PK: `ORGLOG#${ORG}`, action: "org.logo_set", actorId: CALLER, targetName: "Chess Club", subject: "ORG" });
   });
 
   it("replacing: the previous logo is deleted only after the new key is saved", async () => {
     org = { ...org, logoKey: "media/old" };
     expect((await call(finishUpload, FINISH, { uploadId: ID })).statusCode).toBe(200);
-    expect(order.slice(-2)).toEqual(["UpdateCommand", "deleteQuietly media/old"]);
-    const update = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "UpdateCommand")!;
-    expect(update.input.ConditionExpression).toBe("attribute_exists(PK) AND #img = :old");
+    expect(order.slice(-2)).toEqual(["TransactWriteCommand", "deleteQuietly media/old"]);
+    const update = imageWrite();
+    expect(update.ConditionExpression).toBe("attribute_exists(PK) AND #img = :old");
   });
 
   it("409 when someone changed the logo in between: the new copy is removed and the old logo is kept", async () => {
     org = { ...org, logoKey: "media/old" };
-    updateError = named("ConditionalCheckFailedException");
+    updateError = canceledWrite();
     const res = await call(finishUpload, FINISH, { uploadId: ID });
     expect(res.statusCode).toBe(409);
     expect(deleteQuietly.mock.calls).toEqual([[`media/${ID}`]]);
-    expect(order.slice(-3)).toEqual(["UpdateCommand", "GetCommand", `deleteQuietly media/${ID}`]);
+    expect(order.slice(-3)).toEqual(["TransactWriteCommand", "GetCommand", `deleteQuietly media/${ID}`]);
   });
 
   it("the same upload finished twice at once: the second sees its own key saved and succeeds without deleting it", async () => {
     org = { ...org, logoKey: "media/old" };
-    updateError = named("ConditionalCheckFailedException");
+    updateError = canceledWrite();
     orgAfterUpdate = { ...org, logoKey: `media/${ID}` };
     const res = await call(finishUpload, FINISH, { uploadId: ID });
     expect(res.statusCode).toBe(200);
@@ -277,14 +288,15 @@ describe("remove-image", () => {
     org = { ...org, logoKey: "media/old" };
     const res = await call(removeImage, REMOVE, undefined);
     expect(res.statusCode).toBe(200);
-    expect(order).toEqual(["GetCommand", "UpdateCommand", "deleteQuietly media/old"]);
-    const update = ddbSend.mock.calls[1][0] as Cmd;
-    expect(update.input.ConditionExpression).toBe("#img = :old");
+    expect(order).toEqual(["GetCommand", "TransactWriteCommand", "deleteQuietly media/old"]);
+    const update = imageWrite();
+    expect(update.ConditionExpression).toBe("#img = :old");
+    expect(logWrite()).toMatchObject({ action: "org.logo_removed", actorId: CALLER });
   });
 
   it("409 when another logo took its place in between, and nothing is deleted", async () => {
     org = { ...org, logoKey: "media/old" };
-    updateError = named("ConditionalCheckFailedException");
+    updateError = canceledWrite();
     orgAfterUpdate = { ...org, logoKey: "media/newer" };
     expect((await call(removeImage, REMOVE, undefined)).statusCode).toBe(409);
     expect(deleteQuietly).not.toHaveBeenCalled();
@@ -292,7 +304,7 @@ describe("remove-image", () => {
 
   it("removed twice at once: the second finds it gone and answers 200, deleting nothing", async () => {
     org = { ...org, logoKey: "media/old" };
-    updateError = named("ConditionalCheckFailedException");
+    updateError = canceledWrite();
     orgAfterUpdate = { orgId: ORG, name: "Chess Club" };
     const res = await call(removeImage, REMOVE, undefined);
     expect(res.statusCode).toBe(200);
@@ -347,9 +359,10 @@ describe("event cover", () => {
     const res = await callCover(finishUpload, COVER_FINISH, { uploadId: ID });
     expect(res.statusCode).toBe(200);
     expect(body(res)).toEqual({ orgId: ORG, eventId: EVENT, coverUrl: `${MEDIA}/media/${ID}`, width: 1200, height: 400, contentType: "image/png" });
-    const update = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "UpdateCommand")!;
-    expect(update.input.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
-    expect(update.input.ExpressionAttributeNames).toEqual({ "#img": "coverKey", "#u": "updatedAt" });
+    const update = imageWrite();
+    expect(update.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
+    expect(update.ExpressionAttributeNames).toEqual({ "#img": "coverKey", "#u": "updatedAt" });
+    expect(logWrite()).toMatchObject({ action: "event.cover_set", eventId: "e1", subject: "EVENT#e1" });
   });
 
   it("a logo upload cannot be finished as a cover", async () => {
@@ -369,7 +382,7 @@ describe("event cover", () => {
     const res = await callCover(removeImage, COVER_REMOVE, undefined);
     expect(res.statusCode).toBe(200);
     expect(body(res)).toEqual({ orgId: ORG, eventId: EVENT, coverUrl: null });
-    expect(order).toEqual(["GetCommand", "UpdateCommand", "deleteQuietly media/old"]);
+    expect(order).toEqual(["GetCommand", "TransactWriteCommand", "deleteQuietly media/old"]);
   });
 
   it("remove on another org's event is not found and changes nothing", async () => {

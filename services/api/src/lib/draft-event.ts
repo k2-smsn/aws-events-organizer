@@ -14,6 +14,7 @@ export type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"
 // What the handlers need from the stored event. updatedAt is the version stamp for the optimistic lock.
 export type DraftEvent = {
   eventId: string;
+  title: string; // for the activity log
   startsAt: string;
   visibility: Visibility;
   updatedAt: string;
@@ -44,6 +45,7 @@ export const loadDraftEvent = async (orgId: string, eventId: string): Promise<Dr
     ok: true,
     draft: {
       eventId,
+      title: stored.title,
       startsAt: stored.startsAt,
       visibility: stored.visibility,
       updatedAt: stored.updatedAt,

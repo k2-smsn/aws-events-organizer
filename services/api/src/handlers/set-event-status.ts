@@ -1,6 +1,7 @@
-import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../lib/db";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { setEventStatusSchema } from "../lib/event-status";
 import { json } from "../lib/http";
 import { eventGsi2, eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/keys";
@@ -37,6 +38,14 @@ export const handler = async (event: ApiEvent) => {
   if (stored.status === target) return json(200, { eventId, status: target, changed: false });
 
   const now = new Date().toISOString();
+  // The activity log entry of this change: who published or unpublished which event.
+  const log = logItem({
+    orgId,
+    action: target === "published" ? "event.published" : "event.unpublished",
+    actor: orgActor(callerId, access.access),
+    now,
+    target: { eventId, name: stored.title as string },
+  });
 
   // ---- draft -> published ----
   if (target === "published") {
@@ -47,24 +56,31 @@ export const handler = async (event: ApiEvent) => {
       // Valid only if the event is still the draft we just validated (status and updatedAt unchanged),
       // so an edit that lands between our read and this write cannot be published unchecked.
       await ddb.send(
-        new UpdateCommand({
-          TableName: TABLE,
-          Key: eventMetaKey(eventId),
-          UpdateExpression: "SET #status = :published, #u = :now, GSI2PK = :g2pk, GSI2SK = :g2sk",
-          ConditionExpression: "#status = :draft AND #u = :seen",
-          ExpressionAttributeNames: { "#status": "status", "#u": "updatedAt" },
-          ExpressionAttributeValues: {
-            ":published": "published",
-            ":draft": "draft",
-            ":now": now,
-            ":seen": stored.updatedAt,
-            ":g2pk": eventGsi2(stored.startsAt).GSI2PK,
-            ":g2sk": eventGsi2(stored.startsAt).GSI2SK,
-          },
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: TABLE,
+                Key: eventMetaKey(eventId),
+                UpdateExpression: "SET #status = :published, #u = :now, GSI2PK = :g2pk, GSI2SK = :g2sk",
+                ConditionExpression: "#status = :draft AND #u = :seen",
+                ExpressionAttributeNames: { "#status": "status", "#u": "updatedAt" },
+                ExpressionAttributeValues: {
+                  ":published": "published",
+                  ":draft": "draft",
+                  ":now": now,
+                  ":seen": stored.updatedAt,
+                  ":g2pk": eventGsi2(stored.startsAt).GSI2PK,
+                  ":g2sk": eventGsi2(stored.startsAt).GSI2SK,
+                },
+              },
+            },
+            log,
+          ],
         })
       );
     } catch (err) {
-      if (isConditionFailed(err)) return json(409, { error: CHANGED });
+      if (isTransactionCanceled(err)) return json(409, { error: CHANGED });
       throw err;
     }
     return json(200, { eventId, status: "published", changed: true, updatedAt: now });
@@ -83,7 +99,8 @@ export const handler = async (event: ApiEvent) => {
   );
   if ((anyTicket.Items?.length ?? 0) > 0) return json(409, { error: TICKETS_EXIST });
 
-  // Step 2: one transaction. Item 0 flips the event; every other item checks that a tier has taken = 0.
+  // Step 2: one transaction. Item 0 flips the event; the items after it check that a tier has taken = 0,
+  // and the last one is the activity log entry.
   // If a ticket claim sneaks in now, it either commits first (a tier check fails) or finds the event no longer published.
   const tierIds: string[] = (stored.tierSummary ?? []).map((t: { tierId: string }) => t.tierId);
   const items: NonNullable<TransactWriteCommandInput["TransactItems"]> = [
@@ -105,6 +122,7 @@ export const handler = async (event: ApiEvent) => {
         ExpressionAttributeValues: { ":zero": 0 },
       },
     })),
+    log,
   ];
 
   try {
@@ -113,7 +131,7 @@ export const handler = async (event: ApiEvent) => {
     if (isTransactionCanceled(err)) {
       const codes = cancellationCodes(err); // same order as the items above
       if (codes[0] === "ConditionalCheckFailed") return json(409, { error: CHANGED });
-      if (codes.slice(1).includes("ConditionalCheckFailed")) return json(409, { error: TICKETS_EXIST });
+      if (codes.slice(1, -1).includes("ConditionalCheckFailed")) return json(409, { error: TICKETS_EXIST });
       return json(409, { error: CHANGED }); // e.g. another transaction touched the same item at that instant
     }
     throw err;

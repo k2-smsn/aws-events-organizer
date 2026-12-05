@@ -96,6 +96,11 @@ export const releasedGuardKey = (eventId: string, userId: string, holdExpiresAt:
 export const RECALL_PREFIX = "RECALL#";
 export const recallJobKey = (eventId: string) => ({ PK: `${RECALL_PREFIX}${eventId}`, SK: "JOB" });
 
+// An org's activity log (12b): ORGLOG#orgId / <ISO time>-<8 hex>, newest last in text order. Its OWN partition, not ORG#id:
+// list-members reads the org's whole partition, and the log is kept forever. No GSI keys, no status, no TTL.
+export const orgLogPk = (orgId: string) => `ORGLOG#${orgId}`;
+export const orgLogKey = (orgId: string, id: string) => ({ PK: orgLogPk(orgId), SK: id });
+
 // A payment: PAYMENT#paymentId / META. paymentId is also the reference_number sent to PayMongo, so a webhook can find
 // its payment (and through it the ticket) from that one value. The student's ticket points back to it (ticket.paymentId).
 export const PAYMENT_PREFIX = "PAYMENT#";

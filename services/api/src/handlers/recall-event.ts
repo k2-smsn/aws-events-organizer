@@ -1,4 +1,5 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { parseRecallBody, recallBlocker, recallItems } from "../lib/event-recall";
@@ -30,10 +31,22 @@ export const handler = async (event: ApiEvent) => {
   const now = new Date().toISOString();
   const read = async () => (await ddb.send(new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ConsistentRead: true }))).Item;
 
-  const blocked = recallBlocker(await read(), orgId, now);
+  const stored = await read();
+  const blocked = recallBlocker(stored, orgId, now);
   if (blocked) return json(blocked.status, { error: blocked.error });
 
-  const items = recallItems({ eventId, orgId, recalledBy: userId, reason: parsed.reason, now });
+  const items = [
+    ...recallItems({ eventId, orgId, recalledBy: userId, reason: parsed.reason, now }),
+    // The activity log: who recalled the event, and why (the reason the students were told).
+    logItem({
+      orgId,
+      action: "event.recalled",
+      actor: orgActor(userId, access.access),
+      now,
+      target: { eventId, name: stored!.title as string },
+      details: { reason: parsed.reason },
+    }),
+  ];
   for (let attempt = 1; ; attempt++) {
     try {
       await ddb.send(new TransactWriteCommand({ TransactItems: items }));

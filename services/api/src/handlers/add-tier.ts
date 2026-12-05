@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { logItem, logValue, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/draft-event";
@@ -52,6 +53,14 @@ export const handler = async (event: ApiEvent) => {
             },
           },
           eventTierUpdate(draft, [...draft.tiers, tierSummary(tierId, tier)], now),
+          logItem({
+            orgId,
+            action: "tier.added",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { eventId, tierId, name: tier.name },
+            details: { event: draft.title, ...Object.fromEntries(Object.entries(tier).map(([k, v]) => [k, logValue(v)])) },
+          }),
         ],
       })
     );

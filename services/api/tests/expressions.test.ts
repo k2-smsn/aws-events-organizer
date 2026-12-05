@@ -17,6 +17,7 @@ import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src
 import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } from "../src/lib/membership-expiry-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/image-upload";
+import { logItem, orgLogsQuery } from "../src/lib/activity-log";
 import type { TransactItem } from "../src/lib/ddb-types";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -114,7 +115,7 @@ describe("reserved words", () => {
   });
 
   it("draft tier-change expressions use no bare reserved word", () => {
-    const draft = { eventId: "e", startsAt: "s", visibility: "public" as const, updatedAt: "u", tiers: [] };
+    const draft = { eventId: "e", title: "Gala", startsAt: "s", visibility: "public" as const, updatedAt: "u", tiers: [] };
     const items = [
       eventTierUpdate(draft, [], "now"),
       eventTierUpdate(draft, [], "now", "both"),
@@ -229,6 +230,19 @@ describe("reserved words", () => {
       { expressions: expressionsOf(put), names: {} as Record<string, string> },
       { expressions: [query.KeyConditionExpression as string], names: query.ExpressionAttributeNames as Record<string, string> },
       { expressions: expressionsOf(mark as unknown as Record<string, unknown>), names: mark.ExpressionAttributeNames },
+    ];
+    for (const { expressions, names } of parts) {
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+
+  it("12b: the activity log entry and the log query use no bare reserved word and no unused alias", () => {
+    const put = logItem({ orgId: "o", action: "member.approved", actor: { id: "a" }, now: "n", target: { userId: "u" } }).Put!;
+    const query = orgLogsQuery({ orgId: "o", limit: 1 });
+    const parts = [
+      { expressions: [put.ConditionExpression as string], names: put.ExpressionAttributeNames as Record<string, string> },
+      { expressions: [query.KeyConditionExpression as string], names: query.ExpressionAttributeNames as Record<string, string> },
     ];
     for (const { expressions, names } of parts) {
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);

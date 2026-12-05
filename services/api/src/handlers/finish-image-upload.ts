@@ -1,10 +1,12 @@
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isConditionFailed, TABLE } from "../lib/db";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { checkImage } from "../lib/image-check";
 import {
+  imageLogItem,
   imageRefusal,
   imageTargetOf,
   incomingKey,
@@ -81,9 +83,12 @@ export const handler = async (event: ApiEvent) => {
   await s3.send(new DeleteObjectCommand({ Bucket: MEDIA_BUCKET, Key: source }));
 
   try {
-    await ddb.send(new UpdateCommand(setImageUpdate(target, newKey, previousKey, new Date().toISOString())));
+    const now = new Date().toISOString();
+    await ddb.send(
+      new TransactWriteCommand({ TransactItems: [{ Update: setImageUpdate(target, newKey, previousKey, now) }, imageLogItem({ target, item: item.Item, actor: orgActor(userId, access.access), now, set: true })] })
+    );
   } catch (err) {
-    if (!isConditionFailed(err)) throw err;
+    if (!isTransactionCanceled(err)) throw err;
     // The item changed since it was read. If it now holds THIS upload's key, the same upload was finished twice at once
     // (a double click): the other request saved it, so this one succeeds too and must not delete the saved file.
     const now = await ddb.send(new GetCommand({ TableName: TABLE, Key: target.key, ConsistentRead: true }));

@@ -1,9 +1,11 @@
-import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { allFieldChanges, logItem, orgActor } from "../lib/activity-log";
 import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled } from "../lib/db";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/draft-event";
 import { tierSummary } from "../lib/event-model";
 import { json } from "../lib/http";
+import { tierKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
 import { checkTierPrices, nameTaken } from "../lib/tier-rules";
 import { tierBodySchema } from "../lib/tier-schemas";
@@ -36,6 +38,11 @@ export const handler = async (event: ApiEvent) => {
   // The tier may keep its own name (e.g. only the price changes).
   if (nameTaken(draft.tiers, tier.name, tierId)) return json(409, { error: "Another tier of this event already has this name" });
 
+  // The tier as stored, for the activity log (its capacity is not in the event's summary copy).
+  const stored = await ddb.send(new GetCommand({ TableName: TABLE, Key: tierKey(eventId, tierId), ConsistentRead: true }));
+  const { tierId: _id, ...shown } = draft.tiers.find((t) => t.tierId === tierId)!;
+  const before = { ...shown, capacity: stored.Item?.capacity };
+
   const now = new Date().toISOString();
   const { name, capacity, ...prices } = tier;
   const summary = draft.tiers.map((t) => (t.tierId === tierId ? tierSummary(tierId, tier) : t));
@@ -43,7 +50,19 @@ export const handler = async (event: ApiEvent) => {
   try {
     await ddb.send(
       new TransactWriteCommand({
-        TransactItems: [tierUpdate(eventId, tierId, prices, now, { name, capacity }), eventTierUpdate(draft, summary, now)],
+        TransactItems: [
+          tierUpdate(eventId, tierId, prices, now, { name, capacity }),
+          eventTierUpdate(draft, summary, now),
+          logItem({
+            orgId,
+            action: "tier.replaced",
+            actor: orgActor(callerId, access.access),
+            now,
+            target: { eventId, tierId, name },
+            changes: allFieldChanges(before, tier),
+            details: { event: draft.title },
+          }),
+        ],
       })
     );
   } catch (err) {
