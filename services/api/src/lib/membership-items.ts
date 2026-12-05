@@ -1,3 +1,4 @@
+import type { PutCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
 import { memberGsi1, memberKey, orgMetaKey, paymentKey } from "./keys";
@@ -56,21 +57,13 @@ export const decideMembershipItems = (p: {
 // The statuses that may apply again: a rejected application, a removed member (12c).
 export const REAPPLY_STATUSES: readonly string[] = ["rejected", "removed"];
 
-export type ApplyPut = {
-  TableName: string;
-  Item: Record<string, unknown>;
-  ConditionExpression: string;
-  ExpressionAttributeNames?: Record<string, string>;
-  ExpressionAttributeValues?: Record<string, unknown>;
-};
-
 // A student's application: a fresh pending item. `previous` is the item it replaces (read consistently by apply-to-org), absent
 // for a first application. Only the fee link is kept (lastPaymentId and refundRequestedAt), so an officer can still refund the
 // last fee paid (refund-items.ts finds the member by lastPaymentId); term fields, decision and role start afresh. The Put
 // writes only if the old item is still what was read: none at all, or the same status and the same fee link (a refund that
 // finished or was asked for in between is a 409, never undone).
 //   Example: Ana was removed (lastPaymentId p1) and applies again -> { status: "pending", lastPaymentId: "p1", ... }
-export const applyPut = (p: { orgId: string; userId: string; name: unknown; email: unknown; now: string; previous?: Record<string, unknown> }): ApplyPut => {
+export const applyPut = (p: { orgId: string; userId: string; name: unknown; email: unknown; now: string; previous?: Record<string, unknown> }): PutCommandInput => {
   const prev = p.previous;
   const last = typeof prev?.lastPaymentId === "string" ? prev.lastPaymentId : undefined;
   const requested = typeof prev?.refundRequestedAt === "string" ? prev.refundRequestedAt : undefined;

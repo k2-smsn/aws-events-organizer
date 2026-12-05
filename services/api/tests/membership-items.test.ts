@@ -158,7 +158,7 @@ describe("applyPut", () => {
   });
   it("after a rejection with no fee: the old item must still have none (never undefined in the item)", () => {
     const put = applyPut({ ...base, previous: { status: "rejected" } });
-    expect(Object.values(put.Item)).not.toContain(undefined);
+    expect(Object.values(put.Item!)).not.toContain(undefined);
     expect(put.Item).not.toHaveProperty("lastPaymentId");
     expect(put.ConditionExpression).toBe("#s = :old AND attribute_not_exists(#last) AND attribute_not_exists(#requested)");
     expect(put.ExpressionAttributeValues).toEqual({ ":old": "rejected" });
