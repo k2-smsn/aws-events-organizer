@@ -1,6 +1,6 @@
 import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { useBellNotes, useMyMemberships } from "../api/queries";
+import { useBellNotes, useMe, useMyMemberships } from "../api/queries";
 import { useAuth } from "../auth/AuthContext";
 import { bellBadge, bellLabel } from "../lib/notifications";
 import { scanOrgIds } from "../lib/scan";
@@ -20,6 +20,17 @@ const ScanLink = () => {
   );
 };
 
+// The Admin link: only for the admin group (read from GET /me).
+const AdminLink = () => {
+  const { data } = useMe();
+  if (!data?.groups.includes("admin")) return null;
+  return (
+    <NavLink to="/admin" className={navClass}>
+      Admin
+    </NavLink>
+  );
+};
+
 // The page links. On a wide screen they sit in the top bar; on a phone they open under the menu button.
 const NavLinks = () => (
   <>
@@ -33,6 +44,7 @@ const NavLinks = () => (
       Organizations
     </NavLink>
     <ScanLink />
+    <AdminLink />
   </>
 );
 

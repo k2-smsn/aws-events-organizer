@@ -17,6 +17,7 @@ const EventCreatePage = lazy(() => import("./pages/EventCreatePage").then((m) =>
 const EventEditPage = lazy(() => import("./pages/EventEditPage").then((m) => ({ default: m.EventEditPage })));
 const ScanPage = lazy(() => import("./pages/ScanPage").then((m) => ({ default: m.ScanPage })));
 const ScanEventPage = lazy(() => import("./pages/ScanEventPage").then((m) => ({ default: m.ScanEventPage })));
+const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 
 // Sign-in and sign-up are open; everything inside RequireAuth needs a signed-in user.
 const App = () => (
@@ -30,6 +31,7 @@ const App = () => (
           <Route path="/events/:eventId" element={<EventDetailPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
           <Route path="/inbox" element={<InboxPage />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="/orgs" element={<OrgsPage />} />
           <Route path="/orgs/:orgId" element={<OrgPage />} />
           <Route path="/orgs/:orgId/events/new" element={<EventCreatePage />} />

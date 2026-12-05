@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, InboxPage, MemberList, MembershipList, OrgEventList, OrgList, RoleList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, InboxPage, Me, MemberList, MembershipList, OrgEventList, OrgList, RoleList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -144,3 +144,6 @@ export const useRoles = (orgId: string, enabled = true) =>
     queryFn: () => apiFetch<RoleList>(`/orgs/${encodeURIComponent(orgId)}/roles`),
     enabled,
   });
+
+// GET /me: the caller's id and global groups. Groups change only when an admin edits Cognito, so this is kept for long.
+export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => apiFetch<Me>("/me"), staleTime: 10 * 60_000 });

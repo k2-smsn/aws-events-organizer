@@ -1,12 +1,27 @@
 import { useState, type FormEvent } from "react";
 import { useUpdateOrg } from "../../api/mutations";
 import type { Org } from "../../api/types";
+import { ImagePicker } from "../../components/ImagePicker";
 import { ErrorBox, Field, inputClass, primaryButton } from "../../components/ui";
 import { actionError, settingsChanges, settingsForm, type SettingsForm } from "../../lib/org-page";
 
 // The org's settings (org.settings.edit). Only changed fields are sent. Times are Philippine time.
 // The key makes the form start again from the saved values after a save (the org list reloads).
-export const SettingsTab = ({ org }: { org: Org }) => <SettingsEditor key={JSON.stringify(settingsForm(org))} org={org} />;
+export const SettingsTab = ({ org }: { org: Org }) => (
+  <div className="space-y-4">
+    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+      <h2 className="text-lg font-semibold">Logo</h2>
+      <ImagePicker
+        base={`/orgs/${encodeURIComponent(org.orgId)}/logo`}
+        url={org.logoUrl}
+        refresh={[["orgs"]]}
+        previewClass="h-24 w-24"
+        hint="PNG, JPEG or WebP, up to 2 MB, 64 to 4096 pixels a side. A square picture fits best."
+      />
+    </section>
+    <SettingsEditor key={JSON.stringify(settingsForm(org))} org={org} />
+  </div>
+);
 
 const SettingsEditor = ({ org }: { org: Org }) => {
   const [form, setForm] = useState<SettingsForm>(() => settingsForm(org));
