@@ -1,19 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { approvalExpiresAt, canPayMembership, feeOf, feeSettingsError, MEMBERSHIP_PAYMENT_STALE_MS, planMembershipCheckout, staleBefore } from "../src/lib/membership-fee";
+import { canPayMembership, feeSettingsError, MEMBERSHIP_PAYMENT_STALE_MS, planMembershipCheckout, staleBefore, termAfterEdit } from "../src/lib/membership-fee";
 import { MIN_PAID_PRICE_CENTS } from "../src/lib/payment-rules";
 
 const NOW = "2030-01-01T00:10:00.000Z";
 const TERM_END = "2030-06-01T00:00:00.000Z";
-const org = (over: Record<string, unknown> = {}) => ({ status: "active", name: "Chess Club", membershipFeeCents: 25000, membershipExpiresAt: TERM_END, ...over });
-const member = (over: Record<string, unknown> = {}) => ({ status: "approved", expiresAt: "2030-01-01T00:00:00.000Z", ...over });
+const org = (over: Record<string, unknown> = {}) => ({ status: "active", name: "Chess Club", membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: TERM_END, ...over });
+const member = (over: Record<string, unknown> = {}) => ({ status: "approved", ...over });
 const refuse = (status: number, error: string) => ({ action: "refuse", status, error });
-
-describe("feeOf", () => {
-  it("is the org's fee, or 0 when there is none", () => {
-    expect(feeOf({ membershipFeeCents: 25000 })).toBe(25000);
-    for (const o of [{}, { membershipFeeCents: null }, { membershipFeeCents: "x" }, { membershipFeeCents: 0 }]) expect(feeOf(o)).toBe(0);
-  });
-});
 
 describe("feeSettingsError", () => {
   it("accepts a free org, with or without an end date", () => {
@@ -32,28 +25,35 @@ describe("feeSettingsError", () => {
   });
 });
 
-describe("approvalExpiresAt", () => {
-  it("a new member of a fee org starts awaiting payment (an expiry that has already passed)", () => {
-    expect(approvalExpiresAt(org(), NOW)).toBe(NOW);
+describe("termAfterEdit", () => {
+  const newId = () => "new";
+  it("a new date while the term runs EDITS it: same id, so the members who paid follow the date", () => {
+    expect(termAfterEdit(org(), "2030-07-01T00:00:00.000Z", NOW, newId)).toBe("t2");
+    expect(termAfterEdit(org(), "2030-03-01T00:00:00.000Z", NOW, newId)).toBe("t2"); // earlier, still the same term
   });
-  it("a free org's members never expire", () => {
-    expect(approvalExpiresAt(org({ membershipFeeCents: 0 }), NOW)).toBeUndefined();
-    expect(approvalExpiresAt({}, NOW)).toBeUndefined();
+  it("a date after the term has ended, or the first date, OPENS a new term", () => {
+    expect(termAfterEdit(org({ membershipExpiresAt: NOW }), TERM_END, NOW, newId)).toBe("new");
+    expect(termAfterEdit(org({ membershipExpiresAt: "2029-06-01T00:00:00.000Z" }), TERM_END, NOW, newId)).toBe("new");
+    expect(termAfterEdit(org({ membershipExpiresAt: undefined, termId: undefined }), TERM_END, NOW, newId)).toBe("new");
+    expect(termAfterEdit(org({ termId: undefined }), TERM_END, NOW, newId)).toBe("new"); // an org from before terms
+  });
+  it("clearing the date ends the term", () => {
+    expect(termAfterEdit(org(), null, NOW, newId)).toBeNull();
   });
 });
 
 describe("who can pay the fee", () => {
-  it("an approved member whose paid-up date is before the term end can", () => {
-    expect(canPayMembership(member(), org(), NOW)).toBe(true);
-    expect(canPayMembership(member({ expiresAt: "2029-01-01T00:00:00.000Z" }), org(), NOW)).toBe(true); // lapsed: renew
+  it("an approved member who has not paid for the current term can", () => {
+    expect(canPayMembership(member(), org(), NOW)).toBe(true); // approved, or joined while the org was free
+    expect(canPayMembership(member({ paidTermId: "t1" }), org(), NOW)).toBe(true); // paid for last year's term: renew
   });
   it.each([
     ["an application that is not approved", member({ status: "pending" }), org()],
-    ["a member who is paid up until the term end", member({ expiresAt: TERM_END }), org()],
-    ["a member with no expiry (they joined before the fee: they stay members)", member({ expiresAt: undefined }), org()],
+    ["a member who paid for the current term", member({ paidTermId: "t2" }), org()],
     ["an org without a fee", member(), org({ membershipFeeCents: 0 })],
     ["an org whose term has ended", member(), org({ membershipExpiresAt: "2029-12-01T00:00:00.000Z" })],
     ["an org with a fee but no end date", member(), org({ membershipExpiresAt: undefined })],
+    ["an org from before terms (no termId until its date is saved again)", member(), org({ termId: undefined })],
     ["an inactive org", member(), org({ status: "inactive" })],
     ["a missing org", member(), undefined],
   ])("cannot: %s", (_label, m, o) => {
@@ -71,8 +71,7 @@ describe("planMembershipCheckout", () => {
     expect(planMembershipCheckout(member(), org({ membershipFeeCents: 0 }), undefined, NOW)).toMatchObject({ error: "This org has no membership fee" });
     expect(planMembershipCheckout(member(), org({ membershipExpiresAt: undefined }), undefined, NOW)).toMatchObject({ status: 409 });
     expect(planMembershipCheckout(member(), org({ membershipExpiresAt: NOW }), undefined, NOW)).toMatchObject({ error: expect.stringContaining("term has ended") });
-    expect(planMembershipCheckout(member({ expiresAt: undefined }), org(), undefined, NOW)).toMatchObject({ error: expect.stringContaining("does not expire") });
-    expect(planMembershipCheckout(member({ expiresAt: TERM_END }), org(), undefined, NOW)).toMatchObject({ error: expect.stringContaining("already a member") });
+    expect(planMembershipCheckout(member({ paidTermId: "t2" }), org(), undefined, NOW)).toMatchObject({ error: expect.stringContaining("already a member") });
   });
 
   describe("an unpaid checkout page", () => {

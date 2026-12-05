@@ -27,25 +27,35 @@ export const membershipFor = (memberships: Membership[], orgId: string): Members
 export const feeText = (org: Pick<Org, "membershipFeeCents" | "membershipExpiresAt">): string | null =>
   org.membershipFeeCents ? `Membership fee ${formatPrice(org.membershipFeeCents)}${org.membershipExpiresAt ? `, valid until ${formatDateTime(org.membershipExpiresAt)}` : ""}` : null;
 
-type FeeMembership = Pick<Membership, "status" | "active" | "expiresAt" | "canPay" | "feeCents" | "termEndsAt">;
+type FeeMembership = Pick<Membership, "status" | "active" | "expiresAt" | "canPay" | "canRenew" | "feeCents" | "termEndsAt">;
 
-// "Fee due" = approved, but not an active member yet (or no longer): the fee has to be paid.
-export const feeDue = (m: FeeMembership): boolean => m.status === "approved" && !m.active;
+// Approved, but not an active member right now: the fee is not paid yet, or the term ended and they have not rejoined the next
+// one (nobody is carried into a new term: they renew, or pay).
+export const notActive = (m: FeeMembership): boolean => m.status === "approved" && !m.active;
 
-// The line under an approved member's badge about their fee (null when there is nothing to say).
+// The badge of an approved member who is not active: a fee to pay, or a membership that ended.
+export const notActiveBadge = (m: FeeMembership): string => (m.canPay ? "Membership fee due" : "Membership ended");
+
+// The line under an approved member's badge about their term and fee (null when there is nothing to say).
 export const membershipFeeNote = (m: FeeMembership): string | null => {
   if (m.status !== "approved") return null;
-  if (feeDue(m)) {
-    return m.canPay ? "Pay the membership fee to become an active member." : "Your membership has expired. The officers have not opened the next term yet.";
+  if (notActive(m)) {
+    if (m.canPay) return "Pay the membership fee to become an active member.";
+    if (m.canRenew) return "Your membership has ended. Renew it to become an active member again.";
+    return "Your membership has ended. The officers have not opened the next term yet.";
   }
-  return m.expiresAt ? `Paid up until ${formatDateTime(m.expiresAt)}.` : null;
+  if (m.expiresAt) return `Paid up until ${formatDateTime(m.expiresAt)}.`;
+  return m.termEndsAt ? `Member until ${formatDateTime(m.termEndsAt)}.` : null;
 };
+
+// The label of the Renew button (a free term), or null when there is nothing to renew.
+export const renewLabel = (m: FeeMembership, busy: boolean): string | null => (m.canRenew ? (busy ? "Renewing..." : "Renew membership") : null);
 
 // The label of the pay button, or null when there is nothing to pay.
 export const payFeeLabel = (m: FeeMembership, busy: boolean): string | null => {
   if (!m.canPay || !m.feeCents) return null;
   if (busy) return "Opening payment...";
-  return feeDue(m) ? `Pay ${formatPrice(m.feeCents)} membership fee` : `Renew for ${formatPrice(m.feeCents)}`;
+  return notActive(m) ? `Pay ${formatPrice(m.feeCents)} membership fee` : `Renew for ${formatPrice(m.feeCents)}`;
 };
 
 // The message at the top of the page after the student comes back from PayMongo (null = nothing to say). The ticket page's

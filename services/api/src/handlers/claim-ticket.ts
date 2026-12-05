@@ -4,7 +4,7 @@ import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db"
 import type { RefundPolicy } from "../lib/event-model";
 import { releaseExpiredHolds, releaseHold } from "../lib/hold-release";
 import { json } from "../lib/http";
-import { eventMetaKey, memberKey, ticketKey, tierKey } from "../lib/keys";
+import { eventMetaKey, memberKey, orgMetaKey, ticketKey, tierKey } from "../lib/keys";
 import { isActiveMember } from "../lib/membership";
 import { effectivePrice } from "../lib/pricing";
 import { syncSoldOut } from "../lib/sold-out";
@@ -70,11 +70,15 @@ export const handler = async (event: ApiEvent) => {
 
   const orgId = ev.orgId as string;
   const visibility = ev.visibility as "public" | "members" | "both";
-  // Only member-only and mixed events depend on membership (access and price).
+  // Only member-only and mixed events depend on membership (access and price). Whether a member counts depends on the org's
+  // fee and term as well, so the org is read too.
   let isMember = false;
   if (visibility !== "public") {
-    const member = await ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true }));
-    isMember = isActiveMember(member.Item, now);
+    const [member, org] = await Promise.all([
+      ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true })),
+      ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId), ConsistentRead: true })),
+    ]);
+    isMember = isActiveMember(member.Item, org.Item, now);
   }
   // Same rule as the detail view: a members-only event does not exist for non-members.
   if (visibility === "members" && !isMember) return json(404, { error: "Event not found" });

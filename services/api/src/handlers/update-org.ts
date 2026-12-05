@@ -1,12 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { parseDate } from "../lib/dates";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import { json } from "../lib/http";
-import { normalizeName, orgMetaKey, orgNameKey } from "../lib/keys";
+import { normalizeName, orgMetaKey, orgNameKey, termEndGsi3 } from "../lib/keys";
 import { mediaUrl } from "../lib/media-url";
-import { feeOf, feeSettingsError } from "../lib/membership-fee";
+import { feeOf } from "../lib/membership";
+import { feeSettingsError, termAfterEdit } from "../lib/membership-fee";
 import { requireOrgAccess } from "../lib/org-access";
 import { orgNameSchema } from "../lib/org-names";
 import { parseBody } from "../lib/validate";
@@ -108,9 +110,23 @@ export const handler = async (event: ApiEvent) => {
     sets.push("membershipFeeCents = :fee");
     values[":fee"] = feeCents;
   }
+  // The end date also decides the term (termAfterEdit: edit the running term, or open a new one) and the org's entry in the
+  // expiry sweeper's index (TERMENDS / end, see keys.ts). Clearing the date ends the term and takes the org off the index.
+  const removes: string[] = [];
   if (sentEnds !== undefined) {
     sets.push("membershipExpiresAt = :ends");
     values[":ends"] = endsAt;
+    const termId = termAfterEdit(org.Item, endsAt, now, randomUUID);
+    names["#term"] = "termId";
+    names["#g3pk"] = "GSI3PK";
+    names["#g3sk"] = "GSI3SK";
+    if (termId !== null && endsAt !== null) {
+      sets.push("#term = :term", "#g3pk = :g3pk", "#g3sk = :ends");
+      values[":term"] = termId;
+      values[":g3pk"] = termEndGsi3(endsAt).GSI3PK;
+    } else {
+      removes.push("#term", "#g3pk", "#g3sk");
+    }
   }
 
   // The org update is always the FIRST transaction item (the error handling below relies on that).
@@ -119,7 +135,7 @@ export const handler = async (event: ApiEvent) => {
       Update: {
         TableName: TABLE,
         Key: orgMetaKey(orgId),
-        UpdateExpression: `SET ${sets.join(", ")}`,
+        UpdateExpression: `SET ${sets.join(", ")}${removes.length ? ` REMOVE ${removes.join(", ")}` : ""}`,
         ConditionExpression: "attribute_exists(PK)",
         ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,

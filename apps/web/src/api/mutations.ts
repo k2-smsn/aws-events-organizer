@@ -54,6 +54,16 @@ export const useStartMembershipCheckout = () => {
   });
 };
 
+// POST /orgs/{orgId}/membership/renew: rejoins the org's new FREE term (in a term with a fee, paying does that). Either way the
+// memberships are read again: after a success the member is active, after an error something changed.
+export const useRenewMembership = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orgId: string) => apiFetch<unknown>(`/orgs/${encodeURIComponent(orgId)}/membership/renew`, { method: "POST" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["memberships"] }),
+  });
+};
+
 // POST /orgs/{orgId}/apply
 export const useApply = () => {
   const queryClient = useQueryClient();

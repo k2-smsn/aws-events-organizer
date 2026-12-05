@@ -3,8 +3,8 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE } from "../lib/db";
 import { json } from "../lib/http";
 import { MEMBER_PREFIX, orgMetaKey, roleKey, userPk } from "../lib/keys";
-import { feeOf, canPayMembership } from "../lib/membership-fee";
-import { isActiveMember } from "../lib/membership";
+import { canPayMembership } from "../lib/membership-fee";
+import { feeOf, isActiveMember, paidUntil, renewRefusal } from "../lib/membership";
 import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE, resolvePermissions } from "../lib/permissions";
 
 // Lists the caller's own memberships (any status) with org name, role and permissions.
@@ -64,13 +64,15 @@ export const handler = async (event: ApiEvent) => {
         roleTitle,
         isDirector: roleId === DIRECTOR_ROLE_ID,
         permissions,
-        // The membership fee: until when this member is paid up (null = no expiry), whether they count as a member right
-        // now, what the org charges and until when, and whether the pay button should show.
-        expiresAt: (m.expiresAt as string | undefined) ?? null,
-        active: isActiveMember(m, now),
+        // The membership fee: until when this member is paid up (the current term's end if they paid for it, else null),
+        // whether they count as a member right now, what the org charges and until when, and whether the pay button should show.
+        expiresAt: paidUntil(m, org.Item),
+        active: isActiveMember(m, org.Item, now),
         feeCents: feeOf(org.Item ?? {}) || null,
         termEndsAt: (org.Item?.membershipExpiresAt as string | undefined) ?? null,
         canPay: canPayMembership(m, org.Item, now),
+        // A free term the member has not joined yet: the Renew button.
+        canRenew: renewRefusal(m, org.Item, now) === null,
       };
     })
   );

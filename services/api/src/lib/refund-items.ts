@@ -194,9 +194,9 @@ export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1 } as const;
 
 // PayMongo accepted the refund of a membership fee. Both or none:
 //   0 payment: refunding -> refunded
-//   1 member:  the term ends now (expiresAt = now) and the fee bookkeeping is cleared, only if this payment is still the
-//              member's last one (a newer payment is never cut short by an old refund). The paid term leaves GSI3 too, so a
-//              refunded member gets no "membership expired" note.
+//   1 member:  the member no longer has a paid term (paidTermId removed: not active from now on while the term has a fee) and
+//              the fee bookkeeping is cleared, only if this payment is still the member's last one (a newer payment is never cut
+//              short by an old refund). Without a paid term, the member also gets no "membership ended" note later.
 export const membershipRefundedItems = (p: {
   paymentId: string;
   orgId: string;
@@ -210,10 +210,10 @@ export const membershipRefundedItems = (p: {
     Update: {
       TableName: TABLE,
       Key: memberKey(p.orgId, p.userId),
-      UpdateExpression: "SET #expiresAt = :now REMOVE #last, #requested, #g3pk, #g3sk",
+      UpdateExpression: "REMOVE #paidTerm, #last, #requested",
       ConditionExpression: "#last = :paymentId",
-      ExpressionAttributeNames: { "#expiresAt": "expiresAt", "#last": "lastPaymentId", "#requested": "refundRequestedAt", "#g3pk": "GSI3PK", "#g3sk": "GSI3SK" },
-      ExpressionAttributeValues: { ":now": p.now, ":paymentId": p.paymentId },
+      ExpressionAttributeNames: { "#paidTerm": "paidTermId", "#last": "lastPaymentId", "#requested": "refundRequestedAt" },
+      ExpressionAttributeValues: { ":paymentId": p.paymentId },
     },
   },
 ];

@@ -11,7 +11,7 @@ beforeEach(() => {
 
 describe("notify-expired-memberships", () => {
   it("runs the sweep for the current time, logs the counts and returns them", async () => {
-    const counts = { terms: 2, notified: 2, skipped: 0, failed: 0, capped: false };
+    const counts = { orgs: 1, members: 2, notified: 2, skipped: 0, failed: 0, done: 1, capped: false };
     runMembershipExpiry.mockResolvedValueOnce(counts);
     const before = Date.now();
     expect(await handler()).toEqual(counts);

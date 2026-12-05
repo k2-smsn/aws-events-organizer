@@ -4,7 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { cancellationCodes, ddb, TABLE, isTransactionCanceled } from "../lib/db";
 import { json } from "../lib/http";
 import { orgMetaKey } from "../lib/keys";
-import { approvalExpiresAt } from "../lib/membership-fee";
+import { feeOf, termToJoin } from "../lib/membership";
 import { DECIDE_ITEM, decideMembershipItems } from "../lib/membership-items";
 import { readOrgName } from "../lib/org-name";
 import { requireOrgAccess } from "../lib/org-access";
@@ -14,8 +14,9 @@ const bodySchema = z.object({
   status: z.enum(["approved", "rejected"], { message: "must be 'approved' or 'rejected'" }),
 });
 
-// Approves or rejects a pending membership application. Approving into an org that charges a membership fee makes the new
-// member "awaiting payment": their expiresAt is the approval time (already past), so they are not active until they pay.
+// Approves or rejects a pending membership application. An approval joins the org's running term, if there is one. A member
+// approved into an org that charges a membership fee has not paid yet, so they are "awaiting payment" (not active) until they
+// pay; their note says so.
 // Needs the members.review permission in THIS org (the Director has every permission).
 // The global admin group gets no access here.
 // The student also gets a note ("application approved / not approved"), written in the same transaction as the decision.
@@ -33,12 +34,15 @@ export const handler = async (event: ApiEvent) => {
   const { status } = parsed.data;
 
   const now = new Date().toISOString();
-  let expiresAt: string | undefined;
+  let feeDue = false;
+  let termId: string | undefined;
   let orgName: string | undefined;
   if (status === "approved") {
-    // An approval needs the org (its fee decides the expiry); the same read gives the name for the student's note.
+    // An approval reads the org (its term is joined, its fee decides what the note says); the same read gives the name for the
+    // student's note.
     const org = await ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId), ConsistentRead: true }));
-    expiresAt = org.Item ? approvalExpiresAt(org.Item, now) : undefined;
+    feeDue = !!org.Item && feeOf(org.Item) > 0;
+    termId = org.Item ? termToJoin(org.Item, now) : undefined;
     orgName = org.Item?.name as string | undefined;
   } else {
     orgName = await readOrgName(orgId);
@@ -49,7 +53,7 @@ export const handler = async (event: ApiEvent) => {
     // does not exist) the member item's condition fails, nothing is written, and the note is not written either.
     await ddb.send(
       new TransactWriteCommand({
-        TransactItems: decideMembershipItems({ orgId, userId, status, by: callerId, now, ...(expiresAt && { expiresAt }), ...(orgName && { orgName }) }),
+        TransactItems: decideMembershipItems({ orgId, userId, status, by: callerId, now, feeDue, ...(termId && { termId }), ...(orgName && { orgName }) }),
       })
     );
   } catch (err) {

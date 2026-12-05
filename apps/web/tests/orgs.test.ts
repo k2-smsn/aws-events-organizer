@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Membership } from "../src/api/types";
-import { applyState, feeDue, feeText, membershipFeeNote, membershipFor, membershipReturnNotice, payFeeLabel, windowText } from "../src/lib/orgs";
+import { applyState, feeText, membershipFeeNote, membershipFor, membershipReturnNotice, notActive, notActiveBadge, payFeeLabel, renewLabel, windowText } from "../src/lib/orgs";
 
 const NOW = "2030-06-15T00:00:00.000Z";
 
@@ -24,7 +24,7 @@ describe("windowText", () => {
 });
 
 describe("membershipFor", () => {
-  const m = (orgId: string): Membership => ({ orgId, orgName: "X", status: "approved", appliedAt: NOW, decidedAt: null, roleId: null, roleTitle: null, isDirector: false, permissions: [], expiresAt: null, active: true, feeCents: null, termEndsAt: null, canPay: false });
+  const m = (orgId: string): Membership => ({ orgId, orgName: "X", status: "approved", appliedAt: NOW, decidedAt: null, roleId: null, roleTitle: null, isDirector: false, permissions: [], expiresAt: null, active: true, feeCents: null, termEndsAt: null, canPay: false, canRenew: false });
   it("finds the membership of an org, or undefined", () => {
     expect(membershipFor([m("a"), m("b")], "b")?.orgId).toBe("b");
     expect(membershipFor([m("a")], "z")).toBeUndefined();
@@ -33,24 +33,34 @@ describe("membershipFor", () => {
 
 describe("membership fees", () => {
   const member = (over: Record<string, unknown> = {}) =>
-    ({ status: "approved", active: true, expiresAt: "2030-06-01T00:00:00.000Z", canPay: false, feeCents: 25000, termEndsAt: "2030-06-01T00:00:00.000Z", ...over }) as never;
+    ({ status: "approved", active: true, expiresAt: "2030-06-01T00:00:00.000Z", canPay: false, canRenew: false, feeCents: 25000, termEndsAt: "2030-06-01T00:00:00.000Z", ...over }) as never;
 
   it("feeText shows the fee and until when, and nothing for a free org", () => {
     expect(feeText({ membershipFeeCents: 25000, membershipExpiresAt: "2030-06-01T00:00:00.000Z" })).toContain("fee \u20B1250, valid until");
     expect(feeText({ membershipFeeCents: 25000, membershipExpiresAt: null })).toBe("Membership fee \u20B1250");
     expect(feeText({ membershipFeeCents: null, membershipExpiresAt: null })).toBeNull();
   });
-  it("feeDue: an approved member who is not active", () => {
-    expect(feeDue(member({ active: false }))).toBe(true);
-    expect(feeDue(member())).toBe(false);
-    expect(feeDue(member({ status: "pending", active: false }))).toBe(false);
+  it("notActive: an approved member who is not active; the badge says why", () => {
+    expect(notActive(member({ active: false }))).toBe(true);
+    expect(notActive(member())).toBe(false);
+    expect(notActive(member({ status: "pending", active: false }))).toBe(false);
+    expect(notActiveBadge(member({ active: false, canPay: true }))).toBe("Membership fee due");
+    expect(notActiveBadge(member({ active: false, canRenew: true }))).toBe("Membership ended");
+    expect(notActiveBadge(member({ active: false }))).toBe("Membership ended");
   });
-  it("the note: pay now, expired for good, paid up until, or nothing", () => {
+  it("the note: pay now, renew, ended until the next term, paid up until, member until, or nothing", () => {
     expect(membershipFeeNote(member({ active: false, canPay: true }))).toContain("Pay the membership fee");
-    expect(membershipFeeNote(member({ active: false, canPay: false }))).toContain("expired");
+    expect(membershipFeeNote(member({ active: false, canRenew: true }))).toBe("Your membership has ended. Renew it to become an active member again.");
+    expect(membershipFeeNote(member({ active: false }))).toContain("not opened the next term");
     expect(membershipFeeNote(member())).toContain("Paid up until");
-    expect(membershipFeeNote(member({ expiresAt: null }))).toBeNull();
+    expect(membershipFeeNote(member({ expiresAt: null }))).toContain("Member until"); // a free term with an end date
+    expect(membershipFeeNote(member({ expiresAt: null, termEndsAt: null }))).toBeNull(); // no terms at all
     expect(membershipFeeNote(member({ status: "pending", active: false }))).toBeNull();
+  });
+  it("the Renew button: only when the server allows it, with busy text", () => {
+    expect(renewLabel(member({ active: false, canRenew: true }), false)).toBe("Renew membership");
+    expect(renewLabel(member({ active: false, canRenew: true }), true)).toBe("Renewing...");
+    expect(renewLabel(member({ active: false }), false)).toBeNull();
   });
   it("the button: pay when due, renew when active but renewable, busy text, none when nothing to pay", () => {
     expect(payFeeLabel(member({ active: false, canPay: true }), false)).toBe("Pay \u20B1250 membership fee");
