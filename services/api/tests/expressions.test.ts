@@ -14,6 +14,7 @@ import { ticketConfirmedText } from "../src/lib/notification-rules";
 import { needsRefundItems } from "../src/lib/payment-items";
 import { decideMembershipItems } from "../src/lib/membership-items";
 import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
+import { endedTermsQuery, expiryNoteItems } from "../src/lib/membership-expiry-items";
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/image-upload";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
@@ -175,6 +176,22 @@ describe("reserved words", () => {
         const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;
         for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
       }
+    }
+  });
+
+  it("12a: the membership expiry query and transaction use no bare reserved word and no unused alias", () => {
+    const q = endedTermsQuery("2030-01-01T00:00:00.000Z", 10);
+    const qExpressions = [q.KeyConditionExpression as string];
+    for (const expression of qExpressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+    for (const alias of Object.keys(q.ExpressionAttributeNames as Record<string, string>)) expect(qExpressions.join(" "), alias).toContain(alias);
+    const items = expiryNoteItems({ orgId: "o", userId: "u", termEndsAt: "x", orgName: "O", now: "n" });
+    expect(items.some((item) => item.Put)).toBe(true); // carries the note
+    for (const item of items) {
+      const body = (item.Update ?? item.Put) as Record<string, unknown>;
+      const expressions = expressionsOf(body);
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      const names = (body.ExpressionAttributeNames ?? {}) as Record<string, string>;
+      for (const alias of Object.keys(names)) expect(expressions.join(" "), alias).toContain(alias);
     }
   });
 

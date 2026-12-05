@@ -44,9 +44,14 @@ describe("membershipConfirmItems", () => {
   });
   it("member: only an approved member of THIS payment is paid up until the term end, and the link is removed", () => {
     const m = upd(items[1]);
-    expect(m.UpdateExpression).toBe("SET #expiresAt = :termEndsAt, #last = :paymentId, #paidAt = :now REMOVE #pending, #pendingAt");
+    expect(m.UpdateExpression).toBe("SET #expiresAt = :termEndsAt, #last = :paymentId, #paidAt = :now, #g3pk = :terms, #g3sk = :termEndsAt REMOVE #pending, #pendingAt");
     expect(m.ConditionExpression).toBe("#status = :approved AND #pending = :paymentId");
     expect(m.ExpressionAttributeValues).toMatchObject({ ":termEndsAt": "2030-06-01T00:00:00.000Z", ":paymentId": "p1" });
+  });
+  it("member: the paid term is listed on GSI3 (MEMBERTERMS / term end) for the expiry sweeper", () => {
+    const m = upd(items[1]);
+    expect(m.ExpressionAttributeNames).toMatchObject({ "#g3pk": "GSI3PK", "#g3sk": "GSI3SK" });
+    expect(m.ExpressionAttributeValues).toMatchObject({ ":terms": "MEMBERTERMS" });
   });
   it("org: still active", () => {
     expect(items[2]!.ConditionCheck!.ConditionExpression).toBe("#status = :active");

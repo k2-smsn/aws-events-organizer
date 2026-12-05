@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { eventGsi1, eventGsi1Sk, holdGsi3, holdPk } from "../src/lib/keys";
+import { eventGsi1, eventGsi1Sk, holdGsi3, holdPk, memberTermGsi3 } from "../src/lib/keys";
 import { activeOrgIds, isActiveMember } from "../src/lib/membership";
 import { decodeCursor, encodeCursor, parseListQuery } from "../src/lib/paging";
 import { availableTickets, effectivePrice, lowestPrice } from "../src/lib/pricing";
@@ -124,6 +124,7 @@ describe("keys", () => {
   it("hold keys: GSI3 partition per event, sort key = expiry", () => {
     expect(holdPk("e1")).toBe("HOLD#e1");
     expect(holdGsi3("e1", SOON)).toEqual({ GSI3PK: "HOLD#e1", GSI3SK: SOON });
+    expect(memberTermGsi3(SOON)).toEqual({ GSI3PK: "MEMBERTERMS", GSI3SK: SOON }); // a partition of its own, apart from the holds
   });
 });
 

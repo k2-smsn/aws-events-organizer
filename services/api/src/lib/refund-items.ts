@@ -195,7 +195,8 @@ export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1 } as const;
 // PayMongo accepted the refund of a membership fee. Both or none:
 //   0 payment: refunding -> refunded
 //   1 member:  the term ends now (expiresAt = now) and the fee bookkeeping is cleared, only if this payment is still the
-//              member's last one (a newer payment is never cut short by an old refund)
+//              member's last one (a newer payment is never cut short by an old refund). The paid term leaves GSI3 too, so a
+//              refunded member gets no "membership expired" note.
 export const membershipRefundedItems = (p: {
   paymentId: string;
   orgId: string;
@@ -209,9 +210,9 @@ export const membershipRefundedItems = (p: {
     Update: {
       TableName: TABLE,
       Key: memberKey(p.orgId, p.userId),
-      UpdateExpression: "SET #expiresAt = :now REMOVE #last, #requested",
+      UpdateExpression: "SET #expiresAt = :now REMOVE #last, #requested, #g3pk, #g3sk",
       ConditionExpression: "#last = :paymentId",
-      ExpressionAttributeNames: { "#expiresAt": "expiresAt", "#last": "lastPaymentId", "#requested": "refundRequestedAt" },
+      ExpressionAttributeNames: { "#expiresAt": "expiresAt", "#last": "lastPaymentId", "#requested": "refundRequestedAt", "#g3pk": "GSI3PK", "#g3sk": "GSI3SK" },
       ExpressionAttributeValues: { ":now": p.now, ":paymentId": p.paymentId },
     },
   },

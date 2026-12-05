@@ -1,6 +1,6 @@
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
-import { memberKey, orgMetaKey, paymentKey } from "./keys";
+import { memberKey, memberTermGsi3, orgMetaKey, paymentKey } from "./keys";
 import { staleBefore } from "./membership-fee";
 import { noteItem } from "./notification-items";
 import { membershipDecidedText } from "./notification-rules";
@@ -95,7 +95,8 @@ export const MEMBERSHIP_CONFIRM_ITEM = { payment: 0, member: 1, org: 2 } as cons
 // The member is paid up until the end of the term, the payment becomes paid. All three or none:
 //   0 payment: pending -> paid (duplicates fail here)
 //   1 member:  still approved and still THIS payment's membership: expiresAt = the term end that was charged, lastPaymentId
-//              remembered (it is what an officer can refund), the pending link removed
+//              remembered (it is what an officer can refund), the pending link removed, and the paid term listed on GSI3
+//              (memberTermGsi3) so the expiry sweeper finds it when it ends
 //   2 org:     ConditionCheck that the org is still active (an inactive org refunds instead)
 export const membershipConfirmItems = (p: {
   paymentId: string;
@@ -111,7 +112,7 @@ export const membershipConfirmItems = (p: {
     Update: {
       TableName: TABLE,
       Key: memberKey(p.orgId, p.userId),
-      UpdateExpression: "SET #expiresAt = :termEndsAt, #last = :paymentId, #paidAt = :now REMOVE #pending, #pendingAt",
+      UpdateExpression: "SET #expiresAt = :termEndsAt, #last = :paymentId, #paidAt = :now, #g3pk = :terms, #g3sk = :termEndsAt REMOVE #pending, #pendingAt",
       ConditionExpression: "#status = :approved AND #pending = :paymentId",
       ExpressionAttributeNames: {
         "#expiresAt": "expiresAt",
@@ -120,8 +121,10 @@ export const membershipConfirmItems = (p: {
         "#pending": "pendingPaymentId",
         "#pendingAt": "pendingPaymentAt",
         "#status": "status",
+        "#g3pk": "GSI3PK",
+        "#g3sk": "GSI3SK",
       },
-      ExpressionAttributeValues: { ":termEndsAt": p.termEndsAt, ":paymentId": p.paymentId, ":now": p.now, ":approved": "approved" },
+      ExpressionAttributeValues: { ":termEndsAt": p.termEndsAt, ":paymentId": p.paymentId, ":now": p.now, ":approved": "approved", ":terms": memberTermGsi3(p.termEndsAt).GSI3PK },
     },
   },
   {
