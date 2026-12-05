@@ -6,6 +6,8 @@ import { setEventStatusSchema } from "../lib/event-status";
 import { json } from "../lib/http";
 import { eventGsi2, eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/keys";
 import { requireOrgAccess } from "../lib/org-access";
+import { orgNotInactiveCheck } from "../lib/org-deactivation";
+import { ORG_INACTIVE_ERROR } from "../lib/org-status";
 import { parseBody } from "../lib/validate";
 
 const CHANGED = "The event changed while you were editing it. Reload it and try again.";
@@ -54,7 +56,8 @@ export const handler = async (event: ApiEvent) => {
     }
     try {
       // Valid only if the event is still the draft we just validated (status and updatedAt unchanged),
-      // so an edit that lands between our read and this write cannot be published unchecked.
+      // so an edit that lands between our read and this write cannot be published unchecked. Item 1 holds only while the
+      // org is not inactive (12d): a deactivation at the same moment either sees this event (and recalls it) or refuses it.
       await ddb.send(
         new TransactWriteCommand({
           TransactItems: [
@@ -75,12 +78,16 @@ export const handler = async (event: ApiEvent) => {
                 },
               },
             },
+            orgNotInactiveCheck(orgId),
             log,
           ],
         })
       );
     } catch (err) {
-      if (isTransactionCanceled(err)) return json(409, { error: CHANGED });
+      if (isTransactionCanceled(err)) {
+        if (cancellationCodes(err)[1] === "ConditionalCheckFailed") return json(409, { error: ORG_INACTIVE_ERROR });
+        return json(409, { error: CHANGED });
+      }
       throw err;
     }
     return json(200, { eventId, status: "published", changed: true, updatedAt: now });

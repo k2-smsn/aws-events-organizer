@@ -1,15 +1,25 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { useCreateOrg, useSetDirector } from "../api/mutations";
+import { useCreateOrg, useSetDirector, useSetOrgStatus } from "../api/mutations";
 import { useMe, useOrgs } from "../api/queries";
 import type { Org } from "../api/types";
 import { OrgLogo } from "../components/OrgLogo";
-import { ErrorBox, Field, inputClass, primaryButton, secondaryButton, Spinner } from "../components/ui";
-import { directorEmailError, directorResultText, EMPTY_ORG_FORM, newOrgBody, type NewOrgForm } from "../lib/admin";
-import { errorMessage } from "../lib/format";
+import { Badge, ErrorBox, Field, inputClass, primaryButton, secondaryButton, Spinner } from "../components/ui";
+import {
+  deactivateConfirmText,
+  deactivateReasonError,
+  deactivateResultText,
+  directorEmailError,
+  directorResultText,
+  EMPTY_ORG_FORM,
+  newOrgBody,
+  type NewOrgForm,
+} from "../lib/admin";
+import { errorMessage, formatDateTime } from "../lib/format";
+import { isInactive } from "../lib/orgs";
 
-// /admin: create orgs and name each org's Director. Admins stay out of org internals: everything else about an org is
-// done by its Director and officers. The API refuses non-admins (403); the page says so first.
+// /admin: create orgs, name each org's Director, deactivate or reactivate an org (Step 12d). Admins stay out of org internals:
+// everything else about an org is done by its Director and officers. The API refuses non-admins (403); the page says so first.
 export const AdminPage = () => {
   const me = useMe();
   const orgs = useOrgs();
@@ -110,6 +120,7 @@ const DirectorRow = ({ org }: { org: Org }) => {
         <Link to={`/orgs/${encodeURIComponent(org.orgId)}`} className="font-medium text-indigo-700 hover:underline">
           {org.name}
         </Link>
+        {isInactive(org) && <Badge>Inactive</Badge>}
       </div>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <div className="min-w-56 flex-1">
@@ -127,6 +138,75 @@ const DirectorRow = ({ org }: { org: Org }) => {
           {result}
         </p>
       )}
+      <OrgStatusControls org={org} />
     </li>
+  );
+};
+
+// Deactivate (asks for the reason ticket holders will read, then confirms) or Reactivate. After a deactivation whose recalls
+// did not all go through, the form stays so the admin can press Deactivate again.
+const OrgStatusControls = ({ org }: { org: Org }) => {
+  const change = useSetOrgStatus();
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [result, setResult] = useState<{ text: string; unfinished: boolean } | null>(null);
+  const inactive = isInactive(org);
+
+  const deactivate = (e: FormEvent) => {
+    e.preventDefault();
+    const bad = deactivateReasonError(reason);
+    setProblem(bad);
+    setResult(null);
+    if (bad || !window.confirm(deactivateConfirmText(org.name))) return;
+    change.mutate(
+      { orgId: org.orgId, reason: reason.trim() },
+      {
+        onSuccess: (r) => {
+          const counts = r as { recalled: number; failed: number };
+          setResult({ text: deactivateResultText(org.name, counts), unfinished: counts.failed > 0 });
+          setReason("");
+        },
+      }
+    );
+  };
+
+  const reactivate = () => {
+    setProblem(null);
+    setResult(null);
+    change.mutate({ orgId: org.orgId }, { onSuccess: () => setResult({ text: `${org.name} is active again.`, unfinished: false }) });
+  };
+
+  return (
+    <div className="space-y-2 border-t border-slate-100 pt-3">
+      {inactive && (
+        <p className="text-sm text-slate-600">
+          Inactive since {org.deactivatedAt ? formatDateTime(org.deactivatedAt) : "?"}
+          {org.deactivateReason ? `: ${org.deactivateReason}` : "."}
+        </p>
+      )}
+      {(!inactive || result?.unfinished) && (
+        <form onSubmit={deactivate} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-56 flex-1">
+            <Field label="Reason for deactivating" hint="5 to 500 characters. Ticket holders of recalled events see it.">
+              <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+            </Field>
+          </div>
+          <button type="submit" className={secondaryButton} disabled={change.isPending}>
+            {change.isPending ? "Saving..." : "Deactivate"}
+          </button>
+        </form>
+      )}
+      {inactive && (
+        <button type="button" className={secondaryButton} disabled={change.isPending} onClick={reactivate}>
+          {change.isPending ? "Saving..." : "Reactivate"}
+        </button>
+      )}
+      {(problem || change.error) && <ErrorBox>{problem ?? errorMessage(change.error)}</ErrorBox>}
+      {result && (
+        <p className="text-sm text-green-700" role="status">
+          {result.text}
+        </p>
+      )}
+    </div>
   );
 };

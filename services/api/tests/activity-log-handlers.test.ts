@@ -290,7 +290,7 @@ describe("GET /orgs/{orgId}/logs", () => {
     send.mockResolvedValueOnce({ Items: [entry], LastEvaluatedKey: { PK: entry.PK, SK: entry.SK } });
     const res = await call(listOrgLogs, { orgId: "o1" });
     expect(res.statusCode).toBe(200);
-    expect(requireOrgAccess).toHaveBeenCalledWith("o1", "ben", "logs.view");
+    expect(requireOrgAccess).toHaveBeenCalledWith("o1", "ben", "logs.view", { whileInactive: true });
     const body = JSON.parse(res.body);
     expect(body.entries).toEqual([
       { id: entry.id, at: entry.createdAt, action: "member.approved", text: "Ben Cruz approved Ana Reyes's application.", actorId: "ben", actorName: "Ben Cruz", refs: { userId: "ana" }, changes: [], details: {} },

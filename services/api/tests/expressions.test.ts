@@ -18,6 +18,8 @@ import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } f
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/image-upload";
 import { logItem, orgLogsQuery } from "../src/lib/activity-log";
+import { deactivateUpdate, orgNotInactiveCheck, reactivateUpdate, upcomingOrgEventsQuery } from "../src/lib/org-deactivation";
+import { TERM_PROJECTION } from "../src/lib/membership";
 import type { TransactItem } from "../src/lib/ddb-types";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -261,6 +263,25 @@ describe("Step 12c: applying again and removing a member", () => {
     ] as Record<string, unknown>[];
     for (const part of parts) {
       const expressions = expressionsOf(part);
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+
+describe("Step 12d: deactivating and reactivating an org", () => {
+  it("the org updates, the publish check, the events query and the term projection use no bare reserved word and no unused alias", () => {
+    const query = upcomingOrgEventsQuery({ orgId: "o", now: "n" });
+    const parts = [
+      deactivateUpdate({ orgId: "o", by: "b", reason: "r", now: "n" }),
+      reactivateUpdate({ orgId: "o", termEndsAt: "t", now: "n" }),
+      reactivateUpdate({ orgId: "o", termEndsAt: undefined, now: "n" }),
+      orgNotInactiveCheck("o").ConditionCheck,
+      { KeyConditionExpression: query.KeyConditionExpression, ProjectionExpression: query.ProjectionExpression, ExpressionAttributeNames: query.ExpressionAttributeNames },
+      TERM_PROJECTION,
+    ] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = [...expressionsOf(part), ...["KeyConditionExpression", "ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
     }

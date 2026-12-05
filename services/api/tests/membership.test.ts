@@ -26,6 +26,14 @@ describe("termRunning", () => {
 });
 
 describe("isActiveMember", () => {
+  it("12d: nobody is an active member of an inactive org, with or without terms, paid or not", () => {
+    expect(isActiveMember(member({ joinedTermId: "t2" }), freeOrg({ status: "inactive" }), NOW)).toBe(false);
+    expect(isActiveMember(member({ joinedTermId: "t2", paidTermId: "t2" }), feeOrg({ status: "inactive" }), NOW)).toBe(false);
+    expect(isActiveMember(member(), { orgId: "o1", status: "inactive" }, NOW)).toBe(false);
+    expect(isActiveMember(member(), { orgId: "o1", status: "active" }, NOW)).toBe(true);
+    expect(activeOrgIds([member({ joinedTermId: "t2" })], new Map([["o1", freeOrg({ status: "inactive" })]]), NOW)).toEqual(new Set());
+  });
+
   it("needs a member, an org and the approved status", () => {
     expect(isActiveMember(undefined, freeOrg(), NOW)).toBe(false);
     expect(isActiveMember(member({ joinedTermId: "t2" }), null, NOW)).toBe(false);

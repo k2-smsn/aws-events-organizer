@@ -32,21 +32,21 @@ describe("getOrgAccess / requireOrgAccess", () => {
     const r = await requireOrgAccess("o1", "u1", "dashboard.view");
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.response.statusCode).toBe(403);
-    expect(ddb.send).toHaveBeenCalledTimes(1);
+    expect(ddb.send).toHaveBeenCalledTimes(2); // the membership and, in parallel, the org's status
   });
 
   it("pending member: no access even if a roleId is present", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "pending", roleId: "director" });
     const r = await requireOrgAccess("o1", "u1", "dashboard.view");
     expect(r.ok).toBe(false);
-    expect(ddb.send).toHaveBeenCalledTimes(1);
+    expect(ddb.send).toHaveBeenCalledTimes(2); // + the org's status
   });
 
   it("approved member without a role: no permissions, one read", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "approved" });
     const r = await requireOrgAccess("o1", "u1", "members.review");
     expect(r.ok).toBe(false);
-    expect(ddb.send).toHaveBeenCalledTimes(1);
+    expect(ddb.send).toHaveBeenCalledTimes(2); // + the org's status
   });
 
   it("the name on the membership comes with the access (the actor of the activity log), for every kind of member", async () => {
@@ -67,8 +67,8 @@ describe("getOrgAccess / requireOrgAccess", () => {
       expect((await requireOrgAccess("o1", "u1", p)).ok).toBe(true);
     }
     expect((await requireOrgAccess("o1", "u1", "director")).ok).toBe(true);
-    // one check per permission plus the director-only check, each exactly one read
-    expect(ddb.send).toHaveBeenCalledTimes(PERMISSIONS.length + 1);
+    // one check per permission plus the director-only check, each one membership read + the org's status
+    expect(ddb.send).toHaveBeenCalledTimes(2 * (PERMISSIONS.length + 1));
   });
 
   it("custom role: only its permissions, never director-only, two reads", async () => {
@@ -76,7 +76,7 @@ describe("getOrgAccess / requireOrgAccess", () => {
     put("ORG#o1", "ROLE#r1", { title: "Reviewer", permissions: ["members.review"] });
 
     expect((await requireOrgAccess("o1", "u1", "members.review")).ok).toBe(true);
-    expect(ddb.send).toHaveBeenCalledTimes(2);
+    expect(ddb.send).toHaveBeenCalledTimes(3); // membership, role, and the org's status
 
     expect((await requireOrgAccess("o1", "u1", "dashboard.view")).ok).toBe(false);
     expect((await requireOrgAccess("o1", "u1", "director")).ok).toBe(false);
@@ -108,5 +108,40 @@ describe("getOrgAccess / requireOrgAccess", () => {
   it("a director of one org has no access in another org", async () => {
     put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "director" });
     expect((await requireOrgAccess("o2", "u1", "dashboard.view")).ok).toBe(false);
+  });
+});
+
+describe("12d: an inactive org is frozen", () => {
+  const status = async (r: Awaited<ReturnType<typeof requireOrgAccess>>) => (r.ok ? 200 : [r.response.statusCode, JSON.parse(r.response.body!).error]);
+
+  it("the Director of an inactive org gets 409 'This org is inactive'; the org read is consistent and asks only for status", async () => {
+    put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "director" });
+    put("ORG#o1", "META", { status: "inactive", name: "Chess Club" });
+    expect(await status(await requireOrgAccess("o1", "u1", "members.review"))).toEqual([409, "This org is inactive"]);
+    const orgRead = vi.mocked(ddb.send).mock.calls.map((c) => (c[0] as unknown as { input: Record<string, unknown> }).input).find((i) => (i.Key as { SK: string }).SK === "META")!;
+    expect(orgRead).toMatchObject({ ConsistentRead: true, ProjectionExpression: "#status", ExpressionAttributeNames: { "#status": "status" } });
+  });
+
+  it("a caller without the permission still gets 403 first (nobody outside learns the org's state)", async () => {
+    put("ORG#o1", "MEMBER#u1", { status: "approved" });
+    put("ORG#o1", "META", { status: "inactive" });
+    expect(await status(await requireOrgAccess("o1", "u1", "members.review"))).toEqual([403, "Forbidden"]);
+    expect(await status(await requireOrgAccess("o1", "nobody", "members.review"))).toEqual([403, "Forbidden"]);
+  });
+
+  it("{ whileInactive: true } passes on an inactive org and skips the org read", async () => {
+    put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "director" });
+    put("ORG#o1", "META", { status: "inactive" });
+    vi.mocked(ddb.send).mockClear();
+    expect(await status(await requireOrgAccess("o1", "u1", "logs.view", { whileInactive: true }))).toBe(200);
+    expect(ddb.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("an active org, or one with no META item to read, is not frozen", async () => {
+    put("ORG#o1", "MEMBER#u1", { status: "approved", roleId: "director" });
+    put("ORG#o1", "META", { status: "active" });
+    expect(await status(await requireOrgAccess("o1", "u1", "events.manage"))).toBe(200);
+    put("ORG#o2", "MEMBER#u1", { status: "approved", roleId: "director" });
+    expect(await status(await requireOrgAccess("o2", "u1", "events.manage"))).toBe(200);
   });
 });

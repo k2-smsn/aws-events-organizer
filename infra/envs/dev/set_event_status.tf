@@ -23,7 +23,8 @@ resource "aws_iam_role_policy_attachment" "set_event_status_logs" {
 }
 
 # GetItem: permission check and event read. Query: "does any ticket exist?". UpdateItem: the status change.
-# ConditionCheckItem: the per-tier "taken = 0" checks inside the unpublish transaction.
+# ConditionCheckItem: the per-tier "taken = 0" checks inside the unpublish transaction, and (Step 12d) the "org is not
+# inactive" check inside the publish transaction.
 resource "aws_iam_role_policy" "set_event_status" {
   name = "set-event-status-access"
   role = aws_iam_role.set_event_status.id

@@ -181,7 +181,7 @@ describe("loadActiveOrgIds", () => {
     expect([...(await loadActiveOrgIds("u1", NOW))]).toEqual(["f"]); // p charges a fee and u1 has not paid this term
     const batch = send.mock.calls[1]![0].input.RequestItems["test-table"];
     expect(batch.Keys).toEqual([{ PK: "ORG#f", SK: "META" }, { PK: "ORG#p", SK: "META" }]);
-    expect(batch.ProjectionExpression).toBe("orgId, #fee, #term, #ends");
+    expect(batch.ProjectionExpression).toBe("orgId, #fee, #term, #ends, #status");
   });
 });
 

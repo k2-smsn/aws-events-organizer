@@ -85,7 +85,7 @@ describe("check-in handler: who may ask, and what is read first", () => {
 
   it("checks the permission in the EVENT's org (never one from the request), accepting checkin OR manage", async () => {
     await call({ code: codeFor() });
-    expect(requireOrgAccess).toHaveBeenCalledWith(ORG_ID, SCANNER, ["events.checkin", "events.manage"]);
+    expect(requireOrgAccess).toHaveBeenCalledWith(ORG_ID, SCANNER, ["events.checkin", "events.manage"], { whileInactive: true });
   });
 
   it("a scanner who may not check in gets 403 forbidden, and nothing about the ticket or the code is looked at", async () => {

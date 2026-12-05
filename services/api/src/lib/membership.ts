@@ -1,4 +1,6 @@
-// No imports on purpose: the event list and view handlers use this file without pulling in the fee and payment rules.
+// No imports on purpose (org-status.ts has none either): the event list and view handlers use this file without pulling in the
+// fee and payment rules.
+import { isOrgInactive } from "./org-status";
 
 type Item = Record<string, unknown>;
 
@@ -33,7 +35,8 @@ export const termRunning = (org: Item, now: string): boolean => {
 };
 
 export const isActiveMember = (member: Item | null | undefined, org: Item | null | undefined, now: string): boolean => {
-  if (!member || !org || member.status !== "approved" || !termRunning(org, now)) return false;
+  // An inactive org (12d) has no active members: no member prices, no member-only events.
+  if (!member || !org || member.status !== "approved" || isOrgInactive(org) || !termRunning(org, now)) return false;
   if (typeof org.membershipExpiresAt !== "string") return true; // no terms at all
   return joinedCurrentTerm(member, org) && (feeOf(org) <= 0 || paidCurrentTerm(member, org));
 };
@@ -61,4 +64,8 @@ export const activeOrgIds = (members: readonly Item[], orgs: ReadonlyMap<string,
   new Set(members.filter((m) => isActiveMember(m, orgs.get(m.orgId as string), now)).map((m) => m.orgId as string));
 
 // The org attributes the rule above reads, for a projected read of an org's META item.
-export const TERM_PROJECTION = { ProjectionExpression: "orgId, #fee, #term, #ends", ExpressionAttributeNames: { "#fee": "membershipFeeCents", "#term": "termId", "#ends": "membershipExpiresAt" } };
+// status is in it: an inactive org has no active members.
+export const TERM_PROJECTION = {
+  ProjectionExpression: "orgId, #fee, #term, #ends, #status",
+  ExpressionAttributeNames: { "#fee": "membershipFeeCents", "#term": "termId", "#ends": "membershipExpiresAt", "#status": "status" },
+};

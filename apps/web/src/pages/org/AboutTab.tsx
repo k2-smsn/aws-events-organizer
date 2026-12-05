@@ -2,7 +2,7 @@ import { useApply, useRenewMembership, useStartMembershipCheckout } from "../../
 import type { Membership, Org } from "../../api/types";
 import { ErrorBox, primaryButton } from "../../components/ui";
 import { errorMessage } from "../../lib/format";
-import { applyLabel, applyState, feeText, mayApply, membershipFeeNote, payFeeLabel, renewLabel, windowText } from "../../lib/orgs";
+import { applyLabel, applyState, feeText, isInactive, mayApply, membershipFeeNote, payFeeLabel, renewLabel, windowText } from "../../lib/orgs";
 
 // What the org is, its application window and fee, and the Apply, Pay or Renew button.
 export const AboutTab = ({ org, membership }: { org: Org; membership: Membership | undefined }) => {
@@ -10,8 +10,9 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
   const pay = useStartMembershipCheckout();
   const renew = useRenewMembership();
   const state = applyState(org, new Date().toISOString());
-  const note = windowText(org, state);
-  const canApply = state === "open" && mayApply(membership);
+  const inactive = isInactive(org); // read-only (Step 12d): pay and Renew are already off (the server says canPay/canRenew false)
+  const note = inactive ? null : windowText(org, state);
+  const canApply = !inactive && state === "open" && mayApply(membership);
   const fee = feeText(org);
   const payLabel = membership ? payFeeLabel(membership, pay.isPending) : null;
   const renewText = membership ? renewLabel(membership, renew.isPending) : null;

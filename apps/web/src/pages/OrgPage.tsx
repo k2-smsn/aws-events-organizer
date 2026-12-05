@@ -5,7 +5,7 @@ import { OrgLogo } from "../components/OrgLogo";
 import { ErrorBox, Spinner, Tabs } from "../components/ui";
 import { errorMessage } from "../lib/format";
 import { orgTabs, tabOf, TAB_LABELS } from "../lib/org-page";
-import { membershipFor } from "../lib/orgs";
+import { inactiveText, isInactive, membershipFor } from "../lib/orgs";
 import { AboutTab } from "./org/AboutTab";
 import { ApplicationsTab } from "./org/ApplicationsTab";
 import { EventsTab } from "./org/EventsTab";
@@ -51,6 +51,11 @@ export const OrgPage = () => {
           <MembershipBadges membership={membership} />
         </div>
       </div>
+      {isInactive(org) && (
+        <div className="rounded-lg border border-slate-300 bg-slate-100 p-4 text-sm text-slate-700" role="status">
+          {inactiveText(org)}
+        </div>
+      )}
       <Tabs tabs={tabs} labels={TAB_LABELS} active={tab} onChange={(t) => setParams(t === "about" ? {} : { tab: t }, { replace: true })} />
       {tab === "about" && <AboutTab org={org} membership={membership} />}
       {tab === "events" && <EventsTab orgId={org.orgId} />}

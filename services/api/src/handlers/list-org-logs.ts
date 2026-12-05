@@ -19,7 +19,7 @@ export const handler = async (event: ApiEvent) => {
   if (!orgId) return json(400, { error: "orgId is required" });
 
   if (!groups.includes("admin")) {
-    const access = await requireOrgAccess(orgId, userId, "logs.view");
+    const access = await requireOrgAccess(orgId, userId, "logs.view", { whileInactive: true }); // a read: allowed while inactive
     if (!access.ok) return access.response;
   }
 

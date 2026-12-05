@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directorEmailError, directorResultText, EMPTY_ORG_FORM, newOrgBody } from "../src/lib/admin";
+import { deactivateConfirmText, deactivateReasonError, deactivateResultText, directorEmailError, directorResultText, EMPTY_ORG_FORM, newOrgBody } from "../src/lib/admin";
 
 describe("newOrgBody", () => {
   it("a name alone is enough", () => expect(newOrgBody({ ...EMPTY_ORG_FORM, name: " Chess Club " })).toEqual({ ok: true, value: { name: "Chess Club", description: "" } }));
@@ -27,4 +27,24 @@ describe("directorEmailError", () => {
 describe("directorResultText", () => {
   it("changed", () => expect(directorResultText("ana@example.com", true)).toBe("ana@example.com is now the Director."));
   it("unchanged", () => expect(directorResultText("ana@example.com", false)).toBe("ana@example.com was already the Director."));
+});
+
+describe("deactivating an org (Step 12d)", () => {
+  it("the reason: 5 to 500 characters once trimmed, like the API", () => {
+    expect(deactivateReasonError("  The org has closed.  ")).toBeNull();
+    expect(deactivateReasonError("  abcd ")).not.toBeNull();
+    expect(deactivateReasonError("x".repeat(501))).toBe("The reason must be at most 500 characters.");
+    expect(deactivateReasonError("x".repeat(500))).toBeNull();
+  });
+  it("the confirm says what happens to events and refunds", () => {
+    expect(deactivateConfirmText("Chess Club")).toContain("Deactivate Chess Club?");
+    expect(deactivateConfirmText("Chess Club")).toContain("refunded in full");
+  });
+  it("the result counts the recalled events and says when to press again", () => {
+    expect(deactivateResultText("Chess Club", { recalled: 0, failed: 0 })).toBe("Chess Club is inactive. 0 upcoming events were recalled.");
+    expect(deactivateResultText("Chess Club", { recalled: 1, failed: 0 })).toBe("Chess Club is inactive. 1 upcoming event was recalled.");
+    expect(deactivateResultText("Chess Club", { recalled: 2, failed: 1 })).toBe(
+      "Chess Club is inactive. 2 upcoming events were recalled. 1 could not be recalled yet: press Deactivate again to finish."
+    );
+  });
 });
