@@ -7,12 +7,12 @@ import { paidUntil } from "../lib/membership";
 import { getOrgAccess } from "../lib/org-access";
 import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE } from "../lib/permissions";
 
-const STATUSES = ["pending", "approved", "rejected"];
+const STATUSES = ["pending", "approved", "rejected", "removed"];
 
 // Lists an org's members.
 //  - Any approved member sees the roster: approved members only, with name and role (no emails).
 //  - Someone with members.review (the Director has every permission) also sees applicants and
-//    rejected people, emails and decision dates, and may filter with ?status=.
+//    rejected or removed people (12c), emails and decision dates, and may filter with ?status=.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
@@ -24,7 +24,7 @@ export const handler = async (event: ApiEvent) => {
 
   const status = event.queryStringParameters?.status;
   if (status !== undefined && !STATUSES.includes(status)) {
-    return json(400, { error: "status must be pending, approved or rejected" });
+    return json(400, { error: "status must be pending, approved, rejected or removed" });
   }
   // Plain members may only ask for the approved roster.
   if (!canReview && status !== undefined && status !== "approved") {
@@ -82,6 +82,7 @@ export const handler = async (event: ApiEvent) => {
       roleTitle: roleTitle(m),
       appliedAt: m.appliedAt,
       decidedAt: m.decidedAt ?? null,
+      removedAt: m.removedAt ?? null,
       // The membership fee: paid up until (the current term's end if they paid for it, else null), and whether an officer
       // may still refund the last fee.
       expiresAt: paidUntil(m, org),

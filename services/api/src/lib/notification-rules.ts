@@ -18,7 +18,8 @@ export type NotificationKind =
   | "membership_approved"
   | "membership_rejected"
   | "event_reminder"
-  | "membership_ended";
+  | "membership_ended"
+  | "membership_removed";
 
 export type NotificationText = { kind: NotificationKind; title: string; body: string };
 
@@ -115,6 +116,13 @@ export const membershipEndedText = (orgName: string | undefined): NotificationTe
   kind: "membership_ended",
   title: "Membership ended",
   body: `Your membership in ${orgName || "the org"} has ended. Check the org's page when the next term opens.`,
+});
+
+// An officer removed the student from the org (12c). No reason is given; the student may apply again.
+export const membershipRemovedText = (orgName: string | undefined): NotificationText => ({
+  kind: "membership_removed",
+  title: "Membership removed",
+  body: `You were removed from ${orgName || "the org"}.`,
 });
 
 // Unix seconds, for the table's TTL attribute.

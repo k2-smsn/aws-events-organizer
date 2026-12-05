@@ -1,25 +1,33 @@
-import { useRefundMemberFee, useSetMemberRole } from "../../api/mutations";
+import { useRefundMemberFee, useRemoveMember, useSetMemberRole } from "../../api/mutations";
 import { useOrgMembers, useRoles } from "../../api/queries";
 import type { MemberRow, Role } from "../../api/types";
 import { Badge, ErrorBox, inputClass, secondaryButton, Spinner } from "../../components/ui";
 import { errorMessage, formatDateTime } from "../../lib/format";
-import { actionError } from "../../lib/org-page";
+import { actionError, canRemoveMember, refundConfirmText, removeConfirmText } from "../../lib/org-page";
 
 type Props = { orgId: string; canReview: boolean; isDirector: boolean };
 
 // The approved members. Everyone sees names and roles; a reviewer also sees emails, fee dates and can refund a member's
-// last fee; the Director can give or take away a custom role (never the Director's own).
+// last fee and remove a plain member; the Director can give or take away a custom role (never the Director's own) and remove a
+// member who holds one.
 export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
   // A reviewer asks for the approved ones only (their full list also holds applicants); a plain member gets the roster.
   const members = useOrgMembers(orgId, canReview ? "approved" : null);
   const roles = useRoles(orgId, isDirector);
   const setRole = useSetMemberRole(orgId);
   const refund = useRefundMemberFee(orgId);
+  const remove = useRemoveMember(orgId);
 
   if (members.isPending || (isDirector && roles.isPending)) return <Spinner />;
   if (members.error) return <ErrorBox>{errorMessage(members.error)}</ErrorBox>;
   const list = members.data.members;
-  const actionFailed = setRole.error ?? refund.error;
+  const actionFailed = setRole.error ?? refund.error ?? remove.error;
+  // Only one action at a time shows its error: starting one clears the others'.
+  const resetAll = () => {
+    setRole.reset();
+    refund.reset();
+    remove.reset();
+  };
 
   return (
     <div className="space-y-3">
@@ -31,15 +39,25 @@ export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
             key={m.userId}
             member={m}
             roles={isDirector ? (roles.data?.roles ?? []) : null}
-            busy={(setRole.isPending && setRole.variables?.userId === m.userId) || (refund.isPending && refund.variables === m.userId)}
+            busy={
+              (setRole.isPending && setRole.variables?.userId === m.userId) ||
+              (refund.isPending && refund.variables === m.userId) ||
+              (remove.isPending && remove.variables === m.userId)
+            }
+            canRemove={canRemoveMember(m, { canReview, isDirector })}
             onRole={(roleId) => {
-              refund.reset();
+              resetAll();
               setRole.mutate({ userId: m.userId, roleId });
             }}
             onRefund={() => {
-              if (!window.confirm(`Refund ${m.name}'s last membership fee? Their membership ends when the refund goes through.`)) return;
-              setRole.reset();
+              if (!window.confirm(refundConfirmText(m))) return;
+              resetAll();
               refund.mutate(m.userId);
+            }}
+            onRemove={() => {
+              if (!window.confirm(removeConfirmText(m.name))) return;
+              resetAll();
+              remove.mutate(m.userId);
             }}
           />
         ))}
@@ -48,9 +66,17 @@ export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
   );
 };
 
-type ItemProps = { member: MemberRow; roles: Role[] | null; busy: boolean; onRole: (roleId: string | null) => void; onRefund: () => void };
+type ItemProps = {
+  member: MemberRow;
+  roles: Role[] | null;
+  busy: boolean;
+  canRemove: boolean;
+  onRole: (roleId: string | null) => void;
+  onRefund: () => void;
+  onRemove: () => void;
+};
 
-const MemberItem = ({ member: m, roles, busy, onRole, onRefund }: ItemProps) => {
+const MemberItem = ({ member: m, roles, busy, canRemove, onRole, onRefund, onRemove }: ItemProps) => {
   const isTheDirector = m.roleId === "director";
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -82,6 +108,11 @@ const MemberItem = ({ member: m, roles, busy, onRole, onRefund }: ItemProps) => 
       {m.canRefundFee && (
         <button type="button" className={secondaryButton} disabled={busy} onClick={onRefund}>
           Refund last fee
+        </button>
+      )}
+      {canRemove && (
+        <button type="button" className={secondaryButton} disabled={busy} onClick={onRemove}>
+          Remove
         </button>
       )}
     </li>

@@ -1,9 +1,9 @@
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
-import { memberKey, orgMetaKey, paymentKey } from "./keys";
+import { memberGsi1, memberKey, orgMetaKey, paymentKey } from "./keys";
 import { staleBefore } from "./membership-fee";
 import { noteItem } from "./notification-items";
-import { membershipDecidedText } from "./notification-rules";
+import { membershipDecidedText, membershipRemovedText } from "./notification-rules";
 import { paymentPaidUpdate, refundFlagParts } from "./payment-items";
 import type { RefundReason } from "./payment-rules";
 
@@ -49,6 +49,78 @@ export const decideMembershipItems = (p: {
     },
   },
   noteItem({ userId: p.userId, now: p.now, text: membershipDecidedText(p.orgName, p.status, p.feeDue === true), refs: { orgId: p.orgId } }),
+];
+
+// ---- Applying (again) ----
+
+// The statuses that may apply again: a rejected application, a removed member (12c).
+export const REAPPLY_STATUSES: readonly string[] = ["rejected", "removed"];
+
+export type ApplyPut = {
+  TableName: string;
+  Item: Record<string, unknown>;
+  ConditionExpression: string;
+  ExpressionAttributeNames?: Record<string, string>;
+  ExpressionAttributeValues?: Record<string, unknown>;
+};
+
+// A student's application: a fresh pending item. `previous` is the item it replaces (read consistently by apply-to-org), absent
+// for a first application. Only the fee link is kept (lastPaymentId and refundRequestedAt), so an officer can still refund the
+// last fee paid (refund-items.ts finds the member by lastPaymentId); term fields, decision and role start afresh. The Put
+// writes only if the old item is still what was read: none at all, or the same status and the same fee link (a refund that
+// finished or was asked for in between is a 409, never undone).
+//   Example: Ana was removed (lastPaymentId p1) and applies again -> { status: "pending", lastPaymentId: "p1", ... }
+export const applyPut = (p: { orgId: string; userId: string; name: unknown; email: unknown; now: string; previous?: Record<string, unknown> }): ApplyPut => {
+  const prev = p.previous;
+  const last = typeof prev?.lastPaymentId === "string" ? prev.lastPaymentId : undefined;
+  const requested = typeof prev?.refundRequestedAt === "string" ? prev.refundRequestedAt : undefined;
+  const item = {
+    ...memberKey(p.orgId, p.userId),
+    ...memberGsi1(p.userId, p.orgId), // puts the membership in "a student's orgs"
+    orgId: p.orgId,
+    userId: p.userId,
+    name: p.name,
+    email: p.email,
+    status: "pending",
+    appliedAt: p.now,
+    ...(last && { lastPaymentId: last }),
+    ...(requested && { refundRequestedAt: requested }),
+  };
+  if (!prev) return { TableName: TABLE, Item: item, ConditionExpression: "attribute_not_exists(PK)" };
+  return {
+    TableName: TABLE,
+    Item: item,
+    ConditionExpression: [
+      "#s = :old",
+      last ? "#last = :last" : "attribute_not_exists(#last)",
+      requested ? "#requested = :requested" : "attribute_not_exists(#requested)",
+    ].join(" AND "),
+    ExpressionAttributeNames: { "#s": "status", "#last": "lastPaymentId", "#requested": "refundRequestedAt" },
+    ExpressionAttributeValues: { ":old": prev.status, ...(last && { ":last": last }), ...(requested && { ":requested": requested }) },
+  };
+};
+
+// ---- Removing a member (12c) ----
+
+export const REMOVE_ITEM = { member: 0, note: 1 } as const;
+
+// An officer removes an approved member. The item stays as the record (status removed, when, by whom); the role goes, so a later
+// re-approval never brings back officer powers. The member and the student's note are written together (the handler adds the
+// activity log entry as a third item).
+//   0 member: still approved and still holding the role that was read (none = still none)
+//   1 note:   "You were removed from X." with the org name when it could be read
+export const removeMemberItems = (p: { orgId: string; userId: string; roleId: string | null; by: string; now: string; orgName?: string }): TransactItem[] => [
+  {
+    Update: {
+      TableName: TABLE,
+      Key: memberKey(p.orgId, p.userId),
+      UpdateExpression: "SET #s = :removed, #at = :now, #by = :by REMOVE #role",
+      ConditionExpression: `#s = :approved AND ${p.roleId ? "#role = :role" : "attribute_not_exists(#role)"}`,
+      ExpressionAttributeNames: { "#s": "status", "#at": "removedAt", "#by": "removedBy", "#role": "roleId" },
+      ExpressionAttributeValues: { ":removed": "removed", ":approved": "approved", ":now": p.now, ":by": p.by, ...(p.roleId && { ":role": p.roleId }) },
+    },
+  },
+  noteItem({ userId: p.userId, now: p.now, text: membershipRemovedText(p.orgName), refs: { orgId: p.orgId } }),
 ];
 
 // ---- Starting a payment ----

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Membership } from "../src/api/types";
-import { applyState, feeText, membershipFeeNote, membershipFor, membershipReturnNotice, notActive, notActiveBadge, payFeeLabel, renewLabel, windowText } from "../src/lib/orgs";
+import { applyLabel, applyState, feeText, mayApply, membershipFeeNote, membershipFor, membershipReturnNotice, notActive, notActiveBadge, payFeeLabel, renewLabel, windowText } from "../src/lib/orgs";
 
 const NOW = "2030-06-15T00:00:00.000Z";
 
@@ -74,5 +74,21 @@ describe("membership fees", () => {
     expect(membershipReturnNotice("success", [{ canPay: false }])).toMatchObject({ tone: "green" });
     expect(membershipReturnNotice("cancelled", [])?.text).toContain("not been charged");
     expect(membershipReturnNotice(null, [{ canPay: true }])).toBeNull();
+  });
+});
+
+describe("mayApply and applyLabel (Step 12c: a removed member may apply again)", () => {
+  it("a visitor, a declined and a removed student may apply; a pending or approved one may not", () => {
+    expect(mayApply(undefined)).toBe(true);
+    expect(mayApply({ status: "rejected" })).toBe(true);
+    expect(mayApply({ status: "removed" })).toBe(true);
+    expect(mayApply({ status: "pending" })).toBe(false);
+    expect(mayApply({ status: "approved" })).toBe(false);
+  });
+  it("the button says Apply again after a decline or a removal", () => {
+    expect(applyLabel(undefined, false)).toBe("Apply to join");
+    expect(applyLabel({ status: "removed" }, false)).toBe("Apply again");
+    expect(applyLabel({ status: "rejected" }, false)).toBe("Apply again");
+    expect(applyLabel({ status: "removed" }, true)).toBe("Applying...");
   });
 });

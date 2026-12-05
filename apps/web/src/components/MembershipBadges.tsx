@@ -7,6 +7,7 @@ export const MembershipBadges = ({ membership }: { membership: Membership | unde
   if (!membership) return null;
   if (membership.status === "pending") return <Badge tone="amber">Application pending</Badge>;
   if (membership.status === "rejected") return <Badge tone="red">Application declined</Badge>;
+  if (membership.status === "removed") return <Badge tone="red">Removed from org</Badge>;
   if (notActive(membership)) return <Badge tone="amber">{notActiveBadge(membership)}</Badge>;
   return <Badge tone="green">{membership.roleTitle ? `Member \u00B7 ${membership.roleTitle}` : "Member"}</Badge>;
 };

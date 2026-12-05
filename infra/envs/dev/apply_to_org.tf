@@ -29,6 +29,8 @@ resource "aws_iam_role_policy" "apply_to_org" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
+      # GetItem: the org, the caller's profile and their current membership (an application after a rejection or a removal
+      # replaces it and keeps its fee link, Step 12c). PutItem: the pending application.
       Effect   = "Allow"
       Action   = ["dynamodb:GetItem", "dynamodb:PutItem"]
       Resource = aws_dynamodb_table.main.arn

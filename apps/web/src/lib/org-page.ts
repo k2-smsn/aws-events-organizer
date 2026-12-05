@@ -1,4 +1,4 @@
-import type { Membership, Org } from "../api/types";
+import type { MemberRow, Membership, Org } from "../api/types";
 import { errorMessage } from "./format";
 import { parsePesos } from "./money";
 import { fromPhInput, toPhInput } from "./ph-time";
@@ -33,6 +33,22 @@ export const orgTabs = (m: Viewer | undefined): OrgTab[] => {
 // The tab named in the address (?tab=), if the viewer has it; otherwise About.
 export const tabOf = (requested: string | null, tabs: OrgTab[]): OrgTab =>
   tabs.find((t) => t === requested) ?? "about";
+
+// ---- The Members and Applications tabs ----
+
+// Whether this viewer gets a Remove button on an approved member's row. Same rule as the API (remove-member): a reviewer removes
+// a plain member, only the Director removes one who holds a custom role, and the Director is never removed.
+export const canRemoveMember = (m: Pick<MemberRow, "roleId" | "status">, viewer: { canReview: boolean; isDirector: boolean }): boolean => {
+  if (m.status !== "approved" || m.roleId === "director") return false;
+  return m.roleId ? viewer.isDirector : viewer.canReview;
+};
+
+export const removeConfirmText = (name: string): string =>
+  `Remove ${name} from the org? They lose member access at once. Their fee is not refunded automatically and tickets they already have stay. They can apply again.`;
+
+// The question before refunding a member's last fee. Only an approved member's membership ends with the refund.
+export const refundConfirmText = (m: Pick<MemberRow, "name" | "status">): string =>
+  `Refund ${m.name}'s last membership fee?${m.status === "approved" ? " Their membership ends when the refund goes through." : ""}`;
 
 // The text shown when an officer action fails. A 403 means the officer's permissions changed since the page loaded (the
 // page then reloads them, so the tab or button goes away).

@@ -3,20 +3,26 @@ import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
 import { applicationWindow } from "../lib/application-window";
-import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
+import { memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
+import { applyPut, REAPPLY_STATUSES } from "../lib/membership-items";
+
+const ALREADY_MEMBER = "You already have a pending or approved membership for this org";
 
 // A signed-in user applies to join an org. Creates a "pending" membership.
-// Allowed again after a rejection, and only inside the org's application window.
+// Allowed again after a rejection or a removal (12c), and only inside the org's application window. A new application keeps the
+// link to the last fee paid (lib/membership-items.ts applyPut), so that fee can still be refunded.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId; // filled in by API Gateway from {orgId}
 
   if (!orgId) return json(400, { error: "orgId is required" });
 
-  // Read the org and the caller's profile in parallel.
-  const [org, profile] = await Promise.all([
+  // Read the org, the caller's profile and their current membership item (if any) in parallel. The membership read is
+  // consistent: the Put below is conditioned on exactly what it found.
+  const [org, profile, current] = await Promise.all([
     ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId) })),
     ddb.send(new GetCommand({ TableName: TABLE, Key: userProfileKey(userId) })),
+    ddb.send(new GetCommand({ TableName: TABLE, Key: memberKey(orgId, userId), ConsistentRead: true })),
   ]);
 
   // Where the org is in its application window (a missing date means that side is unbounded).
@@ -34,36 +40,17 @@ export const handler = async (event: ApiEvent) => {
     return json(403, { error: "Applications are closed" });
   }
 
-  const item = {
-    ...memberKey(orgId, userId),
-    ...memberGsi1(userId, orgId), // puts the membership in "a student's orgs"
-    orgId,
-    userId,
-    name: profile.Item.name,
-    email: profile.Item.email,
-    status: "pending",
-    appliedAt: now,
-  };
+  // Only a rejected application or a removed member may apply again (the old item is replaced by this fresh pending one).
+  const previous = current.Item;
+  if (previous && !REAPPLY_STATUSES.includes(previous.status as string)) return json(409, { error: ALREADY_MEMBER });
 
   try {
-    await ddb.send(
-      new PutCommand({
-        TableName: TABLE,
-        Item: item,
-        // Allowed if no membership exists yet, or the previous application was rejected
-        // (the rejected item is replaced by this fresh pending one).
-        // "status" is a reserved word, so it is aliased as #s.
-        ConditionExpression: "attribute_not_exists(PK) OR #s = :rejected",
-        ExpressionAttributeNames: { "#s": "status" },
-        ExpressionAttributeValues: { ":rejected": "rejected" },
-      })
-    );
+    await ddb.send(new PutCommand(applyPut({ orgId, userId, name: profile.Item.name, email: profile.Item.email, now, ...(previous && { previous }) })));
   } catch (err) {
-    if (isConditionFailed(err)) {
-      return json(409, { error: "You already have a pending or approved membership for this org" });
-    }
+    // The membership changed since it was read: a double click made one, or a refund changed the old item in between.
+    if (isConditionFailed(err)) return json(409, { error: previous ? "Your membership changed while applying; please reload" : ALREADY_MEMBER });
     throw err;
   }
 
-  return json(201, { orgId, status: item.status, appliedAt: now });
+  return json(201, { orgId, status: "pending", appliedAt: now });
 };

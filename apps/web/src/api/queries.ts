@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, InboxPage, Me, MemberList, MembershipList, OrgEventList, OrgList, RoleList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, InboxPage, Me, MemberList, MembershipList, MemberStatus, OrgEventList, OrgList, RoleList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -130,7 +130,7 @@ export const useOrgEvents = (orgId: string, past: boolean) =>
   });
 
 // GET /orgs/{orgId}/members (?status= for reviewers). Asked only by people who may see it (enabled).
-export const useOrgMembers = (orgId: string, status: "pending" | "approved" | "rejected" | null, enabled = true) =>
+export const useOrgMembers = (orgId: string, status: MemberStatus | null, enabled = true) =>
   useQuery({
     queryKey: ["members", orgId, status],
     queryFn: () => apiFetch<MemberList>(`/orgs/${encodeURIComponent(orgId)}/members${status ? `?status=${status}` : ""}`),

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { paymentKey } from "../src/lib/keys";
 import type { UpdateInput } from "../src/lib/ddb-types";
 import {
-  DECIDE_ITEM, decideMembershipItems, RENEW_ITEM, renewItems, MEMBERSHIP_CONFIRM_ITEM, MEMBERSHIP_REFUND_ITEM, membershipConfirmFailure, membershipConfirmItems, membershipRefundItems, START_MEMBERSHIP_ITEM,
+  applyPut, DECIDE_ITEM, decideMembershipItems, REMOVE_ITEM, removeMemberItems, RENEW_ITEM, renewItems, MEMBERSHIP_CONFIRM_ITEM, MEMBERSHIP_REFUND_ITEM, membershipConfirmFailure, membershipConfirmItems, membershipRefundItems, START_MEMBERSHIP_ITEM,
   startMembershipPaymentItems,
 } from "../src/lib/membership-items";
 import { unaliasedReserved } from "./reserved-words";
@@ -133,7 +133,65 @@ describe("renewItems", () => {
   });
 });
 
+describe("applyPut", () => {
+  const base = { orgId: "o1", userId: "u1", name: "Ana Reyes", email: "ana@example.com", now: NOW };
+
+  it("a first application: a fresh pending item, only if none exists", () => {
+    const put = applyPut(base);
+    expect(put.Item).toEqual({
+      PK: "ORG#o1", SK: "MEMBER#u1", GSI1PK: "USER#u1", GSI1SK: "MEMBER#o1",
+      orgId: "o1", userId: "u1", name: "Ana Reyes", email: "ana@example.com", status: "pending", appliedAt: NOW,
+    });
+    expect(put.ConditionExpression).toBe("attribute_not_exists(PK)");
+    expect(put.ExpressionAttributeNames).toBeUndefined();
+  });
+  it("after a removal: keeps the fee link (last payment, refund asked), drops the term, role and decision fields", () => {
+    const previous = {
+      status: "removed", lastPaymentId: "p1", refundRequestedAt: "2029-12-01T00:00:00.000Z", joinedTermId: "t1", paidTermId: "t1",
+      roleId: "r1", decidedAt: "x", removedAt: "y", removedBy: "ben", pendingPaymentId: "p2",
+    };
+    const put = applyPut({ ...base, previous });
+    expect(put.Item).toMatchObject({ status: "pending", lastPaymentId: "p1", refundRequestedAt: "2029-12-01T00:00:00.000Z" });
+    for (const gone of ["joinedTermId", "paidTermId", "roleId", "decidedAt", "removedAt", "removedBy", "pendingPaymentId"]) expect(put.Item, gone).not.toHaveProperty(gone);
+    expect(put.ConditionExpression).toBe("#s = :old AND #last = :last AND #requested = :requested");
+    expect(put.ExpressionAttributeValues).toEqual({ ":old": "removed", ":last": "p1", ":requested": "2029-12-01T00:00:00.000Z" });
+  });
+  it("after a rejection with no fee: the old item must still have none (never undefined in the item)", () => {
+    const put = applyPut({ ...base, previous: { status: "rejected" } });
+    expect(Object.values(put.Item)).not.toContain(undefined);
+    expect(put.Item).not.toHaveProperty("lastPaymentId");
+    expect(put.ConditionExpression).toBe("#s = :old AND attribute_not_exists(#last) AND attribute_not_exists(#requested)");
+    expect(put.ExpressionAttributeValues).toEqual({ ":old": "rejected" });
+  });
+  it("a paid fee not yet refunded: the old item must still have no refund request", () => {
+    const put = applyPut({ ...base, previous: { status: "removed", lastPaymentId: "p1" } });
+    expect(put.ConditionExpression).toBe("#s = :old AND #last = :last AND attribute_not_exists(#requested)");
+    expect(put.ExpressionAttributeValues).toEqual({ ":old": "removed", ":last": "p1" });
+  });
+});
+
+describe("removeMemberItems", () => {
+  const items = removeMemberItems({ orgId: "o1", userId: "u1", roleId: null, by: "ben", now: NOW, orgName: "Chess Club" });
+  it("keeps the two items in the order REMOVE_ITEM names", () => {
+    expect(items).toHaveLength(2);
+    expect(upd(items[REMOVE_ITEM.member]).Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
+    expect(items[REMOVE_ITEM.note]!.Put!.Item).toMatchObject({ PK: "USER#u1", kind: "membership_removed", body: "You were removed from Chess Club.", orgId: "o1" });
+  });
+  it("member: the item stays as the record, the role goes; only an approved member with no role (as read)", () => {
+    const m = upd(items[REMOVE_ITEM.member]);
+    expect(m.UpdateExpression).toBe("SET #s = :removed, #at = :now, #by = :by REMOVE #role");
+    expect(m.ConditionExpression).toBe("#s = :approved AND attribute_not_exists(#role)");
+    expect(m.ExpressionAttributeValues).toEqual({ ":removed": "removed", ":approved": "approved", ":now": NOW, ":by": "ben" });
+  });
+  it("a member with a role: only while they still hold THAT role", () => {
+    const m = upd(removeMemberItems({ orgId: "o1", userId: "u1", roleId: "r1", by: "ben", now: NOW })[REMOVE_ITEM.member]);
+    expect(m.ConditionExpression).toBe("#s = :approved AND #role = :role");
+    expect(m.ExpressionAttributeValues[":role"]).toBe("r1");
+  });
+});
+
 describe("every membership expression aliases DynamoDB reserved words", () => {
+
   it("has no bare reserved word", () => {
     const all: UpdateInput[] = [
       ...startMembershipPaymentItems({ paymentId: "p", orgId: "o", userId: "u", amountCents: 2000, termId: "t", termEndsAt: NOW, now: NOW }).map((i) => (i.Put ?? i.Update) as UpdateInput),

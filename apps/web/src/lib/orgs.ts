@@ -21,6 +21,13 @@ export const windowText = (org: Pick<Org, "applicationsOpenAt" | "applicationsCl
 export const membershipFor = (memberships: Membership[], orgId: string): Membership | undefined =>
   memberships.find((m) => m.orgId === orgId);
 
+// Same rule as the API (apply-to-org): a visitor applies, and so does someone who was declined or removed (Step 12c). The
+// application window is checked separately (applyState).
+export const mayApply = (m: Pick<Membership, "status"> | undefined): boolean => !m || m.status === "rejected" || m.status === "removed";
+
+export const applyLabel = (m: Pick<Membership, "status"> | undefined, busy: boolean): string =>
+  busy ? "Applying..." : m ? "Apply again" : "Apply to join";
+
 // ---- Membership fees ----
 
 // What the org charges, for its card (null for a free org).

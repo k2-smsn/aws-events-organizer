@@ -31,7 +31,7 @@ export const handler = async (event: ApiEvent) => {
   // One student belongs to a handful of orgs, so one query page and parallel reads are enough.
   const memberships = await Promise.all(
     (result.Items ?? []).map(async (m) => {
-      // Pending or rejected members have no role or permissions, whatever roleId says.
+      // Pending, rejected or removed members have no role or permissions, whatever roleId says.
       const roleId: string | null = m.status === "approved" ? (m.roleId ?? null) : null;
 
       const [org, role] = await Promise.all([
