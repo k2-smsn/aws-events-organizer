@@ -17,6 +17,14 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.main.id
   name        = "$default"
   auto_deploy = true
+
+  # Step 12g: the API throttle (a token bucket shared by ALL callers): a jar of 20 tokens, refilled 5 a second; each request
+  # takes one, an empty jar answers 429. The cost switch (cost_switch.tf) sets both to 0 to turn the API off;
+  # `terraform apply` puts these values back.
+  default_route_settings {
+    throttling_rate_limit  = var.api_throttle_rate_limit
+    throttling_burst_limit = var.api_throttle_burst_limit
+  }
 }
 
 resource "aws_apigatewayv2_authorizer" "cognito" {
