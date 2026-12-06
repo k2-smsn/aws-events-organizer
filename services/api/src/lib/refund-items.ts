@@ -1,7 +1,7 @@
 import type { QueryCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "./db";
 import type { TransactItem, UpdateInput } from "./ddb-types";
-import { eventMetaKey, memberKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, ticketKey, tierKey } from "./keys";
+import { eventMetaKey, memberKey, NEEDS_REFUND_PK, payIdGsi2, paymentKey, REFUNDING_PK, refundingGsi1, ticketKey, tierKey } from "./keys";
 import { noteItem } from "./notification-items";
 import { eventRecalledText, feeRefundSentText, refundSentText, ticketCancelledText } from "./notification-rules";
 import { refundFlagParts } from "./payment-items";
@@ -89,8 +89,8 @@ export const needsRefundQuery = (): QueryCommandInput => ({
   Limit: SWEEP_PAGE,
 });
 
-// The sweeper puts a payment on the queue at most once per QUEUE_RETRY_MS (a message that went wrong comes back through the
-// queue's own retries and the dead-letter queue; this only covers a message that was never sent).
+// The sweeper puts a payment on the queue at most once per QUEUE_RETRY_MS (this covers a message that was never sent or never
+// reached the worker; an attempt that failed comes back as a stale claim, below).
 export const QUEUE_RETRY_MS = 10 * 60_000;
 export const queuedUpdate = (p: { paymentId: string; now: string; retryBefore: string }): UpdateInput => ({
   TableName: TABLE,
@@ -101,42 +101,85 @@ export const queuedUpdate = (p: { paymentId: string; now: string; retryBefore: s
   ExpressionAttributeValues: { ":needs": "needs_refund", ":now": p.now, ":retryBefore": p.retryBefore },
 });
 
+// Stuck claims (12h). A failed attempt leaves the payment "refunding" on the PAYMENTS#refunding list; the sweeper puts a claim
+// older than RETRY_CLAIM_MS on the queue again, and the attempt that reaches MAX_REFUND_ATTEMPTS without success marks the
+// refund failed for a person (about 100 minutes of tries in all).
+export const RETRY_CLAIM_MS = 600_000; // 10 minutes (a plain number: esbuild keeps a computed one in every bundle that imports this file)
+export const MAX_REFUND_ATTEMPTS = 10;
+
+// Claimed payments whose claim is older than `before` (oldest first). One small page per sweep.
+export const staleClaimsQuery = (before: string): QueryCommandInput => ({
+  TableName: TABLE,
+  IndexName: "GSI1",
+  KeyConditionExpression: "#pk = :pk AND #sk < :before",
+  ProjectionExpression: "#paymentId",
+  ExpressionAttributeNames: { "#pk": "GSI1PK", "#sk": "GSI1SK", "#paymentId": "paymentId" },
+  ExpressionAttributeValues: { ":pk": REFUNDING_PK, ":before": before },
+  Limit: SWEEP_PAGE,
+});
+
+// The sweeper puts a stale claim on the queue at most once per QUEUE_RETRY_MS, and only while it is still that old claim (the
+// GSI1 list may lag: the consistent condition decides).
+export const requeueClaimUpdate = (p: { paymentId: string; now: string; staleBefore: string; retryBefore: string }): UpdateInput => ({
+  TableName: TABLE,
+  Key: paymentKey(p.paymentId),
+  UpdateExpression: "SET #queuedAt = :now",
+  ConditionExpression: "#status = :refunding AND #claimedAt < :staleBefore AND (attribute_not_exists(#queuedAt) OR #queuedAt < :retryBefore)",
+  ExpressionAttributeNames: { "#status": "status", "#claimedAt": "refundClaimedAt", "#queuedAt": "queuedAt" },
+  ExpressionAttributeValues: { ":refunding": "refunding", ":now": p.now, ":staleBefore": p.staleBefore, ":retryBefore": p.retryBefore },
+});
+
 // ---- The refund worker ----
 
 // A worker that claimed a payment but died leaves it "refunding"; after this long another attempt may take it over. It is
-// shorter than the queue's visibility timeout (90 s), so every retry from the queue is a real attempt, and longer than the
-// worker's own timeout (15 s), so a live worker is never taken over.
+// shorter than the queue's visibility timeout (90 s) and longer than the worker's own timeout (15 s), so a live worker is
+// never taken over.
 export const STALE_CLAIM_MS = 45_000;
 
-// The worker takes the payment: needs_refund -> refunding (or a refunding one whose claim went stale). Leaving GSI1 stops
-// the sweeper from queueing it again; refundAttempts counts the tries.
-export const claimUpdate = (p: { paymentId: string; now: string; staleBefore: string }): UpdateInput => ({
-  TableName: TABLE,
-  Key: paymentKey(p.paymentId),
-  UpdateExpression: "SET #status = :refunding, #claimedAt = :now, #updatedAt = :now ADD #attempts :one REMOVE #gsi1pk, #gsi1sk",
-  ConditionExpression: "#status = :needs OR (#status = :refunding AND #claimedAt < :staleBefore)",
-  ExpressionAttributeNames: {
-    "#status": "status",
-    "#claimedAt": "refundClaimedAt",
-    "#updatedAt": "updatedAt",
-    "#attempts": "refundAttempts",
-    "#gsi1pk": "GSI1PK",
-    "#gsi1sk": "GSI1SK",
-  },
-  ExpressionAttributeValues: { ":refunding": "refunding", ":needs": "needs_refund", ":now": p.now, ":staleBefore": p.staleBefore, ":one": 1 },
-});
+// The worker takes the payment: needs_refund -> refunding (or a refunding one whose claim went stale). It moves from the
+// needs_refund list to the refunding list (by claim time), so the sweeper no longer queues it as new but finds it again if
+// this attempt fails; refundAttempts counts the tries.
+export const claimUpdate = (p: { paymentId: string; now: string; staleBefore: string }): UpdateInput => {
+  const listed = refundingGsi1(p.now, p.paymentId);
+  return {
+    TableName: TABLE,
+    Key: paymentKey(p.paymentId),
+    UpdateExpression: "SET #status = :refunding, #claimedAt = :now, #updatedAt = :now, #gsi1pk = :gsi1pk, #gsi1sk = :gsi1sk ADD #attempts :one",
+    ConditionExpression: "#status = :needs OR (#status = :refunding AND #claimedAt < :staleBefore)",
+    ExpressionAttributeNames: {
+      "#status": "status",
+      "#claimedAt": "refundClaimedAt",
+      "#updatedAt": "updatedAt",
+      "#attempts": "refundAttempts",
+      "#gsi1pk": "GSI1PK",
+      "#gsi1sk": "GSI1SK",
+    },
+    ExpressionAttributeValues: {
+      ":refunding": "refunding",
+      ":needs": "needs_refund",
+      ":now": p.now,
+      ":staleBefore": p.staleBefore,
+      ":one": 1,
+      ":gsi1pk": listed.GSI1PK,
+      ":gsi1sk": listed.GSI1SK,
+    },
+  };
+};
 
-// The payment is refunded (PayMongo accepted the refund: its status is pending, processing or succeeded).
+// The payment is refunded (PayMongo accepted the refund: its status is pending, processing or succeeded). It leaves the
+// refunding list.
 const paymentRefundedUpdate = (p: { paymentId: string; refundId: string | null; refundStatus: string; now: string }): UpdateInput => ({
   TableName: TABLE,
   Key: paymentKey(p.paymentId),
-  UpdateExpression: `SET #status = :refunded, #refundedAt = :now, #updatedAt = :now, #refundStatus = :refundStatus${p.refundId ? ", #refundId = :refundId" : ""}`,
+  UpdateExpression: `SET #status = :refunded, #refundedAt = :now, #updatedAt = :now, #refundStatus = :refundStatus${p.refundId ? ", #refundId = :refundId" : ""} REMOVE #gsi1pk, #gsi1sk`,
   ConditionExpression: "#status = :refunding",
   ExpressionAttributeNames: {
     "#status": "status",
     "#refundedAt": "refundedAt",
     "#updatedAt": "updatedAt",
     "#refundStatus": "refundStatus",
+    "#gsi1pk": "GSI1PK",
+    "#gsi1sk": "GSI1SK",
     ...(p.refundId && { "#refundId": "refundId" }),
   },
   ExpressionAttributeValues: { ":refunded": "refunded", ":refunding": "refunding", ":now": p.now, ":refundStatus": p.refundStatus, ...(p.refundId && { ":refundId": p.refundId }) },
@@ -222,19 +265,21 @@ export const membershipRefundedItems = (p: {
   noteItem({ userId: p.userId, now: p.now, text: feeRefundSentText(p.orgName, p.amountCents), refs: { orgId: p.orgId } }),
 ];
 
-// PayMongo itself reports the refund as failed (or the payment cannot be refunded at all): a person has to look.
-// When PayMongo itself answered, its refund id and status are kept with the failure.
+// PayMongo itself reports the refund as failed, the payment cannot be refunded at all, or the last try failed: a person has to
+// look (it leaves the refunding list). When PayMongo itself answered, its refund id and status are kept with the failure.
 export const refundFailedUpdate = (p: { paymentId: string; reason: string; now: string; refundId?: string; refundStatus?: string }): UpdateInput => {
   const withAnswer = p.refundId !== undefined && p.refundStatus !== undefined;
   return {
     TableName: TABLE,
     Key: paymentKey(p.paymentId),
-    UpdateExpression: `SET #status = :failed, #refundError = :reason, #updatedAt = :now${withAnswer ? ", #refundId = :refundId, #refundStatus = :refundStatus" : ""}`,
+    UpdateExpression: `SET #status = :failed, #refundError = :reason, #updatedAt = :now${withAnswer ? ", #refundId = :refundId, #refundStatus = :refundStatus" : ""} REMOVE #gsi1pk, #gsi1sk`,
     ConditionExpression: "#status = :refunding",
     ExpressionAttributeNames: {
       "#status": "status",
       "#refundError": "refundError",
       "#updatedAt": "updatedAt",
+      "#gsi1pk": "GSI1PK",
+      "#gsi1sk": "GSI1SK",
       ...(withAnswer && { "#refundId": "refundId", "#refundStatus": "refundStatus" }),
     },
     ExpressionAttributeValues: {

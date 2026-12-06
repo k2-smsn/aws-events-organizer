@@ -13,7 +13,7 @@ import { markReadUpdate, notificationPut, notificationsQuery } from "../src/lib/
 import { ticketConfirmedText } from "../src/lib/notification-rules";
 import { confirmItems, needsRefundItems } from "../src/lib/payment-items";
 import { myPaymentsQuery } from "../src/lib/my-payments";
-import { membershipRefundedItems } from "../src/lib/refund-items";
+import { claimUpdate, membershipRefundedItems, paymentOnlyRefundedItems, refundFailedUpdate, requeueClaimUpdate, staleClaimsQuery } from "../src/lib/refund-items";
 import { applyPut, decideMembershipItems, membershipConfirmItems, REMOVE_ITEM, removeMemberItems, renewItems, selfRefundItems } from "../src/lib/membership-items";
 import { reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "../src/lib/reminder-items";
 import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } from "../src/lib/membership-expiry-items";
@@ -313,6 +313,26 @@ describe("Step 12e: fee refunds and the payment history", () => {
     ] as Record<string, unknown>[];
     for (const part of parts) {
       const expressions = [...expressionsOf(part), ...["KeyConditionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+
+describe("Step 12h: stuck refunds", () => {
+  it("the claim, the stale-claim query and re-queue, and the end states use no bare reserved word and no unused alias", () => {
+    const n = "2030-01-01T00:00:00.000Z";
+    const parts = [
+      claimUpdate({ paymentId: "p", now: n, staleBefore: n }),
+      requeueClaimUpdate({ paymentId: "p", now: n, staleBefore: n, retryBefore: n }),
+      staleClaimsQuery(n),
+      refundFailedUpdate({ paymentId: "p", reason: "r", now: n }),
+      refundFailedUpdate({ paymentId: "p", reason: "r", now: n, refundId: "x", refundStatus: "failed" }),
+      ...paymentOnlyRefundedItems({ paymentId: "p", refundId: "r", refundStatus: "pending", now: n }).map((i) => i.Update),
+      ...paymentOnlyRefundedItems({ paymentId: "p", refundId: null, refundStatus: "pending", now: n }).map((i) => i.Update),
+    ] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = [...expressionsOf(part), ...["KeyConditionExpression", "ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
     }

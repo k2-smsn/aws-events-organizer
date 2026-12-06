@@ -74,7 +74,8 @@ resource "aws_lambda_function" "process_refund" {
   handler          = "process-refund.handler"
   filename         = data.archive_file.process_refund.output_path
   source_code_hash = data.archive_file.process_refund.output_base64sha256
-  # 15 s: one call to PayMongo (8 s limit inside the code) plus a few DynamoDB calls. The queue's visibility timeout is 6x this.
+  # 15 s: usually two quick calls to PayMongo (list the payment's refunds, then create one; 8 s limit each inside the code) plus
+  # a few DynamoDB calls. A try that times out stays claimed and the sweeper retries it (12h). The queue's visibility timeout is 6x this.
   timeout     = 15
   memory_size = 256
 

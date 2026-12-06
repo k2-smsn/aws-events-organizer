@@ -111,9 +111,14 @@ export const paymentKey = (paymentId: string) => ({ PK: `${PAYMENT_PREFIX}${paym
 export const paymentLimitKey = (userId: string, scope: string, day: string) => ({ PK: userPk(userId), SK: `PAYLIMIT#${scope}#${day}` });
 
 // Sparse GSI1 attributes: only a payment that is waiting for a refund carries them, so this partition lists exactly those
-// (oldest first). The refund worker of the next step reads it.
+// (oldest first). The 2-minute sweeper (enqueue-refunds) reads it.
 export const NEEDS_REFUND_PK = "PAYMENTS#needs_refund";
 export const needsRefundGsi1 = (since: string, paymentId: string) => ({ GSI1PK: NEEDS_REFUND_PK, GSI1SK: `${since}#${paymentId}` });
+
+// The same for a payment the refund worker has CLAIMED (12h): listed by claim time, so the sweeper finds a claim whose attempt
+// failed or whose worker died and puts it on the queue again. A refunded or refund_failed payment carries no GSI1 keys.
+export const REFUNDING_PK = "PAYMENTS#refunding";
+export const refundingGsi1 = (claimedAt: string, paymentId: string) => ({ GSI1PK: REFUNDING_PK, GSI1SK: `${claimedAt}#${paymentId}` });
 
 // GSI2 attributes of a payment that knows PayMongo's payment id (pay_xxx): PayMongo's refund updates name the payment only
 // by that id, so this lets the webhook find our payment from it. (GSI2 also lists published events; the PAYID# partition

@@ -1,5 +1,5 @@
 import { PAYMENT_METHODS } from "./payment-rules";
-import { findPaymentId } from "./paymongo-events";
+import { describeShape, findPaymentId } from "./paymongo-events";
 
 // The one place that talks to PayMongo's REST API (Hosted Checkout, v2: the Payment Intent is created only when the
 // student actually pays). Authentication is HTTP Basic with the SECRET key as the user name and an empty password.
@@ -82,15 +82,42 @@ export const createCheckoutSession = async (
 
 // ---- Refunds ----
 
-// A refund is ALWAYS for the full amount of the payment. That is what makes retries safe: PayMongo has no idempotency key
-// for refunds, but a second full refund of the same payment is refused (the amount is more than what is left), and the
-// worker reads that refusal as "already refunded".
+// A refund is ALWAYS for the full amount of the payment. PayMongo documents no idempotency key for refunds, so retries are
+// made safe by the worker (12h): before creating a refund it asks PayMongo for the payment's refunds (listRefunds) and records
+// one that already exists instead of making a second. PayMongo also refuses a second full refund; that refusal only makes the
+// worker ask again (isRefundRefused), it is never taken as proof on its own.
 export const refundBody = (p: { paymongoPaymentId: string; amountCents: number; note: string }) => ({
   data: { attributes: { amount: p.amountCents, payment_id: p.paymongoPaymentId, reason: "others", notes: p.note } },
 });
 
-// PayMongo's refusal of a refund that would exceed what is left of the payment.
-export const isAlreadyRefunded = (err: unknown): boolean => err instanceof PayMongoError && err.code === "refund_amount_exceeds_payment";
+// PayMongo's refusals of a refund because one exists already: more than what is left of the payment (the docs name both
+// codes), or an earlier refund still pending or processing.
+const REFUND_EXISTS_CODES = new Set(["refund_amount_exceeds_payment", "parameter_above_maximum", "resource_pending_state", "resource_processing_state"]);
+export const isRefundRefused = (err: unknown): boolean => err instanceof PayMongoError && err.code !== undefined && REFUND_EXISTS_CODES.has(err.code);
+
+// PayMongo does not know the payment (the docs name both codes): no retry can fix that.
+export const isUnknownPayment = (err: unknown): boolean => err instanceof PayMongoError && (err.code === "resource_not_found" || err.code === "payment_not_found");
+
+// A refund PayMongo already has for a payment, as the list gives it.
+export type ExistingRefund = { refundId: string; status: string };
+
+// The refunds PayMongo has for one payment (GET /v1/refunds, data.attributes.payment_id; the default page of 10 is plenty for
+// full refunds). Items without an id or status are left out. The outline of the answer (key names and types only) is logged:
+// the shape comes from the docs' example and is confirmed by the first real refund.
+export const listRefunds = async (secretKey: string, paymongoPaymentId: string, fetchImpl: typeof fetch = fetch): Promise<ExistingRefund[]> => {
+  const res = await request(secretKey, fetchImpl, `/v1/refunds?data.attributes.payment_id=${encodeURIComponent(paymongoPaymentId)}`);
+  const payload = await readJson(res);
+  if (!res.ok) throw new PayMongoError(`PayMongo refused the refund list (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
+  console.log("refund list outline", describeShape(payload));
+  const data = (payload as { data?: unknown } | null)?.data;
+  if (!Array.isArray(data)) throw new PayMongoError("PayMongo answered the refund list without a list");
+  return data.flatMap((item: { id?: unknown; attributes?: { status?: unknown } } | null) =>
+    typeof item?.id === "string" && typeof item.attributes?.status === "string" ? [{ refundId: item.id, status: item.attributes.status }] : []
+  );
+};
+
+// A refund PayMongo accepted (pending, processing or succeeded): anything but failed.
+export const acceptedRefund = (refunds: ExistingRefund[]): ExistingRefund | undefined => refunds.find((r) => r.status !== "failed");
 
 // status is pending, processing, succeeded or failed (the first three mean PayMongo accepted the refund).
 export const createRefund = async (
