@@ -159,8 +159,9 @@ export const processRefund = async (paymentId: string, secretKey: string, now: s
     return "refunded";
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (isUnknownPayment(err) || attempt >= MAX_REFUND_ATTEMPTS) {
-      const reason = isUnknownPayment(err) ? message : `gave up after ${attempt} tries: ${message}`;
+    const unknown = isUnknownPayment(err);
+    if (unknown || attempt >= MAX_REFUND_ATTEMPTS) {
+      const reason = unknown ? message : `gave up after ${attempt} tries: ${message}`;
       await ddb.send(new UpdateCommand(refundFailedUpdate({ paymentId, reason: reason.slice(0, 300), now })));
       return "failed";
     }

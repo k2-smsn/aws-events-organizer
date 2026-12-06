@@ -65,12 +65,14 @@ export const ticketStep = (ticket: Item, event: Item | undefined, now: string): 
 
 // ---- Memberships and payments ----
 
-// Why this membership stops the deletion, or null. feePayment = the member's last fee payment (lastPaymentId), if any.
-export const membershipRefusal = (member: Item, feePayment: Item | undefined, orgName: string, now: string): string | null => {
+// Does this membership stop the deletion? null = no; otherwise the reason, worded once the org's name is known (the handler
+// reads the name only for a refusal). feePayment = the member's last fee payment (lastPaymentId), if any.
+export const membershipRefusal = (member: Item, feePayment: Item | undefined, now: string): ((orgName: string) => string) | null => {
   if (member.status !== "approved") return null;
-  if (member.roleId === DIRECTOR_ROLE_ID) return `The account is the Director of ${orgName}. The admin must set another Director first.`;
+  if (member.roleId === DIRECTOR_ROLE_ID) return (orgName) => `The account is the Director of ${orgName}. The admin must set another Director first.`;
   if (removalRefundsFee(member, feePayment, now)) {
-    return `The membership fee of ${formatPhp(feePayment!.amountCents as number)} for ${orgName} can still be refunded. Refund it first, or wait until its refund window ends.`;
+    const amount = formatPhp(feePayment!.amountCents as number);
+    return (orgName) => `The membership fee of ${amount} for ${orgName} can still be refunded. Refund it first, or wait until its refund window ends.`;
   }
   return null;
 };
@@ -99,11 +101,8 @@ export const ticketDelete = (p: { eventId: string; userId: string; status: strin
   ExpressionAttributeValues: { ":seen": p.status },
 });
 
-// Positions of the items in a membership's deletion transaction.
-export const MEMBER_DELETE_ITEM = { member: 0, log: 1 } as const;
-
 // One membership: deleted only if it is still as judged (same status, not the Director, the same fee refund state), together
-// with the org's log entry, so officers see why the member left their lists.
+// with the org's log entry (the second item), so officers see why the member left their lists.
 export const memberDeleteItems = (p: { member: Item; actor: LogActor; now: string }): TransactItem[] => {
   const m = p.member;
   const orgId = m.orgId as string;
