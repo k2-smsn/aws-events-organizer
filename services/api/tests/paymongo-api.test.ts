@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PAYMENT_METHODS } from "../src/lib/payment-rules";
-import { checkoutBody, createCheckoutSession, createRefund, errorSummary, fetchSessionPaymentId, isAlreadyRefunded, PayMongoError, refundBody } from "../src/lib/paymongo-api";
+import {
+  acceptedRefund, checkoutBody, createCheckoutSession, createRefund, errorSummary, fetchSessionPaymentId, isRefundRefused, isUnknownPayment, listRefunds, PayMongoError, refundBody,
+} from "../src/lib/paymongo-api";
 
 describe("checkout request", () => {
   const input = {
@@ -65,14 +67,23 @@ describe("refund request", () => {
     expect(seen!.url).toBe("https://api.paymongo.com/v1/refunds");
     expect((seen!.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from("sk_test_x:").toString("base64")}`);
   });
-  it("keeps PayMongo's error code, and recognises 'already refunded' by it", async () => {
+  it("keeps PayMongo's error code, and recognises a refusal because a refund exists by it (12h: every code the docs name)", async () => {
     const bad = reply(400, { errors: [{ code: "refund_amount_exceeds_payment", detail: "too much" }] });
     const err = await createRefund("sk", input, bad).catch((e) => e);
     expect(err).toBeInstanceOf(PayMongoError);
     expect(err.code).toBe("refund_amount_exceeds_payment");
-    expect(isAlreadyRefunded(err)).toBe(true);
-    expect(isAlreadyRefunded(new PayMongoError("x", "payment_not_found"))).toBe(false);
-    expect(isAlreadyRefunded(new Error("refund_amount_exceeds_payment"))).toBe(false);
+    for (const code of ["refund_amount_exceeds_payment", "parameter_above_maximum", "resource_pending_state", "resource_processing_state"]) {
+      expect(isRefundRefused(new PayMongoError("x", code)), code).toBe(true);
+    }
+    expect(isRefundRefused(new PayMongoError("x", "payment_not_found"))).toBe(false);
+    expect(isRefundRefused(new PayMongoError("x"))).toBe(false);
+    expect(isRefundRefused(new Error("refund_amount_exceeds_payment"))).toBe(false);
+  });
+  it("recognises a payment PayMongo does not know (both codes the docs name), and nothing else", () => {
+    expect(isUnknownPayment(new PayMongoError("x", "resource_not_found"))).toBe(true);
+    expect(isUnknownPayment(new PayMongoError("x", "payment_not_found"))).toBe(true);
+    expect(isUnknownPayment(new PayMongoError("x", "api_key_not_found"))).toBe(false);
+    expect(isUnknownPayment(new Error("resource_not_found"))).toBe(false);
   });
   it("an answer without an id or status is an error", async () => {
     await expect(createRefund("sk", input, reply(200, { data: { id: "ref_1" } }))).rejects.toThrow("without an id or status");
@@ -108,5 +119,54 @@ describe("looking a payment id up from the checkout session", () => {
     const { fetchImpl, urls } = answers({ status: 200, body: { id: "pay_3" } });
     await fetchSessionPaymentId("sk", "cs/../x", fetchImpl);
     expect(urls[0]).toContain("cs%2F..%2Fx");
+  });
+});
+
+describe("refund list (12h)", () => {
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  // The docs' example answer, trimmed.
+  const example = {
+    has_more: false,
+    data: [{ id: "ref_6W6", type: "refund", attributes: { amount: 5000, currency: "PHP", payment_id: "pay_SC9", status: "succeeded", notes: "x" } }],
+  };
+
+  it("asks for one payment's refunds with GET and Basic auth, and returns their ids and statuses", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    let seen: { url: string; init: RequestInit } | undefined;
+    const spy = (async (url: string, init: RequestInit) => {
+      seen = { url, init };
+      return new Response(JSON.stringify(example));
+    }) as unknown as typeof fetch;
+    expect(await listRefunds("sk_test_x", "pay_SC9", spy)).toEqual([{ refundId: "ref_6W6", status: "succeeded" }]);
+    expect(seen!.url).toBe("https://api.paymongo.com/v1/refunds?data.attributes.payment_id=pay_SC9");
+    expect(seen!.init.method).toBe("GET");
+    expect((seen!.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from("sk_test_x:").toString("base64")}`);
+  });
+  it("logs only the outline of the answer (key names and types), never a value", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await listRefunds("sk", "pay_SC9", reply(200, example));
+    const line = log.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(line).toContain("refund list outline");
+    expect(line).toContain("status:string");
+    for (const value of ["ref_6W6", "pay_SC9", "succeeded", "5000"]) expect(line).not.toContain(value);
+  });
+  it("leaves out items without an id or status, and an empty list is an empty list", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const odd = { data: [{ id: "ref_1" }, { attributes: { status: "pending" } }, null, { id: "ref_2", attributes: { status: "pending" } }] };
+    expect(await listRefunds("sk", "pay_1", reply(200, odd))).toEqual([{ refundId: "ref_2", status: "pending" }]);
+    expect(await listRefunds("sk", "pay_1", reply(200, { has_more: false, data: [] }))).toEqual([]);
+  });
+  it("an answer with no list, or an error answer, is thrown with PayMongo's code", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await expect(listRefunds("sk", "pay_1", reply(200, { data: {} }))).rejects.toThrow("without a list");
+    const err = await listRefunds("sk", "pay_1", reply(404, { errors: [{ code: "resource_not_found", detail: "No such payment" }] })).catch((e) => e);
+    expect(err).toBeInstanceOf(PayMongoError);
+    expect(err.code).toBe("resource_not_found");
+  });
+  it("acceptedRefund: any refund PayMongo did not report as failed", () => {
+    expect(acceptedRefund([])).toBeUndefined();
+    expect(acceptedRefund([{ refundId: "r1", status: "failed" }])).toBeUndefined();
+    expect(acceptedRefund([{ refundId: "r1", status: "failed" }, { refundId: "r2", status: "pending" }])).toEqual({ refundId: "r2", status: "pending" });
+    for (const status of ["pending", "processing", "succeeded"]) expect(acceptedRefund([{ refundId: "r", status }])?.status).toBe(status);
   });
 });

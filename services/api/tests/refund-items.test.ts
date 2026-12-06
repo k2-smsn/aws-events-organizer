@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { paymentKey } from "../src/lib/keys";
 import {
-  claimUpdate, FINALIZE_ITEM, kindOf, MEMBERSHIP_FINALIZE_ITEM, membershipRefundedItems, needsRefundQuery, paymentOnlyRefundedItems, queuedUpdate, RECALL_REFUND_ITEM, recallRefundItems, refundErrorNote,
-  paymentIdFoundUpdate, refundFailedUpdate, refundStatusUpdate, REQUEST_ITEM, saleRefundedItems, STALE_CLAIM_MS, studentRefundItems,
+  claimUpdate, FINALIZE_ITEM, kindOf, MAX_REFUND_ATTEMPTS, MEMBERSHIP_FINALIZE_ITEM, membershipRefundedItems, needsRefundQuery, paymentOnlyRefundedItems, queuedUpdate, RECALL_REFUND_ITEM, recallRefundItems, refundErrorNote,
+  paymentIdFoundUpdate, refundFailedUpdate, refundStatusUpdate, REQUEST_ITEM, requeueClaimUpdate, RETRY_CLAIM_MS, saleRefundedItems, STALE_CLAIM_MS, staleClaimsQuery, studentRefundItems,
 } from "../src/lib/refund-items";
 import type { UpdateInput } from "../src/lib/ddb-types";
 import { unaliasedReserved } from "./reserved-words";
@@ -80,11 +80,35 @@ describe("the sweeper and the worker's claim", () => {
     expect(u.ConditionExpression).toBe("#status = :needs AND (attribute_not_exists(#queuedAt) OR #queuedAt < :retryBefore)");
     expect(u.Key).toEqual(paymentKey("p1"));
   });
-  it("claim: needs_refund (or a stale refunding) -> refunding, off the sweeper's list, attempts counted", () => {
+  it("claim: needs_refund (or a stale refunding) -> refunding, moved to the refunding list by claim time, attempts counted", () => {
     const u = claimUpdate({ paymentId: "p1", now: NOW, staleBefore: "x" });
     expect(u.ConditionExpression).toBe("#status = :needs OR (#status = :refunding AND #claimedAt < :staleBefore)");
-    expect(u.UpdateExpression).toContain("ADD #attempts :one REMOVE #gsi1pk, #gsi1sk");
-    expect(u.ExpressionAttributeValues).toMatchObject({ ":refunding": "refunding", ":needs": "needs_refund" });
+    expect(u.UpdateExpression).toContain("#gsi1pk = :gsi1pk, #gsi1sk = :gsi1sk ADD #attempts :one");
+    expect(u.UpdateExpression).not.toContain("REMOVE");
+    expect(u.ExpressionAttributeValues).toMatchObject({ ":refunding": "refunding", ":needs": "needs_refund", ":gsi1pk": "PAYMENTS#refunding", ":gsi1sk": `${NOW}#p1` });
+  });
+  it("12h: the sweeper lists claims older than a time on the refunding list, one small page", () => {
+    const q = staleClaimsQuery("2030-01-01T00:00:00.000Z");
+    expect(q.IndexName).toBe("GSI1");
+    expect(q.KeyConditionExpression).toBe("#pk = :pk AND #sk < :before");
+    expect(q.ExpressionAttributeValues).toEqual({ ":pk": "PAYMENTS#refunding", ":before": "2030-01-01T00:00:00.000Z" });
+    expect(q.Limit).toBeGreaterThan(0);
+  });
+  it("12h: a stale claim is queued again only while it is still that old claim, and at most once per retry window", () => {
+    const u = requeueClaimUpdate({ paymentId: "p1", now: NOW, staleBefore: "s", retryBefore: "r" });
+    expect(u.ConditionExpression).toBe("#status = :refunding AND #claimedAt < :staleBefore AND (attribute_not_exists(#queuedAt) OR #queuedAt < :retryBefore)");
+    expect(u.UpdateExpression).toBe("SET #queuedAt = :now");
+    expect(u.Key).toEqual(paymentKey("p1"));
+  });
+  it("12h: about 10 tries 10 minutes apart; a retry never takes over a live worker", () => {
+    expect(MAX_REFUND_ATTEMPTS).toBe(10);
+    expect(RETRY_CLAIM_MS).toBe(10 * 60_000);
+    expect(RETRY_CLAIM_MS).toBeGreaterThan(STALE_CLAIM_MS);
+  });
+  it("12h: a refunded or refund_failed payment leaves the refunding list", () => {
+    expect(upd(paymentOnlyRefundedItems({ paymentId: "p1", refundId: "r", refundStatus: "pending", now: NOW })[0]).UpdateExpression).toContain("REMOVE #gsi1pk, #gsi1sk");
+    expect(refundFailedUpdate({ paymentId: "p1", reason: "r", now: NOW }).UpdateExpression).toMatch(/ REMOVE #gsi1pk, #gsi1sk$/);
+    expect(refundFailedUpdate({ paymentId: "p1", reason: "r", now: NOW, refundId: "x", refundStatus: "failed" }).UpdateExpression).toMatch(/ REMOVE #gsi1pk, #gsi1sk$/);
   });
   it("a stale claim is shorter than the queue's 90 s visibility and longer than the worker's 15 s timeout", () => {
     expect(STALE_CLAIM_MS).toBeLessThan(90_000);
@@ -180,6 +204,9 @@ describe("every refund expression aliases DynamoDB reserved words", () => {
       ...expressionsOf(recallRefundItems(ids)),
       queuedUpdate({ paymentId: "p", now: NOW, retryBefore: NOW }),
       claimUpdate({ paymentId: "p", now: NOW, staleBefore: NOW }),
+      requeueClaimUpdate({ paymentId: "p", now: NOW, staleBefore: NOW, retryBefore: NOW }),
+      staleClaimsQuery(NOW) as unknown as UpdateInput,
+      refundFailedUpdate({ paymentId: "p", reason: "r", now: NOW }),
       ...expressionsOf(saleRefundedItems({ paymentId: "p", refundId: "r", refundStatus: "pending", now: NOW, eventId: "e", userId: "u", tierId: "t", amountCents: 100 })),
       refundFailedUpdate({ paymentId: "p", reason: "r", now: NOW, refundId: "ref", refundStatus: "failed" }),
       paymentIdFoundUpdate({ paymentId: "p", paymongoPaymentId: "pay_1", now: NOW }),
@@ -188,8 +215,8 @@ describe("every refund expression aliases DynamoDB reserved words", () => {
       ...membershipRefundedItems({ paymentId: "p", orgId: "o", userId: "u", amountCents: 100, refundId: "r", refundStatus: "pending", now: NOW }).flatMap((i) => (i.Update ? [i.Update as UpdateInput] : [])),
     ];
     for (const part of all) {
-      for (const key of ["UpdateExpression", "ConditionExpression"] as const) {
-        const expr = part[key];
+      for (const key of ["UpdateExpression", "ConditionExpression", "KeyConditionExpression", "ProjectionExpression"] as const) {
+        const expr = (part as Record<string, unknown>)[key];
         if (typeof expr === "string") expect(unaliasedReserved(expr), expr).toEqual([]);
       }
     }

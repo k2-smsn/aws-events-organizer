@@ -47,10 +47,16 @@ describe("process-refund handler (the queue worker)", () => {
     expect(processRefund).toHaveBeenCalledWith("p1", "sk_test_x", expect.any(String));
   });
 
-  it("a failed attempt is reported by message id so the queue retries it", async () => {
-    processRefund.mockRejectedValueOnce(new Error("PayMongo down")).mockResolvedValueOnce("refunded");
+  it("an error processRefund could not record is reported by message id so the queue retries it", async () => {
+    processRefund.mockRejectedValueOnce(new Error("throttled")).mockResolvedValueOnce("refunded");
     const res = await workerHandler({ Records: [record("m1", refundMessage("p1")), record("m2", refundMessage("p2"))] });
     expect(res).toEqual({ batchItemFailures: [{ itemIdentifier: "m1" }] });
+  });
+
+  it("12h: a failed try (left claimed for the sweeper) is NOT reported: the message is done, no dead-letter queue", async () => {
+    processRefund.mockResolvedValueOnce("retry");
+    const res = await workerHandler({ Records: [record("m1", refundMessage("p1"))] });
+    expect(res).toEqual({ batchItemFailures: [] });
   });
 
   it("a malformed message is dropped (retrying cannot fix it)", async () => {
@@ -67,26 +73,48 @@ describe("process-refund handler (the queue worker)", () => {
 });
 
 describe("enqueue-refunds handler (the sweeper)", () => {
+  // The handler sends two queries first (the needs_refund list, then the stale claims), then one update per payment.
   it("queues every waiting payment it can claim for queueing", async () => {
-    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }, { paymentId: "p2" }] }).mockResolvedValue({});
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }, { paymentId: "p2" }] }).mockResolvedValueOnce({ Items: [] }).mockResolvedValue({});
     await enqueueHandler();
     expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p1", "p2"]);
   });
 
   it("skips a payment that was queued recently or that the worker already took", async () => {
-    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }, { paymentId: "p2" }] }).mockRejectedValueOnce(condFailed()).mockResolvedValueOnce({});
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }, { paymentId: "p2" }] }).mockResolvedValueOnce({ Items: [] }).mockRejectedValueOnce(condFailed()).mockResolvedValueOnce({});
     await enqueueHandler();
     expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p2"]);
   });
 
+  it("12h: also queues claims older than 10 minutes again, each with the stale-claim condition", async () => {
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }] }).mockResolvedValueOnce({ Items: [{ paymentId: "p9" }] }).mockResolvedValue({});
+    const before = Date.now();
+    await enqueueHandler();
+    expect(enqueueRefunds).toHaveBeenCalledWith("https://sqs/queue", ["p1", "p9"]);
+    const staleQuery = send.mock.calls[1]![0].input;
+    expect(staleQuery.ExpressionAttributeValues[":pk"]).toBe("PAYMENTS#refunding");
+    const cutoff = Date.parse(staleQuery.ExpressionAttributeValues[":before"]);
+    expect(before - cutoff).toBeGreaterThanOrEqual(10 * 60_000 - 1000);
+    expect(before - cutoff).toBeLessThanOrEqual(10 * 60_000 + 1000);
+    const requeue = send.mock.calls[3]![0].input;
+    expect(requeue.Key).toEqual({ PK: "PAYMENT#p9", SK: "META" });
+    expect(requeue.ConditionExpression).toContain("#status = :refunding AND #claimedAt < :staleBefore");
+  });
+
+  it("12h: a stale claim the worker took or settled meanwhile is skipped", async () => {
+    send.mockResolvedValueOnce({ Items: [] }).mockResolvedValueOnce({ Items: [{ paymentId: "p9" }] }).mockRejectedValueOnce(condFailed());
+    await enqueueHandler();
+    expect(enqueueRefunds).not.toHaveBeenCalled();
+  });
+
   it("sends nothing when nothing is waiting", async () => {
-    send.mockResolvedValueOnce({ Items: [] });
+    send.mockResolvedValueOnce({ Items: [] }).mockResolvedValueOnce({ Items: [] });
     await enqueueHandler();
     expect(enqueueRefunds).not.toHaveBeenCalled();
   });
 
   it("a real DynamoDB failure is thrown (the schedule runs again in 2 minutes)", async () => {
-    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }] }).mockRejectedValueOnce(new Error("throttled"));
+    send.mockResolvedValueOnce({ Items: [{ paymentId: "p1" }] }).mockResolvedValueOnce({ Items: [] }).mockRejectedValueOnce(new Error("throttled"));
     await expect(enqueueHandler()).rejects.toThrow("throttled");
   });
 });
