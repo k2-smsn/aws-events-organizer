@@ -22,6 +22,7 @@ import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/ima
 import { logItem, orgLogsQuery } from "../src/lib/activity-log";
 import { deactivateUpdate, orgNotInactiveCheck, reactivateUpdate, upcomingOrgEventsQuery } from "../src/lib/org-deactivation";
 import { TERM_PROJECTION } from "../src/lib/membership";
+import { paymentLimitUpdate } from "../src/lib/payment-limit";
 import type { TransactItem } from "../src/lib/ddb-types";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
@@ -127,6 +128,15 @@ describe("reserved words", () => {
       tierUpdate("e", "t", {}, "now"),
     ];
     for (const item of items) for (const expression of expressionsOf(item.Update as Record<string, unknown>)) expect(unaliasedReserved(expression), expression).toEqual([]);
+  });
+
+  it("the daily payment-start counter uses no bare reserved word and no unused alias", () => {
+    for (const scope of [{ kind: "event", eventId: "e" }, { kind: "org", orgId: "o" }] as const) {
+      const body = paymentLimitUpdate({ userId: "u", scope, now: "2026-12-06T03:00:00.000Z" }).Update as unknown as Record<string, unknown> & { ExpressionAttributeNames: Record<string, string> };
+      const text = expressionsOf(body).join(" ");
+      for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys(body.ExpressionAttributeNames)) expect(text, alias).toContain(alias);
+    }
   });
 
   it("check-in transaction uses no bare reserved word and no unused alias", () => {

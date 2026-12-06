@@ -9,17 +9,22 @@ import { prepareCheckout } from "../src/lib/checkout-prepare";
 import { json } from "../src/lib/http";
 import type { CheckoutPlan } from "../src/lib/payment-rules";
 
-const canceled = () => Object.assign(new Error("canceled"), { name: "TransactionCanceledException", CancellationReasons: [{ Code: "ConditionalCheckFailed" }] });
+// codes: one per transaction item (the payment, then the daily counter added by prepareCheckout).
+const canceled = (codes = ["ConditionalCheckFailed", "None"]) =>
+  Object.assign(new Error("canceled"), { name: "TransactionCanceledException", CancellationReasons: codes.map((Code) => ({ Code })) });
+const overLimit = () => canceled(["None", "ConditionalCheckFailed"]);
+const LIMITED = json(429, { error: "You can start at most 2 payments for this event per day. Try again tomorrow." });
 
 // One tiny kind of payment: the state is just a counter of how many times it was read.
 const prepare = (plans: CheckoutPlan[]) => {
   let reads = 0;
-  const startItems = vi.fn(() => []);
+  const startItems = vi.fn(() => [{ Put: { TableName: "t", Item: { PK: "PAYMENT#x", SK: "META" } } }]);
   const run = prepareCheckout({
     load: async () => ++reads,
     plan: (state) => plans[state - 1] ?? plans[plans.length - 1]!,
     reuseResponse: (_state, checkoutUrl) => json(200, { checkoutUrl }),
     startItems,
+    limit: { userId: "ana", scope: { kind: "event", eventId: "e1" } },
   });
   return { run, startItems, reads: () => reads };
 };
@@ -64,10 +69,53 @@ describe("prepareCheckout", () => {
   });
 
   it("gives up with 503 after repeated conflicts", async () => {
-    for (let i = 0; i < 4; i++) send.mockRejectedValueOnce(canceled());
+    send.mockRejectedValueOnce(canceled()).mockRejectedValueOnce(canceled()).mockRejectedValueOnce(canceled()).mockRejectedValueOnce(canceled());
     const { run } = prepare([{ action: "create" }]);
     expect(await run).toEqual({ response: json(503, { error: "Please try again." }) });
     expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it("the start transaction ends with today's counter for this student and event", async () => {
+    send.mockResolvedValueOnce({});
+    await prepare([{ action: "create" }]).run;
+    const items = send.mock.calls[0]![0].input.TransactItems;
+    expect(items).toHaveLength(2);
+    expect(items[1].Update.Key.PK).toBe("USER#ana");
+    expect(items[1].Update.Key.SK).toMatch(/^PAYLIMIT#EVENT#e1#\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("a counter refusal answers 429 after one more read, with no second write", async () => {
+    send.mockRejectedValueOnce(overLimit());
+    const { run, reads } = prepare([{ action: "create" }]);
+    expect(await run).toEqual({ response: LIMITED });
+    expect(reads()).toBe(2);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a counter refusal on a double click still gives the first click's page", async () => {
+    send.mockRejectedValueOnce(canceled(["ConditionalCheckFailed", "ConditionalCheckFailed"]));
+    const { run } = prepare([{ action: "create" }, { action: "reuse", paymentId: "p9", checkoutUrl: "https://c/9" }]);
+    expect(await run).toEqual({ response: json(200, { checkoutUrl: "https://c/9" }) });
+  });
+
+  it("a counter refusal on the last attempt answers 429, not 503", async () => {
+    send.mockRejectedValueOnce(canceled()).mockRejectedValueOnce(canceled()).mockRejectedValueOnce(canceled()).mockRejectedValueOnce(overLimit());
+    expect(await prepare([{ action: "create" }]).run).toEqual({ response: LIMITED });
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it("the fee's counter is the org's, with the fee wording", async () => {
+    // No start items here, so the counter is the only (first) item.
+    send.mockRejectedValueOnce(canceled(["ConditionalCheckFailed"]));
+    const run = prepareCheckout({
+      load: async () => 1,
+      plan: () => ({ action: "create" }),
+      reuseResponse: (_s, checkoutUrl) => json(200, { checkoutUrl }),
+      startItems: () => [],
+      limit: { userId: "ana", scope: { kind: "org", orgId: "o1" } },
+    });
+    expect(await run).toEqual({ response: json(429, { error: "You can start at most 2 payments for this org's membership fee per day. Try again tomorrow." }) });
+    expect(send.mock.calls[0]![0].input.TransactItems[0].Update.Key.SK).toMatch(/^PAYLIMIT#ORG#o1#/);
   });
 
   it("a real DynamoDB failure is thrown", async () => {

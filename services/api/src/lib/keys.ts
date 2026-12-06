@@ -106,6 +106,10 @@ export const orgLogKey = (orgId: string, id: string) => ({ PK: orgLogPk(orgId), 
 export const PAYMENT_PREFIX = "PAYMENT#";
 export const paymentKey = (paymentId: string) => ({ PK: `${PAYMENT_PREFIX}${paymentId}`, SK: "META" });
 
+// A student's payment starts on one Philippine day (lib/payment-limit.ts): USER#userId / PAYLIMIT#EVENT#id#YYYY-MM-DD or
+// PAYLIMIT#ORG#id#YYYY-MM-DD. In the user partition next to PROFILE and NOTIF#; every query there uses a prefix.
+export const paymentLimitKey = (userId: string, scope: string, day: string) => ({ PK: userPk(userId), SK: `PAYLIMIT#${scope}#${day}` });
+
 // Sparse GSI1 attributes: only a payment that is waiting for a refund carries them, so this partition lists exactly those
 // (oldest first). The refund worker of the next step reads it.
 export const NEEDS_REFUND_PK = "PAYMENTS#needs_refund";
