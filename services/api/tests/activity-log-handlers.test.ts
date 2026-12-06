@@ -304,12 +304,12 @@ describe("GET /orgs/{orgId}/logs", () => {
     expect((await call(listOrgLogs, { orgId: "o1" })).statusCode).toBe(403);
     expect(send).not.toHaveBeenCalled();
   });
-  it("the global admin may read any org's log without being a member", async () => {
-    send.mockResolvedValueOnce({ Items: [] });
+  it("the global admin gets no shortcut: the same logs.view check, and a 403 without it", async () => {
+    requireOrgAccess.mockResolvedValueOnce({ ok: false, response: { statusCode: 403, body: "{}" } });
     const res = await call(listOrgLogs, { orgId: "o1" }, undefined, { groups: "[admin student]" });
-    expect(res.statusCode).toBe(200);
-    expect(requireOrgAccess).not.toHaveBeenCalled();
-    expect(JSON.parse(res.body)).toEqual({ entries: [], nextCursor: null });
+    expect(res.statusCode).toBe(403);
+    expect(requireOrgAccess).toHaveBeenCalledWith("o1", "ben", "logs.view", { whileInactive: true });
+    expect(send).not.toHaveBeenCalled();
   });
   it("pages with ?limit and ?cursor; a bad limit or cursor is a 400", async () => {
     const cursor = Buffer.from(JSON.stringify({ PK: "ORGLOG#o1", SK: "x" })).toString("base64url");
