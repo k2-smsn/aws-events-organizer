@@ -1,4 +1,5 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { ACCOUNT_DELETED, notDeletedCheck } from "../lib/account-guard";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
 import type { RefundPolicy } from "../lib/event-model";
@@ -109,7 +110,7 @@ export const handler = async (event: ApiEvent) => {
     ? { ...holdWindow(now), refundableUntil: refundableUntil(ev.refundPolicy as RefundPolicy | undefined, ev.startsAt as string) }
     : undefined;
 
-  const items = claimItems({
+  const claim = claimItems({
     eventId,
     orgId,
     userId,
@@ -120,6 +121,8 @@ export const handler = async (event: ApiEvent) => {
     now,
     ...(hold && { hold }),
   });
+  // The LAST item: a deleted account (12i) whose old token still works gets no ticket.
+  const items = [...claim, notDeletedCheck(userId)];
 
   let released = false; // expired holds are released at most once per request
   for (let attempt = 1; ; attempt++) {
@@ -128,7 +131,9 @@ export const handler = async (event: ApiEvent) => {
       break;
     } catch (err) {
       if (!isTransactionCanceled(err)) throw err;
-      const failure = claimFailure(cancellationCodes(err));
+      const codes = cancellationCodes(err);
+      if (codes[items.length - 1] === "ConditionalCheckFailed") return json(403, { error: ACCOUNT_DELETED });
+      const failure = claimFailure(codes);
       if (failure === "event") return json(409, { error: "This event is no longer on sale" });
 
       if (failure === "ticket") {

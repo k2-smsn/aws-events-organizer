@@ -9,7 +9,8 @@ import { formatPhp } from "./notification-rules";
 // the Director or the admin makes is written as ONE extra Put inside the transaction of the change itself, so an entry
 // exists exactly when the change happened, and an action whose entry cannot be written does not happen. Entries are never
 // edited or deleted (no route does it) and never expire. Student actions and automatic work are not logged: their own
-// items (member, ticket, payment) keep those.
+// items (member, ticket, payment) keep those. One exception: deleting an account (12i, the student's own or by the admin)
+// writes member.account_deleted in every org the user had a membership in, because the member then leaves the officers' lists.
 //   Example: Ben approves Ana's application -> ORGLOG#org1 / 2030-01-01T02:00:00.000Z-1a2b3c4d
 //            { action: "member.approved", actorId: "ben", actorName: "Ben Cruz", userId: "ana", targetName: "Ana Reyes" }
 
@@ -31,6 +32,7 @@ export const LOG_ACTIONS = [
   "member.role_removed",
   "member.fee_refund_requested",
   "member.removed",
+  "member.account_deleted",
   "event.created",
   "event.updated",
   "event.deleted",
@@ -172,6 +174,7 @@ const VERBS: Record<LogAction, (target: string) => string> = {
   "member.role_removed": (t) => `removed ${t}'s role`,
   "member.fee_refund_requested": (t) => `asked to refund ${t}'s membership fee`,
   "member.removed": (t) => `removed ${t} from the org`,
+  "member.account_deleted": (t) => `deleted the account of ${t}`,
   "event.created": (t) => `created the event ${t}`,
   "event.updated": (t) => `edited the event ${t}`,
   "event.deleted": (t) => `deleted the draft event ${t}`,

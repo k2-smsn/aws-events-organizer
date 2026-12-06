@@ -37,6 +37,20 @@ resource "aws_cognito_user_pool_client" "web" {
 
   # Wrong email and wrong password look identical to callers
   prevent_user_existence_errors = "ENABLED"
+
+  # Step 12i: access tokens last 5 minutes (the default is 1 hour). The API's JWT check looks only at the signature and the
+  # expiry, so a deleted account's token keeps working until it expires; Cognito gives a deleted user no new one. The web app
+  # gets a new access token quietly with its refresh token. The ID and refresh tokens keep their defaults (60 minutes, 30 days),
+  # written out because token_validity_units sets the unit of all three.
+  access_token_validity  = 5
+  id_token_validity      = 60
+  refresh_token_validity = 30
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "days"
+  }
 }
 
 resource "aws_cognito_user_group" "roles" {
