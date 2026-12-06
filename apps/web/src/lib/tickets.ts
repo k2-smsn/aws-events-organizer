@@ -1,5 +1,5 @@
 import type { EventDetail, EventStatus, MyTicket, Tier, TicketStatus } from "../api/types";
-import { formatDateTime, formatPrice } from "./format";
+import { formatDateTime, formatPhp, formatPrice } from "./format";
 
 // Statuses that BLOCK a new purchase (one ticket per student per event). A cancelled or refunded ticket does not.
 const ACTIVE: TicketStatus[] = ["held", "confirmed", "refund_pending"];
@@ -93,12 +93,19 @@ const isPaidConfirmed = (ticket: CancelTicket): boolean => ticket.status === "co
 
 export const cancelLabel = (ticket: CancelTicket): string => (ticket.status === "held" ? "Release hold" : isPaidConfirmed(ticket) ? "Cancel and refund" : "Cancel ticket");
 
-export const cancelConfirmText = (ticket: CancelTicket): string => {
-  if (ticket.status === "held") return "Release this hold? The ticket goes back on sale.";
+// The box that asks before the cancel button acts: its title and text (the confirm button is cancelLabel). A paid ticket
+// names its refund ("PHP 150.00") and is red: it cannot be undone and the money leaves the event.
+export type CancelDialog = { title: string; body: string; danger: boolean };
+export const cancelDialog = (ticket: CancelTicket): CancelDialog => {
+  if (ticket.status === "held") return { title: "Release your hold?", body: "You have not paid yet, so nothing is charged. The ticket goes back on sale.", danger: false };
   if (isPaidConfirmed(ticket)) {
-    return `Cancel this ticket and get ${formatPrice(ticket.pricePaidCents)} back? The refund goes to the payment method you used and can take a few days to arrive. The seat goes back on sale.`;
+    return {
+      title: "Cancel your ticket?",
+      body: `You get ${formatPhp(ticket.pricePaidCents)} back. The refund goes to the payment method you used and can take a few days to arrive. The ticket goes back on sale.`,
+      danger: true,
+    };
   }
-  return "Cancel this ticket? You can buy again later if tickets remain.";
+  return { title: "Cancel your ticket?", body: "Your ticket goes back on sale. You can get one again later if tickets remain.", danger: true };
 };
 
 // The line under a confirmed PAID ticket about refunds (null for anything else). The server decides canCancel; this only explains it.

@@ -16,6 +16,17 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   busyLabel?: string;
 };
 
+// The button under a paged list. A page can come back shorter than the limit (hidden items are dropped), so it shows
+// whenever there is a next cursor, not when a page was full.
+export const LoadMore = ({ hasNextPage, loading, onLoad }: { hasNextPage: boolean; loading: boolean; onLoad: () => void }) =>
+  hasNextPage ? (
+    <div className="mt-6 text-center">
+      <Button variant="secondary" busy={loading} busyLabel="Loading..." onClick={onLoad}>
+        Load more
+      </Button>
+    </div>
+  ) : null;
+
 // A plain button (type="button" unless told otherwise). While busy it is disabled and shows busyLabel, so a double click
 // never sends the same request twice.
 export const Button = ({ variant = "primary", busy = false, busyLabel, type = "button", className = "", disabled, children, ...rest }: ButtonProps) => (

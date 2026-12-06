@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventDetail, MyTicket, Tier } from "../src/api/types";
-import { cancelConfirmText, cancelLabel, refundNote, checkoutNotice, checkoutReturn, formatCountdown, hasQrCode, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
+import { cancelDialog, cancelLabel, refundNote, checkoutNotice, checkoutReturn, formatCountdown, hasQrCode, isActiveTicket, msLeft, payLabel, ticketStatusLabel, ticketStatusTone, tierAction } from "../src/lib/tickets";
 
 const NOW = Date.parse("2030-06-15T12:00:00Z");
 
@@ -79,9 +79,21 @@ describe("labels", () => {
     expect(cancelLabel({ status: "held", pricePaidCents: 15000 })).toBe("Release hold");
     expect(cancelLabel({ status: "confirmed", pricePaidCents: 0 })).toBe("Cancel ticket");
     expect(cancelLabel({ status: "confirmed", pricePaidCents: 15000 })).toBe("Cancel and refund");
-    expect(cancelConfirmText({ status: "held", pricePaidCents: 15000 })).toContain("hold");
-    expect(cancelConfirmText({ status: "confirmed", pricePaidCents: 0 })).toContain("Cancel this ticket?");
-    expect(cancelConfirmText({ status: "confirmed", pricePaidCents: 15000 })).toContain("get \u20B1150 back");
+  });
+  it("the cancel dialog: a hold costs nothing, a paid ticket names its refund as PHP 150.00 and is red", () => {
+    expect(cancelDialog({ status: "held", pricePaidCents: 15000 })).toEqual({
+      title: "Release your hold?",
+      body: "You have not paid yet, so nothing is charged. The ticket goes back on sale.",
+      danger: false,
+    });
+    expect(cancelDialog({ status: "confirmed", pricePaidCents: 15000 })).toEqual({
+      title: "Cancel your ticket?",
+      body: "You get PHP 150.00 back. The refund goes to the payment method you used and can take a few days to arrive. The ticket goes back on sale.",
+      danger: true,
+    });
+    const free = cancelDialog({ status: "confirmed", pricePaidCents: 0 });
+    expect(free.danger).toBe(true);
+    expect(free.body).not.toContain("PHP");
   });
 });
 

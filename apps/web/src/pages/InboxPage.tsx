@@ -1,8 +1,9 @@
+import { Bell, CheckCheck } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useMarkRead } from "../api/mutations";
 import { useInbox } from "../api/queries";
 import type { InboxNote } from "../api/types";
-import { ErrorBox, Spinner, secondaryButton } from "../components/ui";
+import { Button, Card, EmptyState, ErrorBox, LoadMore, PageHeader, Skeleton } from "../components/ui";
 import { errorMessage, formatDateTime } from "../lib/format";
 import { noteLink } from "../lib/notifications";
 
@@ -14,7 +15,7 @@ const NoteRow = ({ note, onOpen }: { note: InboxNote; onOpen: (note: InboxNote) 
       <button
         type="button"
         onClick={() => onOpen(note)}
-        className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-subtle ${unread ? "bg-brand-soft/60" : ""}`}
+        className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-subtle ${unread ? "bg-brand-soft/60" : ""}`}
       >
         <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-brand" : "bg-transparent"}`} aria-hidden="true" />
         <span className="min-w-0 flex-1">
@@ -47,44 +48,46 @@ export const InboxPage = () => {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-ink">Inbox</h1>
-        <button
-          type="button"
-          className={secondaryButton}
-          disabled={!anyUnread || markRead.isPending}
-          onClick={() => markRead.mutate({ all: true })}
-        >
-          {markRead.isPending ? "Saving..." : "Mark all as read"}
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        title="Inbox"
+        subtitle="Notifications are kept for 90 days."
+        actions={
+          <Button variant="secondary" disabled={!anyUnread} busy={markRead.isPending} busyLabel="Saving..." onClick={() => markRead.mutate({ all: true })}>
+            <CheckCheck className="h-4 w-4" aria-hidden="true" />
+            Mark all as read
+          </Button>
+        }
+      />
 
-      {markRead.error && <ErrorBox>{errorMessage(markRead.error)}</ErrorBox>}
+      {markRead.error && (
+        <div className="mb-4">
+          <ErrorBox>{errorMessage(markRead.error)}</ErrorBox>
+        </div>
+      )}
 
       {inbox.isPending ? (
-        <Spinner />
+        <Card>
+          <Skeleton lines={4} label="Loading notifications..." />
+        </Card>
       ) : inbox.error ? (
         <ErrorBox>{errorMessage(inbox.error)}</ErrorBox>
       ) : notes.length === 0 ? (
-        <p className="rounded-md border border-dashed border-line px-4 py-10 text-center text-sm text-ink-muted">
-          No notifications yet. Ticket confirmations, refunds, recalls and event reminders show up here.
-        </p>
+        <Card>
+          <EmptyState icon={<Bell className="h-6 w-6" aria-hidden="true" />} title="No notifications yet">
+            Ticket confirmations, refunds, recalls and event reminders show up here.
+          </EmptyState>
+        </Card>
       ) : (
         <>
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-            {notes.map((note) => (
-              <NoteRow key={note.id} note={note} onOpen={open} />
-            ))}
-          </ul>
-          {inbox.hasNextPage && (
-            <div className="text-center">
-              <button type="button" className={secondaryButton} disabled={inbox.isFetchingNextPage} onClick={() => void inbox.fetchNextPage()}>
-                {inbox.isFetchingNextPage ? "Loading..." : "Load more"}
-              </button>
-            </div>
-          )}
-          <p className="text-center text-xs text-ink-muted">Notifications are kept for 90 days.</p>
+          <Card flush>
+            <ul className="divide-y divide-line">
+              {notes.map((note) => (
+                <NoteRow key={note.id} note={note} onOpen={open} />
+              ))}
+            </ul>
+          </Card>
+          <LoadMore hasNextPage={inbox.hasNextPage} loading={inbox.isFetchingNextPage} onLoad={() => void inbox.fetchNextPage()} />
         </>
       )}
     </div>

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { describeRefund, errorMessage, formatPrice, visibilityLabel } from "../src/lib/format";
+import { describeRefund, errorMessage, formatPhp, formatPrice, visibilityLabel } from "../src/lib/format";
+
+describe("formatPhp", () => {
+  it("money in a message always has PHP and two decimals", () => {
+    expect(formatPhp(25000)).toBe("PHP 250.00");
+    expect(formatPhp(2050)).toBe("PHP 20.50");
+  });
+});
 
 describe("formatPrice", () => {
   it("0 is Free", () => expect(formatPrice(0)).toBe("Free"));
