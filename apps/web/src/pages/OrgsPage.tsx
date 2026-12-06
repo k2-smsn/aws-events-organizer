@@ -24,18 +24,18 @@ export const OrgsPage = () => {
     <div>
       <h1 className="mb-4 text-2xl font-semibold">Organizations</h1>
       {notice && (
-        <div className={`mb-4 rounded-lg border p-4 text-sm ${notice.tone === "green" ? "border-green-300 bg-green-50" : "border-amber-300 bg-amber-50"}`} role="status">
+        <div className={`mb-4 rounded-lg border p-4 text-sm ${notice.tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10"}`} role="status">
           {notice.text}
         </div>
       )}
-      {orgs.data.orgs.length === 0 && <p className="py-10 text-center text-sm text-slate-500">No organizations yet.</p>}
+      {orgs.data.orgs.length === 0 && <p className="py-10 text-center text-sm text-ink-muted">No organizations yet.</p>}
       <ul className="space-y-3">
         {orgs.data.orgs.map((org) => {
           const fee = feeText(org);
           const note = isInactive(org) ? null : windowText(org, applyState(org, nowIso));
           return (
             <li key={org.orgId}>
-              <Link to={`/orgs/${encodeURIComponent(org.orgId)}`} className="flex gap-4 rounded-lg border border-slate-200 bg-white p-4 transition hover:border-indigo-300 hover:shadow">
+              <Link to={`/orgs/${encodeURIComponent(org.orgId)}`} className="flex gap-4 rounded-lg border border-line bg-surface p-4 transition hover:border-brand/40 hover:shadow">
                 <OrgLogo org={org} />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -43,9 +43,9 @@ export const OrgsPage = () => {
                     {isInactive(org) && <Badge>Inactive</Badge>}
                     <MembershipBadges membership={membershipFor(memberships.data.memberships, org.orgId)} />
                   </div>
-                  {org.description && <p className="line-clamp-2 text-sm text-slate-700">{org.description}</p>}
-                  {fee && <p className="text-sm text-slate-600">{fee}</p>}
-                  {note && <p className="text-sm text-slate-500">{note}</p>}
+                  {org.description && <p className="line-clamp-2 text-sm text-ink-muted">{org.description}</p>}
+                  {fee && <p className="text-sm text-ink-muted">{fee}</p>}
+                  {note && <p className="text-sm text-ink-muted">{note}</p>}
                 </div>
               </Link>
             </li>

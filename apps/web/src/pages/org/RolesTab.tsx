@@ -19,7 +19,7 @@ export const RolesTab = ({ orgId }: { orgId: string }) => {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-600">The Director holds every permission. Give members a role from the Members tab.</p>
+      <p className="text-sm text-ink-muted">The Director holds every permission. Give members a role from the Members tab.</p>
       {remove.error && <ErrorBox>{actionError(remove.error)}</ErrorBox>}
       {editing === "new" ? (
         <RoleForm orgId={orgId} role={null} permissions={availablePermissions} onDone={() => setEditing(null)} />
@@ -28,7 +28,7 @@ export const RolesTab = ({ orgId }: { orgId: string }) => {
           New role
         </button>
       )}
-      {roles.data.roles.length === 0 && <p className="py-4 text-center text-sm text-slate-500">No custom roles yet.</p>}
+      {roles.data.roles.length === 0 && <p className="py-4 text-center text-sm text-ink-muted">No custom roles yet.</p>}
       <ul className="space-y-3">
         {roles.data.roles.map((role) =>
           editing === role.roleId ? (
@@ -36,12 +36,12 @@ export const RolesTab = ({ orgId }: { orgId: string }) => {
               <RoleForm orgId={orgId} role={role} permissions={availablePermissions} onDone={() => setEditing(null)} />
             </li>
           ) : (
-            <li key={role.roleId} className="flex flex-wrap items-start gap-3 rounded-lg border border-slate-200 bg-white p-4">
+            <li key={role.roleId} className="flex flex-wrap items-start gap-3 rounded-lg border border-line bg-surface p-4">
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="font-medium text-slate-900">{role.title}</p>
+                <p className="font-medium text-ink">{role.title}</p>
                 <div className="flex flex-wrap gap-1">
                   {role.permissions.map((p) => (
-                    <Badge key={p} tone="indigo">
+                    <Badge key={p} tone="brand">
                       {label(p)}
                     </Badge>
                   ))}
@@ -86,18 +86,18 @@ const RoleForm = ({ orgId, role, permissions, onDone }: FormProps) => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-indigo-200 bg-white p-4">
+    <form onSubmit={submit} className="space-y-3 rounded-lg border border-brand/40 bg-surface p-4">
       <Field label="Title">
         <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder="e.g. Treasurer" />
       </Field>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-slate-700">Permissions</legend>
+        <legend className="text-sm font-medium text-ink-muted">Permissions</legend>
         {permissions.map((p) => (
           <label key={p.id} className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} />
             <span>
-              <span className="font-medium text-slate-800">{p.label}</span>
-              <span className="block text-slate-500">{p.description}</span>
+              <span className="font-medium text-ink">{p.label}</span>
+              <span className="block text-ink-muted">{p.description}</span>
             </span>
           </label>
         ))}

@@ -3,9 +3,9 @@ import { feeRefundConfirmText, formatPhp, paymentStatusLabel, paymentStatusTone,
 
 describe("payment status", () => {
   it("labels and colours each state", () => {
-    expect([paymentStatusLabel("paid"), paymentStatusTone("paid")]).toEqual(["Paid", "green"]);
-    expect([paymentStatusLabel("refund_pending"), paymentStatusTone("refund_pending")]).toEqual(["Refund on its way", "amber"]);
-    expect([paymentStatusLabel("refunded"), paymentStatusTone("refunded")]).toEqual(["Refunded", "slate"]);
+    expect([paymentStatusLabel("paid"), paymentStatusTone("paid")]).toEqual(["Paid", "success"]);
+    expect([paymentStatusLabel("refund_pending"), paymentStatusTone("refund_pending")]).toEqual(["Refund on its way", "warning"]);
+    expect([paymentStatusLabel("refunded"), paymentStatusTone("refunded")]).toEqual(["Refunded", "neutral"]);
   });
 });
 

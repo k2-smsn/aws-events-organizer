@@ -7,23 +7,23 @@ import { Badge } from "./ui";
 export const EventCardLink = ({ event, showOrg = true }: { event: EventCard; showOrg?: boolean }) => (
   <Link
     to={`/events/${encodeURIComponent(event.eventId)}`}
-    className="block overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm transition hover:border-indigo-300 hover:shadow"
+    className="block overflow-hidden rounded-lg border border-line bg-surface shadow-sm transition hover:border-brand/40 hover:shadow"
   >
     {event.coverUrl && <img src={event.coverUrl} alt="" className="aspect-[3/1] w-full object-cover" loading="lazy" />}
     <div className="p-4">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         {event.status === "draft" && <Badge>Draft</Badge>}
-        {event.status === "recalled" && <Badge tone="red">Recalled</Badge>}
-        {event.visibility === "members" && <Badge tone="amber">Members only</Badge>}
-        {event.soldOut && <Badge tone="red">Sold out</Badge>}
-        {event.earlyBirdActive && <Badge tone="green">Early bird</Badge>}
+        {event.status === "recalled" && <Badge tone="danger">Recalled</Badge>}
+        {event.visibility === "members" && <Badge tone="warning">Members only</Badge>}
+        {event.soldOut && <Badge tone="danger">Sold out</Badge>}
+        {event.earlyBirdActive && <Badge tone="success">Early bird</Badge>}
       </div>
       <h2 className="text-lg font-semibold">{event.title}</h2>
-      {showOrg && <p className="text-sm text-slate-600">{event.orgName ?? "Unknown organization"}</p>}
+      {showOrg && <p className="text-sm text-ink-muted">{event.orgName ?? "Unknown organization"}</p>}
       <p className="mt-2 text-sm">{formatDateTime(event.startsAt)}</p>
-      <p className="text-sm text-slate-600">{event.location}</p>
+      <p className="text-sm text-ink-muted">{event.location}</p>
       {event.fromPriceCents !== null && (
-        <p className="mt-2 text-sm font-medium text-indigo-700">{event.fromPriceCents === 0 ? "Free" : `From ${formatPrice(event.fromPriceCents)}`}</p>
+        <p className="mt-2 text-sm font-medium text-brand">{event.fromPriceCents === 0 ? "Free" : `From ${formatPrice(event.fromPriceCents)}`}</p>
       )}
     </div>
   </Link>

@@ -5,7 +5,7 @@ export const OrgLogo = ({ org, size = "h-12 w-12" }: { org: Pick<Org, "name" | "
   org.logoUrl ? (
     <img src={org.logoUrl} alt="" className={`${size} shrink-0 rounded-md object-cover`} />
   ) : (
-    <span className={`${size} flex shrink-0 items-center justify-center rounded-md bg-indigo-100 text-lg font-semibold text-indigo-700`} aria-hidden="true">
+    <span className={`${size} flex shrink-0 items-center justify-center rounded-md bg-brand-soft text-lg font-semibold text-brand`} aria-hidden="true">
       {org.name.slice(0, 1).toUpperCase()}
     </span>
   );

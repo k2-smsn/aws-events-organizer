@@ -33,7 +33,7 @@ export const AdminPage = () => {
       <NewOrg />
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Organizations and their Directors</h2>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-muted">
           The Director runs the org and holds every permission. Naming a new Director removes the role from the previous one, who stays a member.
         </p>
         <ul className="space-y-3">
@@ -68,7 +68,7 @@ const NewOrg = () => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
+    <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-surface p-4">
       <h2 className="text-lg font-semibold">New organization</h2>
       <Field label="Name" hint="2 to 80 characters, unique.">
         <input className={inputClass} value={form.name} onChange={set("name")} maxLength={80} />
@@ -86,7 +86,7 @@ const NewOrg = () => {
       </div>
       {(problem || create.error) && <ErrorBox>{problem ?? errorMessage(create.error)}</ErrorBox>}
       {created && (
-        <p className="text-sm text-green-700" role="status">
+        <p className="text-sm text-success" role="status">
           {created} was created. Name its Director below.
         </p>
       )}
@@ -114,10 +114,10 @@ const DirectorRow = ({ org }: { org: Org }) => {
   };
 
   return (
-    <li className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+    <li className="space-y-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex items-center gap-3">
         <OrgLogo org={org} size="h-10 w-10" />
-        <Link to={`/orgs/${encodeURIComponent(org.orgId)}`} className="font-medium text-indigo-700 hover:underline">
+        <Link to={`/orgs/${encodeURIComponent(org.orgId)}`} className="font-medium text-brand hover:underline">
           {org.name}
         </Link>
         {isInactive(org) && <Badge>Inactive</Badge>}
@@ -134,7 +134,7 @@ const DirectorRow = ({ org }: { org: Org }) => {
       </form>
       {(problem || setDirector.error) && <ErrorBox>{problem ?? errorMessage(setDirector.error)}</ErrorBox>}
       {result && (
-        <p className="text-sm text-green-700" role="status">
+        <p className="text-sm text-success" role="status">
           {result}
         </p>
       )}
@@ -177,9 +177,9 @@ const OrgStatusControls = ({ org }: { org: Org }) => {
   };
 
   return (
-    <div className="space-y-2 border-t border-slate-100 pt-3">
+    <div className="space-y-2 border-t border-line pt-3">
       {inactive && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-muted">
           Inactive since {org.deactivatedAt ? formatDateTime(org.deactivatedAt) : "?"}
           {org.deactivateReason ? `: ${org.deactivateReason}` : "."}
         </p>
@@ -203,7 +203,7 @@ const OrgStatusControls = ({ org }: { org: Org }) => {
       )}
       {(problem || change.error) && <ErrorBox>{problem ?? errorMessage(change.error)}</ErrorBox>}
       {result && (
-        <p className="text-sm text-green-700" role="status">
+        <p className="text-sm text-success" role="status">
           {result.text}
         </p>
       )}

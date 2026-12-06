@@ -78,8 +78,8 @@ export const payFeeLabel = (m: FeeMembership, busy: boolean): string | null => {
 export const membershipReturnNotice = (returned: CheckoutReturn, memberships: Pick<Membership, "canPay">[]): CheckoutNotice | null => {
   if (returned === "success") {
     return memberships.some((m) => m.canPay)
-      ? { tone: "amber", text: "Payment received. Confirming your membership, this usually takes a few seconds..." }
-      : { tone: "green", text: "Payment received. Your membership is up to date." };
+      ? { tone: "warning", text: "Payment received. Confirming your membership, this usually takes a few seconds..." }
+      : { tone: "success", text: "Payment received. Your membership is up to date." };
   }
-  return returned === "cancelled" ? { tone: "amber", text: "Payment cancelled. You have not been charged." } : null;
+  return returned === "cancelled" ? { tone: "warning", text: "Payment cancelled. You have not been charged." } : null;
 };

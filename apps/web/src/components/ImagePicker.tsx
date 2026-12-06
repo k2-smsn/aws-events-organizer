@@ -33,9 +33,9 @@ export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload 
   return (
     <div className="space-y-2">
       {url ? (
-        <img src={url} alt="" className={`${previewClass} rounded-md border border-slate-200 object-cover`} />
+        <img src={url} alt="" className={`${previewClass} rounded-md border border-line object-cover`} />
       ) : (
-        <div className={`${previewClass} flex items-center justify-center rounded-md border border-dashed border-slate-300 text-xs text-slate-400`}>No image</div>
+        <div className={`${previewClass} flex items-center justify-center rounded-md border border-dashed border-line text-xs text-ink-muted`}>No image</div>
       )}
       <div className="flex flex-wrap gap-2">
         {canUpload && (
@@ -50,7 +50,7 @@ export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload 
           </button>
         )}
       </div>
-      <p className="text-xs text-slate-500">{hint}</p>
+      <p className="text-xs text-ink-muted">{hint}</p>
       {(problem || change.error) && <ErrorBox>{problem ?? actionError(change.error)}</ErrorBox>}
     </div>
   );

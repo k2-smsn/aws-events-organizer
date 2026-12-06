@@ -7,23 +7,23 @@ import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
 import { feeRefundConfirmText, paymentStatusLabel, paymentStatusTone, paymentTitle } from "../lib/payments";
 
 const Row = ({ row, onRefund, busy }: { row: PaymentRow; onRefund: () => void; busy: boolean }) => (
-  <li className="space-y-1 rounded-lg border border-slate-200 bg-white p-4">
+  <li className="space-y-1 rounded-lg border border-line bg-surface p-4">
     <div className="flex flex-wrap items-center gap-2">
       <Badge tone={paymentStatusTone(row.status)}>{paymentStatusLabel(row.status)}</Badge>
       <span className="text-sm font-semibold">{formatPrice(row.amountCents)}</span>
     </div>
     {row.kind === "ticket" && row.eventId ? (
-      <Link to={`/events/${row.eventId}`} className="block font-medium hover:text-indigo-700">
+      <Link to={`/events/${row.eventId}`} className="block font-medium hover:text-brand">
         {paymentTitle(row)}
       </Link>
     ) : row.orgId ? (
-      <Link to={`/orgs/${row.orgId}`} className="block font-medium hover:text-indigo-700">
+      <Link to={`/orgs/${row.orgId}`} className="block font-medium hover:text-brand">
         {paymentTitle(row)}
       </Link>
     ) : (
       <p className="font-medium">{paymentTitle(row)}</p>
     )}
-    <p className="text-sm text-slate-600">
+    <p className="text-sm text-ink-muted">
       Paid {formatDateTime(row.paidAt)}
       {row.refundedAt ? ` · refunded ${formatDateTime(row.refundedAt)}` : ""}
     </p>
@@ -32,10 +32,10 @@ const Row = ({ row, onRefund, busy }: { row: PaymentRow; onRefund: () => void; b
         <button type="button" className={secondaryButton} disabled={busy} onClick={onRefund}>
           Refund fee
         </button>
-        <span className="text-xs text-slate-500">Refundable until {formatDateTime(row.refundableUntil)}</span>
+        <span className="text-xs text-ink-muted">Refundable until {formatDateTime(row.refundableUntil)}</span>
       </div>
     )}
-    {row.kind === "ticket" && row.status === "paid" && <p className="text-xs text-slate-500">To cancel this ticket, open it from My tickets.</p>}
+    {row.kind === "ticket" && row.status === "paid" && <p className="text-xs text-ink-muted">To cancel this ticket, open it from My tickets.</p>}
   </li>
 );
 
@@ -68,7 +68,7 @@ export const PaymentsPage = () => {
       {isPending && <Spinner />}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {data && rows.length === 0 && !hasNextPage && (
-        <p className="py-10 text-center text-sm text-slate-500">No payments yet. A payment you just made can take a moment to appear: press Refresh.</p>
+        <p className="py-10 text-center text-sm text-ink-muted">No payments yet. A payment you just made can take a moment to appear: press Refresh.</p>
       )}
       {rows.length > 0 && (
         <ul className="space-y-3">

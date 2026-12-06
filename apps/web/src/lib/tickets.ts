@@ -47,17 +47,17 @@ export const PAYMENT_POLL_LIMIT_MS = 90_000;
 export const payLabel = (amountCents: number, busy: boolean): string => (busy ? "Opening payment..." : `Pay ${formatPrice(amountCents)}`);
 
 // The message under the event title after the student comes back from PayMongo (null = nothing to say).
-export type CheckoutNotice = { tone: "green" | "amber"; text: string };
+export type CheckoutNotice = { tone: "success" | "warning"; text: string };
 export const checkoutNotice = (returned: CheckoutReturn, ticket: MyTicket | null): CheckoutNotice | null => {
   if (returned === "success") {
-    if (ticket?.status === "confirmed") return { tone: "green", text: "Payment received. Your ticket is confirmed." };
-    if (ticket?.status === "held") return { tone: "amber", text: "Payment received. Confirming your ticket, this usually takes a few seconds..." };
+    if (ticket?.status === "confirmed") return { tone: "success", text: "Payment received. Your ticket is confirmed." };
+    if (ticket?.status === "held") return { tone: "warning", text: "Payment received. Confirming your ticket, this usually takes a few seconds..." };
     return {
-      tone: "amber",
+      tone: "warning",
       text: "We could not match your payment to a ticket (your hold may have ended while you paid). Please do not pay again: your payment is recorded and will be reviewed for a refund.",
     };
   }
-  if (returned === "cancelled" && ticket?.status === "held") return { tone: "amber", text: "Payment cancelled. Your ticket is still on hold until the timer runs out." };
+  if (returned === "cancelled" && ticket?.status === "held") return { tone: "warning", text: "Payment cancelled. Your ticket is still on hold until the timer runs out." };
   return null;
 };
 
@@ -84,8 +84,8 @@ export const ticketStatusLabel = (status: TicketStatus): string => {
   }
 };
 
-export const ticketStatusTone = (status: TicketStatus): "green" | "amber" | "slate" =>
-  status === "confirmed" ? "green" : status === "held" || status === "refund_pending" ? "amber" : "slate";
+export const ticketStatusTone = (status: TicketStatus): "success" | "warning" | "neutral" =>
+  status === "confirmed" ? "success" : status === "held" || status === "refund_pending" ? "warning" : "neutral";
 
 // What the cancel button is called and asks, by what the ticket is: an unpaid hold, a free ticket, or a paid ticket (a refund).
 type CancelTicket = Pick<MyTicket, "status" | "pricePaidCents">;

@@ -6,6 +6,9 @@ import { ApiError } from "./api/client";
 import { AuthProvider } from "./auth/AuthContext";
 import App from "./App";
 import "./index.css";
+import { startTheme } from "./theme";
+
+startTheme(); // keeps light or dark in step with the person's choice and their device
 
 const queryClient = new QueryClient({
   defaultOptions: {

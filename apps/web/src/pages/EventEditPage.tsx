@@ -7,7 +7,7 @@ import { errorMessage } from "../lib/format";
 import { COVER_MAX_SIDE } from "../lib/images";
 import { DetailsSection, StatusSection, TiersSection, VisibilitySection } from "./event-edit/sections";
 
-const STATUS_BADGE = { draft: <Badge>Draft</Badge>, published: <Badge tone="green">Published</Badge>, recalled: <Badge tone="red">Recalled</Badge> };
+const STATUS_BADGE = { draft: <Badge>Draft</Badge>, published: <Badge tone="success">Published</Badge>, recalled: <Badge tone="danger">Recalled</Badge> };
 
 // /orgs/:orgId/events/:eventId/edit: what a manager may change depends on the status (draft: everything; published: the
 // description, the cover and unpublishing; recalled: only removing the cover). Sections reset from the saved event after
@@ -29,10 +29,10 @@ export const EventEditPage = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-4 text-sm font-medium">
-        <Link to={`/orgs/${encodeURIComponent(orgId)}?tab=events`} className="text-indigo-700 hover:underline">
+        <Link to={`/orgs/${encodeURIComponent(orgId)}?tab=events`} className="text-brand hover:underline">
           &larr; The organization&apos;s events
         </Link>
-        <Link to={`/events/${encodeURIComponent(eventId)}`} className="text-indigo-700 hover:underline">
+        <Link to={`/events/${encodeURIComponent(eventId)}`} className="text-brand hover:underline">
           View the event page
         </Link>
       </div>
@@ -41,7 +41,7 @@ export const EventEditPage = () => {
         {STATUS_BADGE[event.status]}
       </div>
       <StatusSection key={`status-${version}`} event={event} />
-      <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+      <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
         <h2 className="text-lg font-semibold">Cover image</h2>
         <ImagePicker
           base={`${base}/cover`}

@@ -20,11 +20,11 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
   const error = apply.error ?? pay.error ?? renew.error;
 
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-      {org.description ? <p className="whitespace-pre-line text-sm text-slate-700">{org.description}</p> : <p className="text-sm text-slate-500">No description yet.</p>}
-      {fee && <p className="text-sm text-slate-600">{fee}</p>}
-      {note && <p className="text-sm text-slate-500">{note}</p>}
-      {feeNote && <p className="text-sm text-slate-600">{feeNote}</p>}
+    <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+      {org.description ? <p className="whitespace-pre-line text-sm text-ink-muted">{org.description}</p> : <p className="text-sm text-ink-muted">No description yet.</p>}
+      {fee && <p className="text-sm text-ink-muted">{fee}</p>}
+      {note && <p className="text-sm text-ink-muted">{note}</p>}
+      {feeNote && <p className="text-sm text-ink-muted">{feeNote}</p>}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {canApply && (
         <button

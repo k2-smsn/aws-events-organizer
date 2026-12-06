@@ -10,7 +10,7 @@ import { actionError, settingsChanges, settingsForm, type SettingsForm } from ".
 // The key makes the form start again from the saved values after a save (the org list reloads).
 export const SettingsTab = ({ org }: { org: Org }) => (
   <div className="space-y-4">
-    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+    <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
       <h2 className="text-lg font-semibold">Logo</h2>
       <ImagePicker
         base={`/orgs/${encodeURIComponent(org.orgId)}/logo`}
@@ -44,7 +44,7 @@ const SettingsEditor = ({ org }: { org: Org }) => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
+    <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-surface p-4">
       <Field label="Name">
         <input className={inputClass} value={form.name} onChange={set("name")} maxLength={80} required />
       </Field>
@@ -67,7 +67,7 @@ const SettingsEditor = ({ org }: { org: Org }) => {
       </div>
       {(problem || update.error) && <ErrorBox>{problem ?? actionError(update.error)}</ErrorBox>}
       {saved && !update.isPending && (
-        <p className="text-sm text-green-700" role="status">
+        <p className="text-sm text-success" role="status">
           Saved.
         </p>
       )}

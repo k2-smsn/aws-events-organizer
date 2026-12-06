@@ -46,7 +46,7 @@ export const ScanEventPage = () => {
 
   return (
     <div className="space-y-4">
-      <Link to="/scan" className="text-sm text-indigo-700 hover:underline">
+      <Link to="/scan" className="text-sm text-brand hover:underline">
         Change event
       </Link>
       {event.isPending && <Spinner />}
@@ -54,8 +54,8 @@ export const ScanEventPage = () => {
       {event.data && (
         <div>
           <h1 className="text-2xl font-semibold">{event.data.title}</h1>
-          <p className="text-sm text-slate-600">{formatDateTime(event.data.startsAt)}</p>
-          {!isOpenForCheckIn(event.data, now) && <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Check-in is not open for this event right now.</p>}
+          <p className="text-sm text-ink-muted">{formatDateTime(event.data.startsAt)}</p>
+          {!isOpenForCheckIn(event.data, now) && <p className="mt-2 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">Check-in is not open for this event right now.</p>}
         </div>
       )}
 
@@ -66,7 +66,7 @@ export const ScanEventPage = () => {
             role="status"
             aria-live="polite"
             className={`absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-lg p-4 text-center ${
-              phase === "sending" ? "bg-slate-700 text-white" : outcome?.ok ? "bg-green-600 text-white" : "bg-red-600 text-white"
+              phase === "sending" ? "bg-ink-muted text-on-fill" : outcome?.ok ? "bg-success text-on-fill" : "bg-danger text-on-fill"
             }`}
           >
             {phase === "sending" && <p className="text-xl font-semibold">Checking...</p>}
@@ -74,7 +74,7 @@ export const ScanEventPage = () => {
               <>
                 <p className="text-3xl font-bold">{outcome.title}</p>
                 {outcome.detail && <p className="text-base">{outcome.detail}</p>}
-                <button type="button" autoFocus className="mt-2 rounded-md bg-white px-5 py-2 text-base font-semibold text-slate-900 shadow" onClick={scanNext}>
+                <button type="button" autoFocus className="mt-2 rounded-md bg-surface px-5 py-2 text-base font-semibold text-ink shadow" onClick={scanNext}>
                   Scan next
                 </button>
               </>
@@ -83,8 +83,8 @@ export const ScanEventPage = () => {
         )}
       </div>
 
-      <details className="max-w-md rounded-md border border-slate-200 bg-white p-3">
-        <summary className="cursor-pointer text-sm font-medium text-slate-700">Paste a code instead</summary>
+      <details className="max-w-md rounded-md border border-line bg-surface p-3">
+        <summary className="cursor-pointer text-sm font-medium text-ink-muted">Paste a code instead</summary>
         <div className="mt-3 space-y-2">
           <textarea className={inputClass} rows={3} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="v1...." />
           <button type="button" className={pasted.trim() ? primaryButton : secondaryButton} disabled={phase !== "scanning" || !pasted.trim()} onClick={() => void submit(pasted.trim())}>

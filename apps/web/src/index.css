@@ -1,5 +1,77 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Dark mode follows the "dark" class on <html> (set by the script in index.html and by src/theme.ts), not the media query,
+   so a person's own choice wins over their system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The design settings (Step 13). Pages use these names (bg-surface, text-ink-muted, bg-brand...), never raw palette
+   colours, so light and dark come from the two variable sets below. Every text colour passes WCAG AA (4.5:1) on the
+   surfaces it is used on. "on-fill" is text on a solid brand or status fill. Soft status backgrounds use opacity
+   (bg-danger/10, border-warning/40). */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-on-fill: var(--on-fill);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f4f7f6;
+  --surface: #ffffff;
+  --subtle: #eaf1ee;
+  --line: #d5e1dc;
+  --ink: #1e2b28;
+  --ink-muted: #5a6b66;
+  --brand: #2e7568;
+  --brand-hover: #255f55;
+  --brand-soft: #ddeee8;
+  --brand-ink: #1d5248;
+  --on-fill: #ffffff;
+  --success: #2f7a45;
+  --warning: #94600e;
+  --danger: #b03f37;
+  --info: #336a9c;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0f1715;
+  --surface: #16211e;
+  --subtle: #1c2a26;
+  --line: #2b3c37;
+  --ink: #e3ece9;
+  --ink-muted: #9aaca6;
+  --brand: #6bbbab;
+  --brand-hover: #86cabd;
+  --brand-soft: #1d3933;
+  --brand-ink: #a9dcd1;
+  --on-fill: #0f1715;
+  --success: #74c38a;
+  --warning: #e2ac52;
+  --danger: #e8837a;
+  --info: #86b0db;
+}
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-canvas font-sans text-ink antialiased;
+}
+
+/* One visible focus ring for everything a keyboard can reach. */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }

@@ -26,7 +26,7 @@ export const EventsPage = () => {
           </button>
         </div>
       )}
-      {data && events.length === 0 && !hasNextPage && <p className="py-10 text-center text-sm text-slate-500">{past ? "No past events." : "No upcoming events yet."}</p>}
+      {data && events.length === 0 && !hasNextPage && <p className="py-10 text-center text-sm text-ink-muted">{past ? "No past events." : "No upcoming events yet."}</p>}
       {events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {events.map((event) => (
