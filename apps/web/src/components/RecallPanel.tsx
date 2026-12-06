@@ -29,8 +29,8 @@ export const RecallPanel = ({ event }: { event: EventDetail }) => {
     );
   }
   return (
-    <div className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4">
-      <p className="text-sm text-red-900">
+    <div className="space-y-3 rounded-lg border border-danger/40 bg-danger/10 p-4">
+      <p className="text-sm text-danger">
         Recalling takes the event off sale for good. Holds are released, free tickets cancelled and paid tickets refunded in full. Ticket holders see the reason.
       </p>
       <Field label="Reason (5 to 500 characters)">

@@ -12,7 +12,7 @@ import { DetailsFields, PriceFields, TierFields, VisibilitySelect } from "./fiel
 type Props = { event: EventDetail };
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+  <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
     <h2 className="text-lg font-semibold">{title}</h2>
     {children}
   </section>
@@ -36,7 +36,7 @@ export const DetailsSection = ({ event }: Props) => {
   return (
     <Section title={published ? "Description" : "Details"}>
       <form onSubmit={submit} className="space-y-4">
-        {published && <p className="text-sm text-slate-600">A published event can change only its description.</p>}
+        {published && <p className="text-sm text-ink-muted">A published event can change only its description.</p>}
         <DetailsFields form={form} onChange={setForm} onlyDescription={published} />
         {(problem || change.error) && <ErrorBox>{problem ?? actionError(change.error)}</ErrorBox>}
         <button type="submit" className={primaryButton} disabled={change.isPending}>
@@ -83,7 +83,7 @@ export const TiersSection = ({ event }: Props) => {
   };
 
   const editor = (
-    <form onSubmit={save} className="space-y-3 rounded-md border border-indigo-200 p-3">
+    <form onSubmit={save} className="space-y-3 rounded-md border border-brand/40 p-3">
       <TierFields form={form} onChange={setForm} visibility={event.visibility} />
       {problem && <ErrorBox>{problem}</ErrorBox>}
       <div className="flex gap-2">
@@ -105,12 +105,12 @@ export const TiersSection = ({ event }: Props) => {
           editing === tier.tierId ? (
             <li key={tier.tierId}>{editor}</li>
           ) : (
-            <li key={tier.tierId} className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3">
+            <li key={tier.tierId} className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3">
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-medium text-slate-900">
-                  {tier.name} <span className="font-normal text-slate-500">&middot; capacity {tier.capacity}</span>
+                <p className="font-medium text-ink">
+                  {tier.name} <span className="font-normal text-ink-muted">&middot; capacity {tier.capacity}</span>
                 </p>
-                <p className="text-slate-600">{priceSummary(tier, event.visibility)}</p>
+                <p className="text-ink-muted">{priceSummary(tier, event.visibility)}</p>
               </div>
               <button
                 type="button"
@@ -168,9 +168,9 @@ export const VisibilitySection = ({ event }: Props) => {
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <VisibilitySelect value={visibility} onChange={setVisibility} />
-          <p className="text-sm text-slate-600">Every tier needs the prices that this choice uses.</p>
+          <p className="text-sm text-ink-muted">Every tier needs the prices that this choice uses.</p>
           {event.tiers.map((t) => (
-            <div key={t.tierId} className="space-y-2 rounded-md border border-slate-200 p-3">
+            <div key={t.tierId} className="space-y-2 rounded-md border border-line p-3">
               <p className="text-sm font-medium">{t.name}</p>
               <PriceFields form={forms[t.tierId]} onChange={(f) => setForms((all) => ({ ...all, [t.tierId]: f }))} visibility={visibility} />
             </div>
@@ -200,9 +200,9 @@ export const StatusSection = ({ event }: Props) => {
     const job = event.recallJob;
     return (
       <Section title="Recalled">
-        <p className="text-sm text-slate-700">Reason: {event.recallReason}</p>
-        {event.recalledAt && <p className="text-sm text-slate-500">Recalled on {formatPh(event.recalledAt)}</p>}
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-ink-muted">Reason: {event.recallReason}</p>
+        {event.recalledAt && <p className="text-sm text-ink-muted">Recalled on {formatPh(event.recalledAt)}</p>}
+        <p className="text-sm text-ink-muted">
           Tickets: {!job ? "no processing record" : job.status === "pending" ? "being released and refunded..." : job.status === "done" ? "all handled" : "handled, with some errors (check the refunds)"}
         </p>
         {job?.counts && (
@@ -221,7 +221,7 @@ export const StatusSection = ({ event }: Props) => {
     <Section title={event.status === "draft" ? "Publish" : "Published"}>
       {event.status === "draft" ? (
         <>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-muted">
             A draft is visible only to event managers. Once published, students can buy tickets, and tiers, prices and who can buy can no longer change.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -247,7 +247,7 @@ export const StatusSection = ({ event }: Props) => {
         </>
       ) : (
         <>
-          <p className="text-sm text-slate-600">An event can go back to draft only while nobody has a ticket for it. To call it off after that, recall it from the event page.</p>
+          <p className="text-sm text-ink-muted">An event can go back to draft only while nobody has a ticket for it. To call it off after that, recall it from the event page.</p>
           <button type="button" className={secondaryButton} disabled={change.isPending} onClick={() => window.confirm("Move this event back to draft?") && setStatus("draft")}>
             Unpublish
           </button>

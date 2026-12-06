@@ -52,7 +52,7 @@ const YourTicket = ({
 
   if (ticket.status === "held") {
     return (
-      <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+      <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
         <p className="font-medium">You are holding a ticket ({tierName})</p>
         <p className="text-sm">Amount due: {formatPrice(ticket.pricePaidCents)}</p>
         <p className="text-sm">{ticket.holdExpiresAt && <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />}</p>
@@ -72,10 +72,10 @@ const YourTicket = ({
 
   if (ticket.status === "confirmed") {
     return (
-      <div className="space-y-2 rounded-lg border border-green-300 bg-green-50 p-4">
+      <div className="space-y-2 rounded-lg border border-success/40 bg-success/10 p-4">
         <p className="font-medium">You have a ticket ({tierName})</p>
         <p className="text-sm">{ticket.pricePaidCents === 0 ? "Free ticket" : `Paid ${formatPrice(ticket.pricePaidCents)}`}</p>
-        {ticket.checkedInAt && <p className="text-sm font-medium text-green-800">Checked in {formatDateTime(ticket.checkedInAt)}. Enjoy the event!</p>}
+        {ticket.checkedInAt && <p className="text-sm font-medium text-success">Checked in {formatDateTime(ticket.checkedInAt)}. Enjoy the event!</p>}
         {hasQrCode(ticket.status, event.status, ticket.checkedInAt) && <TicketQr eventId={event.eventId} />}
         {ticket.canCancel && (
           <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
@@ -89,7 +89,7 @@ const YourTicket = ({
 
   if (ticket.status === "refund_pending") {
     return (
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+      <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
         Your refund of {formatPrice(ticket.pricePaidCents)} for the {tierName} ticket is being processed. It can take a few days to reach you.
       </div>
     );
@@ -97,7 +97,7 @@ const YourTicket = ({
 
   // cancelled or refunded: a history note; a new ticket can be bought below
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
+    <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-muted">
       {ticket.status === "refunded" ? "Your ticket was refunded. The money can take a few days to reach you." : `Your ticket was cancelled${ticket.cancelledAt ? ` on ${formatDateTime(ticket.cancelledAt)}` : ""}.`}
     </div>
   );
@@ -130,7 +130,7 @@ export const EventDetailPage = () => {
     return (
       <div className="space-y-3">
         <ErrorBox>{notFound ? "This event does not exist or you cannot see it." : errorMessage(error)}</ErrorBox>
-        <Link to="/" className="text-sm font-medium text-indigo-700 hover:underline">
+        <Link to="/" className="text-sm font-medium text-brand hover:underline">
           Back to events
         </Link>
       </div>
@@ -167,11 +167,11 @@ export const EventDetailPage = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
-        <Link to="/" className="text-indigo-700 hover:underline">
+        <Link to="/" className="text-brand hover:underline">
           &larr; All events
         </Link>
         {event.canManage && (
-          <Link to={`/orgs/${encodeURIComponent(event.orgId)}/events/${encodeURIComponent(event.eventId)}/edit`} className="text-indigo-700 hover:underline">
+          <Link to={`/orgs/${encodeURIComponent(event.orgId)}/events/${encodeURIComponent(event.eventId)}/edit`} className="text-brand hover:underline">
             Manage event
           </Link>
         )}
@@ -189,67 +189,67 @@ export const EventDetailPage = () => {
 
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <Badge tone={event.visibility === "members" ? "amber" : "slate"}>{visibilityLabel(event.visibility)}</Badge>
-          {event.soldOut && <Badge tone="red">Sold out</Badge>}
+          <Badge tone={event.visibility === "members" ? "warning" : "neutral"}>{visibilityLabel(event.visibility)}</Badge>
+          {event.soldOut && <Badge tone="danger">Sold out</Badge>}
           {started && event.status !== "recalled" && <Badge>Already started</Badge>}
         </div>
         <h1 className="text-3xl font-semibold">{event.title}</h1>
-        <p className="mt-1 text-slate-600">{event.orgName ?? "Unknown organization"}</p>
+        <p className="mt-1 text-ink-muted">{event.orgName ?? "Unknown organization"}</p>
       </div>
 
-      <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 text-sm sm:grid-cols-3">
+      <dl className="grid gap-4 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-3">
         <div>
-          <dt className="font-medium text-slate-500">Starts</dt>
+          <dt className="font-medium text-ink-muted">Starts</dt>
           <dd>{formatDateTime(event.startsAt)}</dd>
         </div>
         <div>
-          <dt className="font-medium text-slate-500">Ends</dt>
+          <dt className="font-medium text-ink-muted">Ends</dt>
           <dd>{formatDateTime(event.endsAt)}</dd>
         </div>
         <div>
-          <dt className="font-medium text-slate-500">Where</dt>
+          <dt className="font-medium text-ink-muted">Where</dt>
           <dd>{event.location}</dd>
         </div>
       </dl>
 
-      {event.description && <p className="whitespace-pre-line text-slate-800">{event.description}</p>}
+      {event.description && <p className="whitespace-pre-line text-ink">{event.description}</p>}
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Tickets</h2>
         {actionError && <ErrorBox>{errorMessage(actionError)}</ErrorBox>}
         {notice && (
           <div
-            className={`rounded-lg border p-4 text-sm ${notice.tone === "green" ? "border-green-300 bg-green-50" : "border-amber-300 bg-amber-50"}`}
+            className={`rounded-lg border p-4 text-sm ${notice.tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10"}`}
             role="status"
           >
             {notice.text}
           </div>
         )}
         <YourTicket event={event} onCancel={handleCancel} onPay={handlePay} onExpired={reload} busy={busy} paying={pay.isPending} />
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {event.tiers.map((tier) => {
             const action = tierAction(event, tier, now);
             return (
               <li key={tier.tierId} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-medium">{tier.name}</p>
-                  <p className="text-sm text-slate-600">{availabilityText(tier)}</p>
+                  <p className="text-sm text-ink-muted">{availabilityText(tier)}</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:items-end">
-                  <p className="text-sm font-medium text-indigo-700">{priceText(tier)}</p>
+                  <p className="text-sm font-medium text-brand">{priceText(tier)}</p>
                   {action.kind === "buy" && (
                     <button type="button" className={primaryButton} disabled={busy} onClick={() => handleClaim(tier.tierId)}>
                       {claim.isPending && claim.variables?.tierId === tier.tierId ? "Working..." : action.label}
                     </button>
                   )}
-                  {action.kind === "yours" && event.myTicket && isActiveTicket(event.myTicket) && <Badge tone="green">Your ticket</Badge>}
-                  {action.kind === "none" && action.reason && <span className="text-sm text-slate-500">{action.reason}</span>}
+                  {action.kind === "yours" && event.myTicket && isActiveTicket(event.myTicket) && <Badge tone="success">Your ticket</Badge>}
+                  {action.kind === "none" && action.reason && <span className="text-sm text-ink-muted">{action.reason}</span>}
                 </div>
               </li>
             );
           })}
         </ul>
-        <p className="text-sm text-slate-600">{describeRefund(event.refundPolicy)}</p>
+        <p className="text-sm text-ink-muted">{describeRefund(event.refundPolicy)}</p>
       </section>
 
       {showRecall && <RecallPanel event={event} />}

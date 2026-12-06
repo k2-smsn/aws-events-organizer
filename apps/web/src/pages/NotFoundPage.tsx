@@ -1,12 +1,17 @@
+import { Compass } from "lucide-react";
 import { Link } from "react-router";
+import { EmptyState, primaryButton } from "../components/ui";
 
 export const NotFoundPage = () => (
-  <div className="py-10 text-center">
-    <h1 className="text-2xl font-semibold">Page not found</h1>
-    <p className="mt-2 text-sm text-slate-600">
-      <Link to="/" className="font-medium text-indigo-700 hover:underline">
+  <EmptyState
+    icon={<Compass className="h-6 w-6" aria-hidden="true" />}
+    title="Page not found"
+    action={
+      <Link to="/" className={primaryButton}>
         Back to events
       </Link>
-    </p>
-  </div>
+    }
+  >
+    This address does not lead anywhere. It may be mistyped, or the page has moved.
+  </EmptyState>
 );

@@ -26,20 +26,20 @@ export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
       ) : list.error ? (
         <ErrorBox>{errorMessage(list.error)}</ErrorBox>
       ) : list.data.members.length === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500">{filter === "pending" ? "No applications waiting." : "Nothing here."}</p>
+        <p className="py-6 text-center text-sm text-ink-muted">{filter === "pending" ? "No applications waiting." : "Nothing here."}</p>
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {list.data.members.map((m) => {
             const busy = decide.isPending && decide.variables?.userId === m.userId;
             return (
               <li key={m.userId} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
                     {m.name}
-                    {m.refundRequested && <Badge tone="amber">Fee refund requested</Badge>}
+                    {m.refundRequested && <Badge tone="warning">Fee refund requested</Badge>}
                   </p>
-                  <p className="text-sm text-slate-600">{m.email}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-sm text-ink-muted">{m.email}</p>
+                  <p className="text-xs text-ink-muted">
                     {m.appliedAt && `Applied ${formatDateTime(m.appliedAt)}`}
                     {m.decidedAt && ` \u00B7 decided ${formatDateTime(m.decidedAt)}`}
                     {m.removedAt && ` \u00B7 removed ${formatDateTime(m.removedAt)}`}

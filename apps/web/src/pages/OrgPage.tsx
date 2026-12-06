@@ -29,8 +29,8 @@ export const OrgPage = () => {
   if (!org) {
     return (
       <div className="space-y-3 py-10 text-center">
-        <p className="text-slate-600">This organization does not exist or is not open yet.</p>
-        <Link to="/orgs" className="text-sm font-medium text-indigo-700 hover:underline">
+        <p className="text-ink-muted">This organization does not exist or is not open yet.</p>
+        <Link to="/orgs" className="text-sm font-medium text-brand hover:underline">
           All organizations
         </Link>
       </div>
@@ -52,7 +52,7 @@ export const OrgPage = () => {
         </div>
       </div>
       {isInactive(org) && (
-        <div className="rounded-lg border border-slate-300 bg-slate-100 p-4 text-sm text-slate-700" role="status">
+        <div className="rounded-lg border border-line bg-subtle p-4 text-sm text-ink-muted" role="status">
           {inactiveText(org)}
         </div>
       )}

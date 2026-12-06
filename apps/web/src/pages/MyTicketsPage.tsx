@@ -11,15 +11,15 @@ import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
 import { cancelConfirmText, cancelLabel, hasQrCode, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
 
 const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCancel: () => void; onExpired: () => void; busy: boolean }) => (
-  <li className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+  <li className="space-y-2 rounded-lg border border-line bg-surface p-4">
     <div className="flex flex-wrap items-center gap-2">
       <Badge tone={ticketStatusTone(ticket.status)}>{ticketStatusLabel(ticket.status)}</Badge>
-      {ticket.eventStatus === "recalled" && <Badge tone="red">Event recalled</Badge>}
+      {ticket.eventStatus === "recalled" && <Badge tone="danger">Event recalled</Badge>}
     </div>
-    <Link to={`/events/${ticket.eventId}`} className="block text-lg font-semibold hover:text-indigo-700">
+    <Link to={`/events/${ticket.eventId}`} className="block text-lg font-semibold hover:text-brand">
       {ticket.title ?? "Event"}
     </Link>
-    <p className="text-sm text-slate-600">
+    <p className="text-sm text-ink-muted">
       {ticket.orgName ?? "Unknown organization"} &middot; {formatDateTime(ticket.startsAt)}
       {ticket.location ? ` \u00B7 ${ticket.location}` : ""}
     </p>
@@ -27,9 +27,9 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
       {ticket.tierName ?? "Ticket"} &middot;{" "}
       {ticket.status === "held" ? `Amount due ${formatPrice(ticket.pricePaidCents)}` : formatPrice(ticket.pricePaidCents)}
     </p>
-    {ticket.checkedInAt && <p className="text-sm font-medium text-green-800">Checked in {formatDateTime(ticket.checkedInAt)}</p>}
+    {ticket.checkedInAt && <p className="text-sm font-medium text-success">Checked in {formatDateTime(ticket.checkedInAt)}</p>}
     {ticket.status === "held" && ticket.holdExpiresAt && (
-      <p className="text-sm text-amber-800">
+      <p className="text-sm text-warning">
         <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />
       </p>
     )}
@@ -81,11 +81,11 @@ export const MyTicketsPage = () => {
           <button type="button" className={secondaryButton} disabled={isFetching} onClick={() => void refetch()}>
             {isFetching ? "Refreshing..." : "Refresh"}
           </button>
-          <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-sm">
-            <button type="button" className={`px-3 py-1.5 ${!past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => setPast(false)}>
+          <div className="inline-flex overflow-hidden rounded-md border border-line text-sm">
+            <button type="button" className={`px-3 py-1.5 ${!past ? "bg-brand text-on-fill" : "bg-surface text-ink-muted hover:bg-subtle"}`} onClick={() => setPast(false)}>
               Upcoming
             </button>
-            <button type="button" className={`px-3 py-1.5 ${past ? "bg-indigo-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`} onClick={() => setPast(true)}>
+            <button type="button" className={`px-3 py-1.5 ${past ? "bg-brand text-on-fill" : "bg-surface text-ink-muted hover:bg-subtle"}`} onClick={() => setPast(true)}>
               Past
             </button>
           </div>
@@ -100,7 +100,7 @@ export const MyTicketsPage = () => {
       {isPending && <Spinner />}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {data && tickets.length === 0 && !hasNextPage && (
-        <p className="py-10 text-center text-sm text-slate-500">
+        <p className="py-10 text-center text-sm text-ink-muted">
           {past ? "No past tickets." : "No upcoming tickets."} A ticket you just got can take a moment to appear: press Refresh.
         </p>
       )}

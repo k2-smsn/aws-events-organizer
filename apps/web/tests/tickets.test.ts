@@ -71,9 +71,9 @@ describe("labels", () => {
   it("status labels and tones", () => {
     expect(ticketStatusLabel("held")).toBe("Awaiting payment");
     expect(ticketStatusLabel("refund_pending")).toBe("Refund pending");
-    expect(ticketStatusTone("confirmed")).toBe("green");
-    expect(ticketStatusTone("held")).toBe("amber");
-    expect(ticketStatusTone("cancelled")).toBe("slate");
+    expect(ticketStatusTone("confirmed")).toBe("success");
+    expect(ticketStatusTone("held")).toBe("warning");
+    expect(ticketStatusTone("cancelled")).toBe("neutral");
   });
   it("cancel wording depends on the status", () => {
     expect(cancelLabel({ status: "held", pricePaidCents: 15000 })).toBe("Release hold");
@@ -97,7 +97,7 @@ describe("coming back from PayMongo", () => {
     expect(payLabel(15000, true)).toBe("Opening payment...");
   });
   it("a success return: confirmed = green, still held = waiting, no ticket = do not pay again", () => {
-    expect(checkoutNotice("success", ticket({ status: "confirmed" }))).toMatchObject({ tone: "green" });
+    expect(checkoutNotice("success", ticket({ status: "confirmed" }))).toMatchObject({ tone: "success" });
     expect(checkoutNotice("success", ticket({ status: "held" }))?.text).toContain("Confirming");
     for (const t of [null, ticket({ status: "cancelled" })]) {
       expect(checkoutNotice("success", t)?.text).toContain("do not pay again");

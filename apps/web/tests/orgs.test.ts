@@ -89,7 +89,7 @@ describe("membership fees", () => {
   });
   it("the return notice: waiting while a fee can still be paid, done otherwise, cancelled, none", () => {
     expect(membershipReturnNotice("success", [{ canPay: true }])?.text).toContain("Confirming");
-    expect(membershipReturnNotice("success", [{ canPay: false }])).toMatchObject({ tone: "green" });
+    expect(membershipReturnNotice("success", [{ canPay: false }])).toMatchObject({ tone: "success" });
     expect(membershipReturnNotice("cancelled", [])?.text).toContain("not been charged");
     expect(membershipReturnNotice(null, [{ canPay: true }])).toBeNull();
   });

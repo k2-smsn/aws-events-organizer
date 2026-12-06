@@ -16,7 +16,7 @@ export const HoldCountdown = ({ expiresAt, onExpired }: { expiresAt: string; onE
     }
   }, [left, onExpired]);
 
-  if (left === 0) return <span className="font-medium text-red-700">Hold expired</span>;
+  if (left === 0) return <span className="font-medium text-danger">Hold expired</span>;
   return (
     <span>
       Hold expires in <strong className="tabular-nums">{formatCountdown(left)}</strong>

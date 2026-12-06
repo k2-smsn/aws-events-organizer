@@ -19,20 +19,20 @@ export const ScanPage = () => {
       <h1 className="text-2xl font-semibold">Check-in</h1>
       {memberships.isPending && <Spinner />}
       {memberships.error && <ErrorBox>{errorMessage(memberships.error)}</ErrorBox>}
-      {memberships.data && orgIds.length === 0 && <p className="text-sm text-slate-600">You are not allowed to check people in for any organization.</p>}
+      {memberships.data && orgIds.length === 0 && <p className="text-sm text-ink-muted">You are not allowed to check people in for any organization.</p>}
       {orgIds.length > 0 && isPending && <Spinner />}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {orgIds.length > 0 && !isPending && open.length === 0 && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-muted">
           No event is open for check-in right now. Check-in opens {CHECK_IN_LEAD_HOURS} hours before an event starts and closes when it ends.
         </p>
       )}
       <ul className="space-y-3">
         {open.map((event) => (
           <li key={event.eventId}>
-            <Link to={`/scan/${event.eventId}`} className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-300 hover:shadow">
+            <Link to={`/scan/${event.eventId}`} className="block rounded-lg border border-line bg-surface p-4 shadow-sm transition hover:border-brand/40 hover:shadow">
               <h2 className="text-lg font-semibold">{event.title}</h2>
-              <p className="text-sm text-slate-600">{event.orgName ?? "Unknown organization"}</p>
+              <p className="text-sm text-ink-muted">{event.orgName ?? "Unknown organization"}</p>
               <p className="mt-1 text-sm">{formatDateTime(event.startsAt)}</p>
             </Link>
           </li>

@@ -6,8 +6,8 @@ import type { PaymentRow, PaymentRowStatus } from "../api/types";
 export const paymentStatusLabel = (status: PaymentRowStatus): string =>
   status === "paid" ? "Paid" : status === "refunded" ? "Refunded" : "Refund on its way";
 
-export const paymentStatusTone = (status: PaymentRowStatus): "green" | "amber" | "slate" =>
-  status === "paid" ? "green" : status === "refund_pending" ? "amber" : "slate";
+export const paymentStatusTone = (status: PaymentRowStatus): "success" | "warning" | "neutral" =>
+  status === "paid" ? "success" : status === "refund_pending" ? "warning" : "neutral";
 
 // What the row is for: "Ticket: Gala" or "Membership fee: Chess Club" (a name that could not be read is left out).
 export const paymentTitle = (row: Pick<PaymentRow, "kind" | "title">): string => {

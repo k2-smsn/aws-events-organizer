@@ -30,18 +30,18 @@ export const EventCreatePage = () => {
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <Link to={`/orgs/${encodeURIComponent(orgId)}?tab=events`} className="text-sm font-medium text-indigo-700 hover:underline">
+      <Link to={`/orgs/${encodeURIComponent(orgId)}?tab=events`} className="text-sm font-medium text-brand hover:underline">
         &larr; Back to the organization
       </Link>
       <h1 className="text-2xl font-semibold">New event</h1>
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
+      <section className="space-y-4 rounded-lg border border-line bg-surface p-4">
         <DetailsFields form={details} onChange={setDetails} />
         <VisibilitySelect value={visibility} onChange={setVisibility} />
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Tiers</h2>
         {tiers.map((tier, i) => (
-          <div key={i} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+          <div key={i} className="space-y-3 rounded-lg border border-line bg-surface p-4">
             <TierFields form={tier} onChange={setTier(i)} visibility={visibility} />
             {tiers.length > 1 && (
               <button type="button" className={secondaryButton} onClick={() => setTiers((list) => list.filter((_, j) => j !== i))}>

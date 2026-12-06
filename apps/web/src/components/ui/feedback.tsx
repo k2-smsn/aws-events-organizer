@@ -1,0 +1,46 @@
+import type { ReactNode } from "react";
+
+export const Spinner = ({ label = "Loading..." }: { label?: string }) => (
+  <p className="py-10 text-center text-sm text-ink-muted" role="status">
+    {label}
+  </p>
+);
+
+// Grey shapes where content will appear, so the page does not jump when it arrives. lines = how many bars.
+export const Skeleton = ({ lines = 3, label = "Loading..." }: { lines?: number; label?: string }) => (
+  <div className="animate-pulse space-y-3 py-4" role="status" aria-label={label}>
+    {Array.from({ length: lines }, (_, i) => (
+      <div key={i} className={`h-4 rounded bg-subtle ${i === lines - 1 ? "w-2/3" : "w-full"}`} />
+    ))}
+  </div>
+);
+
+export const ErrorBox = ({ children }: { children: ReactNode }) => (
+  <div className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger" role="alert">
+    {children}
+  </div>
+);
+
+// What a page shows when a list is empty: a short title, one line saying why, and where to go next.
+export const EmptyState = ({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) => (
+  <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
+    {icon && <div className="mb-1 rounded-full bg-brand-soft p-3 text-brand-ink">{icon}</div>}
+    <p className="text-base font-semibold text-ink">{title}</p>
+    {children && <div className="max-w-sm text-sm text-ink-muted">{children}</div>}
+    {action && <div className="mt-3">{action}</div>}
+  </div>
+);
+
+type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
+const tones: Record<Tone, string> = {
+  neutral: "bg-subtle text-ink-muted",
+  brand: "bg-brand-soft text-brand-ink",
+  success: "bg-success/10 text-success",
+  warning: "bg-warning/10 text-warning",
+  danger: "bg-danger/10 text-danger",
+  info: "bg-info/10 text-info",
+};
+
+export const Badge = ({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) => (
+  <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>
+);

@@ -24,7 +24,7 @@ export const EventsTab = ({ orgId }: { orgId: string }) => {
       </div>
       {isPending && <Spinner />}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
-      {data && events.length === 0 && !hasNextPage && <p className="py-6 text-center text-sm text-slate-500">{past ? "No past events." : "No upcoming events."}</p>}
+      {data && events.length === 0 && !hasNextPage && <p className="py-6 text-center text-sm text-ink-muted">{past ? "No past events." : "No upcoming events."}</p>}
       {events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {events.map((event) => (

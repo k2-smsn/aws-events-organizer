@@ -14,16 +14,16 @@ const NoteRow = ({ note, onOpen }: { note: InboxNote; onOpen: (note: InboxNote) 
       <button
         type="button"
         onClick={() => onOpen(note)}
-        className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-slate-50 ${unread ? "bg-indigo-50/40" : ""}`}
+        className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-subtle ${unread ? "bg-brand-soft/60" : ""}`}
       >
-        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-indigo-600" : "bg-transparent"}`} aria-hidden="true" />
+        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-brand" : "bg-transparent"}`} aria-hidden="true" />
         <span className="min-w-0 flex-1">
-          <span className={`block text-sm ${unread ? "font-semibold text-slate-900" : "text-slate-700"}`}>
+          <span className={`block text-sm ${unread ? "font-semibold text-ink" : "text-ink-muted"}`}>
             {note.title}
             {unread && <span className="sr-only"> (unread)</span>}
           </span>
-          <span className="mt-0.5 block text-sm text-slate-600">{note.body}</span>
-          <span className="mt-1 block text-xs text-slate-400">{formatDateTime(note.createdAt)}</span>
+          <span className="mt-0.5 block text-sm text-ink-muted">{note.body}</span>
+          <span className="mt-1 block text-xs text-ink-muted">{formatDateTime(note.createdAt)}</span>
         </span>
       </button>
     </li>
@@ -49,7 +49,7 @@ export const InboxPage = () => {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-900">Inbox</h1>
+        <h1 className="text-2xl font-semibold text-ink">Inbox</h1>
         <button
           type="button"
           className={secondaryButton}
@@ -67,12 +67,12 @@ export const InboxPage = () => {
       ) : inbox.error ? (
         <ErrorBox>{errorMessage(inbox.error)}</ErrorBox>
       ) : notes.length === 0 ? (
-        <p className="rounded-md border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-500">
+        <p className="rounded-md border border-dashed border-line px-4 py-10 text-center text-sm text-ink-muted">
           No notifications yet. Ticket confirmations, refunds, recalls and event reminders show up here.
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
             {notes.map((note) => (
               <NoteRow key={note.id} note={note} onOpen={open} />
             ))}
@@ -84,7 +84,7 @@ export const InboxPage = () => {
               </button>
             </div>
           )}
-          <p className="text-center text-xs text-slate-400">Notifications are kept for 90 days.</p>
+          <p className="text-center text-xs text-ink-muted">Notifications are kept for 90 days.</p>
         </>
       )}
     </div>
