@@ -24,6 +24,8 @@ import { deactivateUpdate, orgNotInactiveCheck, reactivateUpdate, upcomingOrgEve
 import { TERM_PROJECTION } from "../src/lib/membership";
 import { paymentLimitUpdate } from "../src/lib/payment-limit";
 import type { TransactItem } from "../src/lib/ddb-types";
+import { memberDeleteItems, ticketDelete, tombstonePut, userIndexQuery, userPartitionQuery } from "../src/lib/account-deletion";
+import { notDeletedCheck } from "../src/lib/account-guard";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -330,6 +332,25 @@ describe("Step 12h: stuck refunds", () => {
       refundFailedUpdate({ paymentId: "p", reason: "r", now: n, refundId: "x", refundStatus: "failed" }),
       ...paymentOnlyRefundedItems({ paymentId: "p", refundId: "r", refundStatus: "pending", now: n }).map((i) => i.Update),
       ...paymentOnlyRefundedItems({ paymentId: "p", refundId: null, refundStatus: "pending", now: n }).map((i) => i.Update),
+    ] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = [...expressionsOf(part), ...["KeyConditionExpression", "ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+describe("Step 12i: account deletion", () => {
+  it("the tombstone, the guard, the ticket and membership deletes and the user queries use no bare reserved word and no unused alias", () => {
+    const n = "2030-01-01T00:00:00.000Z";
+    const parts = [
+      tombstonePut({ userId: "u", by: "u", now: n }),
+      notDeletedCheck("u").ConditionCheck,
+      ticketDelete({ eventId: "e", userId: "u", status: "confirmed" }),
+      ...memberDeleteItems({ member: { orgId: "o", userId: "u", status: "approved" }, actor: { id: "u" }, now: n }).map((i) => i.Delete ?? i.Put),
+      ...memberDeleteItems({ member: { orgId: "o", userId: "u", status: "approved", refundRequestedAt: n }, actor: { id: "u" }, now: n }).map((i) => i.Delete ?? i.Put),
+      userIndexQuery("u"),
+      userPartitionQuery("u"),
     ] as Record<string, unknown>[];
     for (const part of parts) {
       const expressions = [...expressionsOf(part), ...["KeyConditionExpression", "ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];

@@ -1,4 +1,5 @@
 import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { ACCOUNT_DELETED, isDeletedProfile } from "../lib/account-guard";
 import { getCaller, type ApiEvent } from "../lib/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/db";
 import { json } from "../lib/http";
@@ -36,6 +37,8 @@ export const handler = async (event: ApiEvent) => {
   if (!profile.Item) {
     return json(400, { error: "Profile not found" });
   }
+  // A deleted account (12i) whose old token still works cannot apply (the profile is read anyway, so no transaction is needed).
+  if (isDeletedProfile(profile.Item)) return json(403, { error: ACCOUNT_DELETED });
   if (windowState === "closed") {
     return json(403, { error: "Applications are closed" });
   }
