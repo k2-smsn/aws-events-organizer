@@ -138,7 +138,7 @@ describe("refund list (12h)", () => {
       return new Response(JSON.stringify(example));
     }) as unknown as typeof fetch;
     expect(await listRefunds("sk_test_x", "pay_SC9", spy)).toEqual([{ refundId: "ref_6W6", status: "succeeded" }]);
-    expect(seen!.url).toBe("https://api.paymongo.com/v1/refunds?data.attributes.payment_id=pay_SC9");
+    expect(seen!.url).toBe("https://api.paymongo.com/v1/refunds?payment_id=pay_SC9");
     expect(seen!.init.method).toBe("GET");
     expect((seen!.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from("sk_test_x:").toString("base64")}`);
   });
@@ -152,9 +152,21 @@ describe("refund list (12h)", () => {
   });
   it("leaves out items without an id or status, and an empty list is an empty list", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
-    const odd = { data: [{ id: "ref_1" }, { attributes: { status: "pending" } }, null, { id: "ref_2", attributes: { status: "pending" } }] };
+    const odd = { data: [{ id: "ref_1" }, { attributes: { status: "pending", payment_id: "pay_1" } }, null, { id: "ref_2", attributes: { status: "pending", payment_id: "pay_1" } }] };
     expect(await listRefunds("sk", "pay_1", reply(200, odd))).toEqual([{ refundId: "ref_2", status: "pending" }]);
     expect(await listRefunds("sk", "pay_1", reply(200, { has_more: false, data: [] }))).toEqual([]);
+  });
+  it("keeps only refunds of THIS payment: one of another payment, or without a payment id, never counts", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const mixed = {
+      data: [
+        { id: "ref_other", attributes: { status: "succeeded", payment_id: "pay_OTHER" } },
+        { id: "ref_none", attributes: { status: "succeeded" } },
+        { id: "ref_mine", attributes: { status: "pending", payment_id: "pay_1" } },
+      ],
+    };
+    expect(await listRefunds("sk", "pay_1", reply(200, mixed))).toEqual([{ refundId: "ref_mine", status: "pending" }]);
+    expect(await listRefunds("sk", "pay_2", reply(200, mixed))).toEqual([]);
   });
   it("an answer with no list, or an error answer, is thrown with PayMongo's code", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});

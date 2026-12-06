@@ -101,18 +101,22 @@ export const isUnknownPayment = (err: unknown): boolean => err instanceof PayMon
 // A refund PayMongo already has for a payment, as the list gives it.
 export type ExistingRefund = { refundId: string; status: string };
 
-// The refunds PayMongo has for one payment (GET /v1/refunds, data.attributes.payment_id; the default page of 10 is plenty for
-// full refunds). Items without an id or status are left out. The outline of the answer (key names and types only) is logged:
-// the shape comes from the docs' example and is confirmed by the first real refund.
+// The refunds PayMongo has for one payment (GET /v1/refunds?payment_id=...; the default page of 10 is plenty for full
+// refunds). The docs name the filter data.attributes.payment_id, but the real API refuses that ("data attribute is not
+// allowed to be used as a filter", Dec 6) and accepts plain payment_id. Only items for THIS payment with an id and a status
+// are kept, so a filter PayMongo ignored could never make another payment's refund count. The outline of the answer (key
+// names and types only) is logged.
 export const listRefunds = async (secretKey: string, paymongoPaymentId: string, fetchImpl: typeof fetch = fetch): Promise<ExistingRefund[]> => {
-  const res = await request(secretKey, fetchImpl, `/v1/refunds?data.attributes.payment_id=${encodeURIComponent(paymongoPaymentId)}`);
+  const res = await request(secretKey, fetchImpl, `/v1/refunds?payment_id=${encodeURIComponent(paymongoPaymentId)}`);
   const payload = await readJson(res);
   if (!res.ok) throw new PayMongoError(`PayMongo refused the refund list (${res.status}): ${errorSummary(payload)}`, firstCode(payload));
   console.log("refund list outline", describeShape(payload));
   const data = (payload as { data?: unknown } | null)?.data;
   if (!Array.isArray(data)) throw new PayMongoError("PayMongo answered the refund list without a list");
-  return data.flatMap((item: { id?: unknown; attributes?: { status?: unknown } } | null) =>
-    typeof item?.id === "string" && typeof item.attributes?.status === "string" ? [{ refundId: item.id, status: item.attributes.status }] : []
+  return data.flatMap((item: { id?: unknown; attributes?: { status?: unknown; payment_id?: unknown } } | null) =>
+    typeof item?.id === "string" && typeof item.attributes?.status === "string" && item.attributes.payment_id === paymongoPaymentId
+      ? [{ refundId: item.id, status: item.attributes.status }]
+      : []
   );
 };
 
