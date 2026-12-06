@@ -45,8 +45,9 @@ resource "aws_iam_role_policy" "process_refund" {
       {
         # Base table. GetItem: the payment, and the event's title (or for a fee the org's name, 12e) for the student's note. UpdateItem + ConditionCheckItem:
         # claim and record the refund (the finalize transaction updates the payment, the ticket and the tier). PutItem: the
-        # fourth item of that transaction, the student's "refund sent" note (Step 10b). Query: re-read the tiers for the
-        # sold-out badge.
+        # fourth item of that transaction, the student's "refund sent" note (Step 10b). 12k: GetItem the student's name; the
+        # same transaction Puts the org's ledger line (ORGMONEY#) and UpdateItems its TOTALS. Query: re-read the tiers for
+        # the sold-out badge.
         Effect = "Allow"
         Action = [
           "dynamodb:GetItem",

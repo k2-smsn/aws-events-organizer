@@ -33,10 +33,11 @@ resource "aws_iam_role_policy" "paymongo_webhook" {
     Version = "2012-10-17"
     Statement = [
       {
-        # Base table. GetItem: the payment, and the event's title for the student's note. UpdateItem + ConditionCheckItem:
-        # the items of the confirm transaction (payment, ticket, tier, event check) and the "needs refund" flag. PutItem:
-        # the fifth item of that transaction, the student's inbox note (Step 10a). Query: re-read the tiers for the
-        # sold-out badge (UpdateItem also writes the badge).
+        # Base table. GetItem: the payment, and the event's title for the student's note (and the student's name for the
+        # org's ledger, 12k). UpdateItem + ConditionCheckItem: the items of the confirm transaction (payment, ticket, tier,
+        # event check) and the "needs refund" flag. PutItem: the fifth item of that transaction, the student's inbox note
+        # (Step 10a). 12k: the same transactions Put the org's ledger line (ORGMONEY#) and UpdateItem its TOTALS. Query:
+        # re-read the tiers for the sold-out badge (UpdateItem also writes the badge).
         Effect = "Allow"
         Action = [
           "dynamodb:GetItem",

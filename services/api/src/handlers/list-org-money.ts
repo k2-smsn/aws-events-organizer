@@ -1,0 +1,47 @@
+import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { getCaller, type ApiEvent } from "../lib/auth";
+import { ddb, TABLE } from "../lib/db";
+import { badCursorResponse, isBadCursor } from "../lib/event-view";
+import { json } from "../lib/http";
+import { moneyTotalsKey } from "../lib/keys";
+import { moneyLinesQuery, toMoneyLine, toTotals } from "../lib/money-ledger";
+import { requireOrgAccess } from "../lib/org-access";
+import { encodeCursor, parseListQuery } from "../lib/paging";
+import { PERMISSIONS } from "../lib/permissions";
+
+// A cursor holds the table key of the last line read.
+const CURSOR_ATTRS = ["PK", "SK"];
+
+// GET /orgs/{orgId}/money: the org's money ledger (12k): the totals (in, out, net) and the lines, newest first: each ticket sale
+// or membership fee that came in, each refund that went out, with the cause. For OFFICERS only: the Director or anyone holding
+// a role with at least one permission (asking for "any of them" is exactly that). The global admin gets no shortcut, like the
+// activity log. A read, so allowed while the org is inactive.
+// ?limit (1-50, default 20) and ?cursor (the nextCursor of the previous page) page through the lines; the totals come every time.
+export const handler = async (event: ApiEvent) => {
+  const { userId } = getCaller(event);
+  const orgId = event.pathParameters?.orgId;
+  if (!orgId) return json(400, { error: "orgId is required" });
+
+  const access = await requireOrgAccess(orgId, userId, PERMISSIONS, { whileInactive: true });
+  if (!access.ok) return access.response;
+
+  const parsed = parseListQuery(event.queryStringParameters, CURSOR_ATTRS);
+  if (!parsed.ok) return json(400, { error: parsed.error });
+  const { limit, cursor } = parsed.query;
+
+  try {
+    const [totals, page] = await Promise.all([
+      ddb.send(new GetCommand({ TableName: TABLE, Key: moneyTotalsKey(orgId), ConsistentRead: true })),
+      ddb.send(new QueryCommand(moneyLinesQuery({ orgId, limit, ...(cursor && { startKey: cursor }) }))),
+    ]);
+    return json(200, {
+      totals: toTotals(totals.Item),
+      lines: (page.Items ?? []).map(toMoneyLine),
+      nextCursor: page.LastEvaluatedKey ? encodeCursor(page.LastEvaluatedKey) : null,
+    });
+  } catch (err) {
+    // A cursor that belongs to another partition (or was edited) is refused by DynamoDB itself.
+    if (isBadCursor(err)) return badCursorResponse();
+    throw err;
+  }
+};
