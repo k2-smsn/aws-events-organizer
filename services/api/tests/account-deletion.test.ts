@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   DELETED_NAME,
-  MEMBER_DELETE_ITEM,
   memberDeleteItems,
   membershipRefusal,
   parseEmailParam,
@@ -76,22 +75,22 @@ describe("membershipRefusal", () => {
   const fee = { paymentId: "p1", purpose: "membership", status: "paid", amountCents: 10000, refundableUntil: FUTURE };
 
   it("an approved Director refuses", () => {
-    expect(membershipRefusal({ status: "approved", roleId: DIRECTOR_ROLE_ID }, undefined, "Chess Club", NOW)).toBe(
+    expect(membershipRefusal({ status: "approved", roleId: DIRECTOR_ROLE_ID }, undefined, NOW)?.("Chess Club")).toBe(
       "The account is the Director of Chess Club. The admin must set another Director first."
     );
   });
 
   it("a fee that can still be refunded refuses, with the amount", () => {
-    expect(membershipRefusal({ status: "approved", lastPaymentId: "p1" }, fee, "Chess Club", NOW)).toBe(
+    expect(membershipRefusal({ status: "approved", lastPaymentId: "p1" }, fee, NOW)?.("Chess Club")).toBe(
       "The membership fee of PHP 100.00 for Chess Club can still be refunded. Refund it first, or wait until its refund window ends."
     );
   });
 
   it("no refusal: a plain member, a fee past its window or already being refunded, any other status", () => {
-    expect(membershipRefusal({ status: "approved" }, undefined, "C", NOW)).toBeNull();
-    expect(membershipRefusal({ status: "approved", lastPaymentId: "p1" }, { ...fee, refundableUntil: PAST }, "C", NOW)).toBeNull();
-    expect(membershipRefusal({ status: "approved", lastPaymentId: "p1", refundRequestedAt: PAST }, fee, "C", NOW)).toBeNull();
-    for (const status of ["pending", "rejected", "removed"]) expect(membershipRefusal({ status, lastPaymentId: "p1" }, fee, "C", NOW)).toBeNull();
+    expect(membershipRefusal({ status: "approved" }, undefined, NOW)).toBeNull();
+    expect(membershipRefusal({ status: "approved", lastPaymentId: "p1" }, { ...fee, refundableUntil: PAST }, NOW)).toBeNull();
+    expect(membershipRefusal({ status: "approved", lastPaymentId: "p1", refundRequestedAt: PAST }, fee, NOW)).toBeNull();
+    for (const status of ["pending", "rejected", "removed"]) expect(membershipRefusal({ status, lastPaymentId: "p1" }, fee, NOW)).toBeNull();
   });
 });
 
@@ -131,11 +130,11 @@ describe("memberDeleteItems", () => {
   it("deletes the membership (same status, not the Director, no refund asked) with its org's log entry", () => {
     const items = memberDeleteItems({ member: { orgId: "o1", userId: "ana", name: "Ana Reyes", status: "approved", roleId: "r1" }, actor, now: NOW });
     expect(items).toHaveLength(2);
-    const del = items[MEMBER_DELETE_ITEM.member].Delete!;
+    const del = items[0].Delete!;
     expect(del.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#ana" });
     expect(del.ConditionExpression).toBe("#status = :status AND (attribute_not_exists(#roleId) OR #roleId <> :director) AND attribute_not_exists(#requested)");
     expect(del.ExpressionAttributeValues).toEqual({ ":status": "approved", ":director": DIRECTOR_ROLE_ID });
-    const log = items[MEMBER_DELETE_ITEM.log].Put!.Item as Item;
+    const log = items[1].Put!.Item as Item;
     expect(log).toMatchObject({ orgId: "o1", action: "member.account_deleted", actorId: "ana", actorName: "Ana Reyes", userId: "ana", targetName: "Ana Reyes", details: { memberStatus: "approved", roleId: "r1" } });
     expect(String(log.PK)).toBe("ORGLOG#o1");
   });

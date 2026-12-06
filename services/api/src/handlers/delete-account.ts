@@ -127,10 +127,9 @@ const deleteAccount = async (target: Target, actor: (profile: Item | undefined) 
   for (const member of liveMembers) {
     const feeId = member.status === "approved" && typeof member.lastPaymentId === "string" ? member.lastPaymentId : undefined;
     const fee = feeId ? await getItem(paymentKey(feeId)) : undefined;
-    if (membershipRefusal(member, fee, "the org", now) === null) continue;
+    const refusal = membershipRefusal(member, fee, now);
     // Only a refusal needs the org's name (best effort).
-    const orgName = (await readOrgName(member.orgId as string)) ?? "an org";
-    reasons.push(membershipRefusal(member, fee, orgName, now)!);
+    if (refusal) reasons.push(refusal((await readOrgName(member.orgId as string)) ?? "an org"));
   }
   for (const payment of payments) {
     const reason = paymentRefusal(payment);
