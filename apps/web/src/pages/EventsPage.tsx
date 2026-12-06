@@ -1,7 +1,8 @@
+import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { useEvents } from "../api/queries";
 import { EventCardLink } from "../components/EventCardLink";
-import { ErrorBox, PastToggle, secondaryButton, Spinner } from "../components/ui";
+import { Button, Card, EmptyState, ErrorBox, LoadMore, PageHeader, PastToggle, Skeleton } from "../components/ui";
 import { errorMessage } from "../lib/format";
 
 // The list of published events: upcoming (soonest first) or past (latest first), 12 at a time.
@@ -12,21 +13,32 @@ export const EventsPage = () => {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Events</h1>
-        <PastToggle past={past} onChange={setPast} />
-      </div>
+      <PageHeader title="Events" subtitle="What is on at the orgs on campus." actions={<PastToggle past={past} onChange={setPast} />} />
 
-      {isPending && <Spinner />}
+      {isPending && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[0, 1].map((i) => (
+            <Card key={i}>
+              <Skeleton lines={4} label="Loading events..." />
+            </Card>
+          ))}
+        </div>
+      )}
       {error && (
         <div className="space-y-3">
           <ErrorBox>{errorMessage(error)}</ErrorBox>
-          <button type="button" className={secondaryButton} onClick={() => void refetch()}>
+          <Button variant="secondary" onClick={() => void refetch()}>
             Try again
-          </button>
+          </Button>
         </div>
       )}
-      {data && events.length === 0 && !hasNextPage && <p className="py-10 text-center text-sm text-ink-muted">{past ? "No past events." : "No upcoming events yet."}</p>}
+      {data && events.length === 0 && !hasNextPage && (
+        <Card>
+          <EmptyState icon={<CalendarDays className="h-6 w-6" aria-hidden="true" />} title={past ? "No past events" : "No upcoming events yet"}>
+            {past ? "Events that have ended show up here." : "When an org publishes an event, it shows up here."}
+          </EmptyState>
+        </Card>
+      )}
       {events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {events.map((event) => (
@@ -34,14 +46,7 @@ export const EventsPage = () => {
           ))}
         </div>
       )}
-      {/* A page can come back shorter than the limit (hidden events are dropped), so "Load more" depends on the cursor only. */}
-      {hasNextPage && (
-        <div className="mt-6 text-center">
-          <button type="button" className={secondaryButton} disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-            {isFetchingNextPage ? "Loading..." : "Load more"}
-          </button>
-        </div>
-      )}
+      <LoadMore hasNextPage={hasNextPage} loading={isFetchingNextPage} onLoad={() => void fetchNextPage()} />
     </div>
   );
 };

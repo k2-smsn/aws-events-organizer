@@ -21,6 +21,14 @@ export const ErrorBox = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+// A short message about what just happened (back from paying, a hold, a refund on its way). Green = done, amber = wait or
+// take care. role="status": a screen reader says it without moving focus.
+export const Notice = ({ tone, children }: { tone: "success" | "warning"; children: ReactNode }) => (
+  <div className={`rounded-lg border p-4 text-sm text-ink ${tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10"}`} role="status">
+    {children}
+  </div>
+);
+
 // What a page shows when a list is empty: a short title, one line saying why, and where to go next.
 export const EmptyState = ({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) => (
   <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">

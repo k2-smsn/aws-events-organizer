@@ -1,4 +1,5 @@
 import type { PaymentRow, PaymentRowStatus } from "../api/types";
+import { formatPhp } from "./format";
 
 // The payment history page (12e): what each row says and the question before a fee refund. Pure rules, tested in
 // tests/payments.test.ts.
@@ -15,9 +16,6 @@ export const paymentTitle = (row: Pick<PaymentRow, "kind" | "title">): string =>
   return row.title ? `${what}: ${row.title}` : what;
 };
 
-// Money in a message reads "PHP 250.00".
-export const formatPhp = (cents: number): string => `PHP ${(cents / 100).toFixed(2)}`;
-
-// The question before a member takes their fee back.
+// The text of the box that asks before a member takes their fee back (title "Refund your membership fee?").
 export const feeRefundConfirmText = (row: Pick<PaymentRow, "amountCents" | "title">): string =>
   `Refund your membership fee of ${formatPhp(row.amountCents)}${row.title ? ` for ${row.title}` : ""}? Your membership ends at once (member prices stop), and the money goes back to the payment method you used. It can take a few days to arrive.`;

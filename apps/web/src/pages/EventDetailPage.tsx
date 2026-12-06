@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { ArrowLeft, CalendarDays, Clock, MapPin, Pencil } from "lucide-react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useCancelTicket, useClaimTicket, useStartCheckout } from "../api/mutations";
@@ -9,11 +10,11 @@ import { HoldCountdown } from "../components/HoldCountdown";
 import { RecallPanel } from "../components/RecallPanel";
 import { RefundNote } from "../components/RefundNote";
 import { TicketQr } from "../components/TicketQr";
-import { Badge, ErrorBox, primaryButton, secondaryButton, Spinner } from "../components/ui";
+import { Badge, Button, Card, ConfirmDialog, ErrorBox, Notice, Skeleton } from "../components/ui";
 import { canRecall } from "../lib/event-form";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
 import { membershipFor } from "../lib/orgs";
-import { cancelConfirmText, cancelLabel, checkoutNotice, checkoutReturn, hasQrCode, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
+import { cancelDialog, cancelLabel, checkoutNotice, checkoutReturn, hasQrCode, isActiveTicket, payLabel, tierAction } from "../lib/tickets";
 
 const priceText = (tier: Tier): string => {
   if (tier.priceCents === null) return "Not available to you";
@@ -29,6 +30,17 @@ const availabilityText = (tier: Tier): string => {
   if (tier.available === 0) return "None free right now (some are on hold, check back soon)";
   return `${tier.available} of ${tier.capacity} left`;
 };
+
+// One line of the When/Where box: an icon, a small label and its value.
+const Fact = ({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) => (
+  <div className="flex gap-3">
+    <span className="mt-0.5 text-brand">{icon}</span>
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</dt>
+      <dd className="text-sm text-ink">{children}</dd>
+    </div>
+  </div>
+);
 
 // The viewer's own ticket for this event, with what they can do about it.
 const YourTicket = ({
@@ -52,54 +64,60 @@ const YourTicket = ({
 
   if (ticket.status === "held") {
     return (
-      <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
-        <p className="font-medium">You are holding a ticket ({tierName})</p>
-        <p className="text-sm">Amount due: {formatPrice(ticket.pricePaidCents)}</p>
-        <p className="text-sm">{ticket.holdExpiresAt && <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />}</p>
+      <Card className="space-y-3 border-warning/40">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="warning">Awaiting payment</Badge>
+          <p className="font-medium text-ink">{tierName}</p>
+        </div>
+        <p className="text-sm text-ink">Amount due: {formatPrice(ticket.pricePaidCents)}</p>
+        <p className="text-sm text-ink">{ticket.holdExpiresAt && <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />}</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={primaryButton} disabled={busy} onClick={onPay}>
-            {payLabel(ticket.pricePaidCents, paying)}
-          </button>
+          <Button busy={paying} busyLabel={payLabel(ticket.pricePaidCents, true)} disabled={busy} onClick={onPay}>
+            {payLabel(ticket.pricePaidCents, false)}
+          </Button>
           {ticket.canCancel && (
-            <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
+            <Button variant="secondary" disabled={busy} onClick={onCancel}>
               {cancelLabel(ticket)}
-            </button>
+            </Button>
           )}
         </div>
-      </div>
+      </Card>
     );
   }
 
   if (ticket.status === "confirmed") {
     return (
-      <div className="space-y-2 rounded-lg border border-success/40 bg-success/10 p-4">
-        <p className="font-medium">You have a ticket ({tierName})</p>
-        <p className="text-sm">{ticket.pricePaidCents === 0 ? "Free ticket" : `Paid ${formatPrice(ticket.pricePaidCents)}`}</p>
+      <Card className="space-y-3 border-success/40">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="success">Your ticket</Badge>
+          <p className="font-medium text-ink">{tierName}</p>
+          <p className="text-sm text-ink-muted">{ticket.pricePaidCents === 0 ? "Free ticket" : `Paid ${formatPrice(ticket.pricePaidCents)}`}</p>
+        </div>
         {ticket.checkedInAt && <p className="text-sm font-medium text-success">Checked in {formatDateTime(ticket.checkedInAt)}. Enjoy the event!</p>}
         {hasQrCode(ticket.status, event.status, ticket.checkedInAt) && <TicketQr eventId={event.eventId} />}
-        {ticket.canCancel && (
-          <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>
-            {cancelLabel(ticket)}
-          </button>
-        )}
         <RefundNote ticket={ticket} />
-      </div>
+        {ticket.canCancel && (
+          <Button variant="secondary" disabled={busy} onClick={onCancel}>
+            {cancelLabel(ticket)}
+          </Button>
+        )}
+      </Card>
     );
   }
 
   if (ticket.status === "refund_pending") {
     return (
-      <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
+      <Notice tone="warning">
         Your refund of {formatPrice(ticket.pricePaidCents)} for the {tierName} ticket is being processed. It can take a few days to reach you.
-      </div>
+      </Notice>
     );
   }
 
   // cancelled or refunded: a history note; a new ticket can be bought below
   return (
-    <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-muted">
+    <Card className="text-sm text-ink-muted">
       {ticket.status === "refunded" ? "Your ticket was refunded. The money can take a few days to reach you." : `Your ticket was cancelled${ticket.cancelledAt ? ` on ${formatDateTime(ticket.cancelledAt)}` : ""}.`}
-    </div>
+    </Card>
   );
 };
 
@@ -113,6 +131,7 @@ export const EventDetailPage = () => {
   const pay = useStartCheckout();
   const queryClient = useQueryClient();
   const memberships = useMyMemberships();
+  const [asking, setAsking] = useState(false);
 
   // The countdown reached 0: reload now, and once more shortly after in case this computer's clock runs ahead of the server's.
   const reload = useCallback(() => {
@@ -124,7 +143,7 @@ export const EventDetailPage = () => {
     setTimeout(run, 3000);
   }, [queryClient, eventId]);
 
-  if (isPending) return <Spinner />;
+  if (isPending) return <Skeleton lines={6} label="Loading event..." />;
   if (error) {
     const notFound = error instanceof ApiError && error.status === 404;
     return (
@@ -145,14 +164,15 @@ export const EventDetailPage = () => {
   const showRecall = canRecall(event, orgPermissions, now);
   const actionError = claim.error ?? cancel.error ?? pay.error;
   const notice = checkoutNotice(returned, event.myTicket);
+  const dialog = event.myTicket ? cancelDialog(event.myTicket) : null;
 
   // Only one action's error is shown at a time: starting an action clears the errors of the other two.
   const clearOthers = (current: { reset: () => void }) => [claim, cancel, pay].forEach((m) => m !== current && m.reset());
 
+  // The dialog stays open (busy) until the server answers; an error then shows above the tickets.
   const handleCancel = () => {
-    if (!event.myTicket || !window.confirm(cancelConfirmText(event.myTicket))) return;
     clearOthers(cancel);
-    cancel.mutate(eventId);
+    cancel.mutate(eventId, { onSettled: () => setAsking(false) });
   };
   // The server makes (or finds) the PayMongo page; the browser then leaves for it. A success return brings the student back here.
   const handlePay = () => {
@@ -166,12 +186,17 @@ export const EventDetailPage = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-4 text-sm font-medium">
-        <Link to="/" className="text-brand hover:underline">
-          &larr; All events
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm font-medium">
+        <Link to="/" className="inline-flex items-center gap-1 text-brand hover:underline">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          All events
         </Link>
         {event.canManage && (
-          <Link to={`/orgs/${encodeURIComponent(event.orgId)}/events/${encodeURIComponent(event.eventId)}/edit`} className="text-brand hover:underline">
+          <Link
+            to={`/orgs/${encodeURIComponent(event.orgId)}/events/${encodeURIComponent(event.eventId)}/edit`}
+            className="inline-flex items-center gap-1 text-brand hover:underline"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
             Manage event
           </Link>
         )}
@@ -185,7 +210,7 @@ export const EventDetailPage = () => {
         </ErrorBox>
       )}
 
-      {event.coverUrl && <img src={event.coverUrl} alt="" className="aspect-[3/1] w-full rounded-lg object-cover" />}
+      {event.coverUrl && <img src={event.coverUrl} alt="" className="aspect-[3/1] w-full rounded-xl object-cover" />}
 
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -193,66 +218,77 @@ export const EventDetailPage = () => {
           {event.soldOut && <Badge tone="danger">Sold out</Badge>}
           {started && event.status !== "recalled" && <Badge>Already started</Badge>}
         </div>
-        <h1 className="text-3xl font-semibold">{event.title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-ink">{event.title}</h1>
         <p className="mt-1 text-ink-muted">{event.orgName ?? "Unknown organization"}</p>
       </div>
 
-      <dl className="grid gap-4 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="font-medium text-ink-muted">Starts</dt>
-          <dd>{formatDateTime(event.startsAt)}</dd>
-        </div>
-        <div>
-          <dt className="font-medium text-ink-muted">Ends</dt>
-          <dd>{formatDateTime(event.endsAt)}</dd>
-        </div>
-        <div>
-          <dt className="font-medium text-ink-muted">Where</dt>
-          <dd>{event.location}</dd>
-        </div>
-      </dl>
+      <Card>
+        <dl className="grid gap-4 sm:grid-cols-3">
+          <Fact icon={<CalendarDays className="h-5 w-5" aria-hidden="true" />} label="Starts">
+            {formatDateTime(event.startsAt)}
+          </Fact>
+          <Fact icon={<Clock className="h-5 w-5" aria-hidden="true" />} label="Ends">
+            {formatDateTime(event.endsAt)}
+          </Fact>
+          <Fact icon={<MapPin className="h-5 w-5" aria-hidden="true" />} label="Where">
+            {event.location}
+          </Fact>
+        </dl>
+      </Card>
 
-      {event.description && <p className="whitespace-pre-line text-ink">{event.description}</p>}
+      {event.description && <p className="whitespace-pre-line leading-relaxed text-ink">{event.description}</p>}
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Tickets</h2>
+        <h2 className="text-xl font-semibold text-ink">Tickets</h2>
         {actionError && <ErrorBox>{errorMessage(actionError)}</ErrorBox>}
-        {notice && (
-          <div
-            className={`rounded-lg border p-4 text-sm ${notice.tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10"}`}
-            role="status"
-          >
-            {notice.text}
-          </div>
-        )}
-        <YourTicket event={event} onCancel={handleCancel} onPay={handlePay} onExpired={reload} busy={busy} paying={pay.isPending} />
-        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-          {event.tiers.map((tier) => {
-            const action = tierAction(event, tier, now);
-            return (
-              <li key={tier.tierId} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium">{tier.name}</p>
-                  <p className="text-sm text-ink-muted">{availabilityText(tier)}</p>
-                </div>
-                <div className="flex flex-col gap-2 sm:items-end">
-                  <p className="text-sm font-medium text-brand">{priceText(tier)}</p>
-                  {action.kind === "buy" && (
-                    <button type="button" className={primaryButton} disabled={busy} onClick={() => handleClaim(tier.tierId)}>
-                      {claim.isPending && claim.variables?.tierId === tier.tierId ? "Working..." : action.label}
-                    </button>
-                  )}
-                  {action.kind === "yours" && event.myTicket && isActiveTicket(event.myTicket) && <Badge tone="success">Your ticket</Badge>}
-                  {action.kind === "none" && action.reason && <span className="text-sm text-ink-muted">{action.reason}</span>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        <YourTicket event={event} onCancel={() => setAsking(true)} onPay={handlePay} onExpired={reload} busy={busy} paying={pay.isPending} />
+        <Card flush>
+          <ul className="divide-y divide-line">
+            {event.tiers.map((tier) => {
+              const action = tierAction(event, tier, now);
+              return (
+                <li key={tier.tierId} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium text-ink">{tier.name}</p>
+                    <p className="text-sm text-ink-muted">{availabilityText(tier)}</p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:items-end">
+                    <p className="text-sm font-semibold text-brand">{priceText(tier)}</p>
+                    {action.kind === "buy" && (
+                      <Button busy={claim.isPending && claim.variables?.tierId === tier.tierId} busyLabel="Working..." disabled={busy} onClick={() => handleClaim(tier.tierId)}>
+                        {action.label}
+                      </Button>
+                    )}
+                    {action.kind === "yours" && event.myTicket && isActiveTicket(event.myTicket) && <Badge tone="success">Your ticket</Badge>}
+                    {action.kind === "none" && action.reason && <span className="text-sm text-ink-muted">{action.reason}</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
         <p className="text-sm text-ink-muted">{describeRefund(event.refundPolicy)}</p>
       </section>
 
       {showRecall && <RecallPanel event={event} />}
+
+      {event.myTicket && dialog && (
+        <ConfirmDialog
+          open={asking}
+          title={dialog.title}
+          confirmLabel={cancelLabel(event.myTicket)}
+          danger={dialog.danger}
+          busy={cancel.isPending}
+          onConfirm={handleCancel}
+          onClose={() => setAsking(false)}
+        >
+          <p>
+            <span className="font-medium text-ink">{event.title}</span>
+          </p>
+          <p className="mt-2">{dialog.body}</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 };
