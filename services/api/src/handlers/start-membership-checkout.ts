@@ -48,6 +48,7 @@ export const handler = async (event: ApiEvent) => {
         now,
       });
     },
+    limit: { userId, scope: { kind: "org", orgId } },
   });
   if ("response" in prepared) return prepared.response;
 
