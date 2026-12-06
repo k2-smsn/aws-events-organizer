@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageFileProblem, imageTypeProblem, MAX_IMAGE_BYTES, shrinkSize, shrinkType } from "../src/lib/images";
+import { imageFileProblem, imageTypeProblem, MAX_IMAGE_BYTES, removeImageConfirm, shrinkSize, shrinkType } from "../src/lib/images";
 
 describe("imageTypeProblem", () => {
   it("accepts PNG, JPEG and WebP", () => {
@@ -28,5 +28,13 @@ describe("shrinkType", () => {
   it("JPEG and WebP become JPEG", () => {
     expect(shrinkType("image/jpeg")).toBe("image/jpeg");
     expect(shrinkType("image/webp")).toBe("image/jpeg");
+  });
+});
+
+describe("removeImageConfirm", () => {
+  it("names the picture and never promises a new upload (a recalled event cannot get one)", () => {
+    expect(removeImageConfirm("cover")).toMatchObject({ title: "Remove the cover?", confirmLabel: "Remove cover", danger: true });
+    expect(removeImageConfirm("logo").title).toBe("Remove the logo?");
+    expect(removeImageConfirm("cover").body).not.toContain("upload");
   });
 });

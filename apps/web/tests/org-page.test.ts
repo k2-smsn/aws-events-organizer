@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionError, canRemoveMember, orgTabs, removeConfirmText, roleFormError, settingsChanges, settingsForm, tabOf } from "../src/lib/org-page";
+import { actionError, canRemoveMember, declineConfirm, deleteRoleConfirm, orgTabs, removeConfirm, roleFormError, settingsChanges, settingsForm, tabOf } from "../src/lib/org-page";
 
 const member = (permissions: string[], isDirector = false) => ({ status: "approved" as const, permissions, isDirector });
 
@@ -7,12 +7,19 @@ describe("orgTabs", () => {
   it("a visitor sees About and Events", () => expect(orgTabs(undefined)).toEqual(["about", "events"]));
   it("a pending applicant sees the same", () => expect(orgTabs({ status: "pending", permissions: [], isDirector: false })).toEqual(["about", "events"]));
   it("a plain member also sees the roster", () => expect(orgTabs(member([]))).toEqual(["about", "events", "members"]));
-  it("a reviewer gets Applications, a settings editor gets Settings", () => {
-    expect(orgTabs(member(["members.review"]))).toEqual(["about", "events", "members", "applications"]);
-    expect(orgTabs(member(["org.settings.edit"]))).toEqual(["about", "events", "members", "settings"]);
+  it("a reviewer gets Applications, a settings editor gets Settings (both officers: Money too)", () => {
+    expect(orgTabs(member(["members.review"]))).toEqual(["about", "events", "members", "applications", "money"]);
+    expect(orgTabs(member(["org.settings.edit"]))).toEqual(["about", "events", "members", "money", "settings"]);
   });
   it("the Director gets every tab", () =>
-    expect(orgTabs(member(["members.review", "org.settings.edit"], true))).toEqual(["about", "events", "members", "applications", "settings", "roles"]));
+    expect(orgTabs(member(["members.review", "logs.view", "org.settings.edit"], true))).toEqual(["about", "events", "members", "applications", "activity", "money", "settings", "roles"]));
+  it("logs.view gets Activity; any permission gets Money (officers only, like the API)", () => {
+    expect(orgTabs(member(["logs.view"]))).toEqual(["about", "events", "members", "activity", "money"]);
+    expect(orgTabs(member(["events.checkin"]))).toEqual(["about", "events", "members", "money"]);
+  });
+  it("a plain member gets neither Activity nor Money", () => expect(orgTabs(member([]))).not.toContain("money"));
+  it("a pending applicant with a stale permission list gets neither", () =>
+    expect(orgTabs({ status: "pending", permissions: ["logs.view"], isDirector: false })).toEqual(["about", "events"]));
 });
 
 describe("tabOf", () => {
@@ -92,8 +99,22 @@ describe("canRemoveMember (Step 12c, the same rule as the API)", () => {
 
 describe("confirm texts", () => {
   it("removing says what happens: access goes, a fee paid in the last 28 days is refunded (12e), tickets stay, may apply again", () => {
-    expect(removeConfirmText("Ana Reyes")).toBe(
-      "Remove Ana Reyes from the org? They lose member access at once. If they paid the membership fee in the last 28 days, it is refunded to them in full; tickets they already have stay. They can apply again.",
-    );
+    expect(removeConfirm("Ana Reyes")).toEqual({
+      title: "Remove Ana Reyes?",
+      body: "Ana Reyes loses member access at once. If they paid the membership fee in the last 28 days, it is refunded to them in full; tickets they already have stay. They can apply again.",
+      confirmLabel: "Remove Ana Reyes",
+      danger: true,
+    });
+  });
+  it("declining names the person on the button and says they may apply again", () => {
+    const t = declineConfirm("Ella");
+    expect(t.confirmLabel).toBe("Decline Ella");
+    expect(t.body).toContain("apply again");
+    expect(t.danger).toBe(true);
+  });
+  it("deleting a role says a held role cannot be deleted (the API refuses)", () => {
+    const t = deleteRoleConfirm("Treasurer");
+    expect(t.title).toBe("Delete the role Treasurer?");
+    expect(t.body).toContain("no member holds it");
   });
 });

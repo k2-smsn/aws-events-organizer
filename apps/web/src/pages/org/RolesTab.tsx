@@ -2,20 +2,22 @@ import { useState, type FormEvent } from "react";
 import { useDeleteRole, useSaveRole } from "../../api/mutations";
 import { useRoles } from "../../api/queries";
 import type { PermissionInfo, Role } from "../../api/types";
-import { Badge, dangerButton, ErrorBox, Field, inputClass, primaryButton, secondaryButton, Spinner } from "../../components/ui";
+import { AskDialog, Badge, Button, Card, EmptyState, ErrorBox, Field, inputClass, Skeleton } from "../../components/ui";
 import { errorMessage } from "../../lib/format";
-import { actionError, roleFormError } from "../../lib/org-page";
+import { actionError, deleteRoleConfirm, roleFormError } from "../../lib/org-page";
 
 // The Director's roles: a title plus permissions. A changed role applies to everyone holding it at once.
 export const RolesTab = ({ orgId }: { orgId: string }) => {
   const roles = useRoles(orgId);
   const remove = useDeleteRole(orgId);
   const [editing, setEditing] = useState<string | null>(null); // a roleId, "new", or nothing
+  const [deleting, setDeleting] = useState<Role | null>(null);
 
-  if (roles.isPending) return <Spinner />;
+  if (roles.isPending) return <Skeleton lines={4} />;
   if (roles.error) return <ErrorBox>{errorMessage(roles.error)}</ErrorBox>;
   const { availablePermissions } = roles.data;
   const label = (id: string) => availablePermissions.find((p) => p.id === id)?.label ?? id;
+  const text = deleting ? deleteRoleConfirm(deleting.title) : null;
 
   return (
     <div className="space-y-3">
@@ -24,11 +26,13 @@ export const RolesTab = ({ orgId }: { orgId: string }) => {
       {editing === "new" ? (
         <RoleForm orgId={orgId} role={null} permissions={availablePermissions} onDone={() => setEditing(null)} />
       ) : (
-        <button type="button" className={primaryButton} onClick={() => setEditing("new")}>
-          New role
-        </button>
+        <Button onClick={() => setEditing("new")}>New role</Button>
       )}
-      {roles.data.roles.length === 0 && <p className="py-4 text-center text-sm text-ink-muted">No custom roles yet.</p>}
+      {roles.data.roles.length === 0 && editing !== "new" && (
+        <Card>
+          <EmptyState title="No custom roles yet">A role gives a member some of the Director&apos;s permissions, for example to check people in.</EmptyState>
+        </Card>
+      )}
       <ul className="space-y-3">
         {roles.data.roles.map((role) =>
           editing === role.roleId ? (
@@ -36,34 +40,38 @@ export const RolesTab = ({ orgId }: { orgId: string }) => {
               <RoleForm orgId={orgId} role={role} permissions={availablePermissions} onDone={() => setEditing(null)} />
             </li>
           ) : (
-            <li key={role.roleId} className="flex flex-wrap items-start gap-3 rounded-lg border border-line bg-surface p-4">
-              <div className="min-w-0 flex-1 space-y-2">
-                <p className="font-medium text-ink">{role.title}</p>
-                <div className="flex flex-wrap gap-1">
-                  {role.permissions.map((p) => (
-                    <Badge key={p} tone="brand">
-                      {label(p)}
-                    </Badge>
-                  ))}
+            <li key={role.roleId}>
+              <Card className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="font-medium text-ink">{role.title}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {role.permissions.map((p) => (
+                      <Badge key={p} tone="brand">
+                        {label(p)}
+                      </Badge>
+                    ))}
+                  </div>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <button type="button" className={secondaryButton} onClick={() => setEditing(role.roleId)}>
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className={dangerButton}
-                  disabled={remove.isPending && remove.variables === role.roleId}
-                  onClick={() => window.confirm(`Delete the role "${role.title}"?`) && remove.mutate(role.roleId)}
-                >
-                  Delete
-                </button>
-              </div>
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => setEditing(role.roleId)}>
+                    Edit
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      remove.reset();
+                      setDeleting(role);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </Card>
             </li>
           )
         )}
       </ul>
+      <AskDialog text={text} busy={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting.roleId, { onSettled: () => setDeleting(null) })} onClose={() => setDeleting(null)} />
     </div>
   );
 };
@@ -86,31 +94,33 @@ const RoleForm = ({ orgId, role, permissions, onDone }: FormProps) => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-brand/40 bg-surface p-4">
-      <Field label="Title">
-        <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder="e.g. Treasurer" />
-      </Field>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-ink-muted">Permissions</legend>
-        {permissions.map((p) => (
-          <label key={p.id} className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} />
-            <span>
-              <span className="font-medium text-ink">{p.label}</span>
-              <span className="block text-ink-muted">{p.description}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      {(problem || save.error) && <ErrorBox>{problem ?? actionError(save.error)}</ErrorBox>}
-      <div className="flex gap-2">
-        <button type="submit" className={primaryButton} disabled={save.isPending}>
-          {save.isPending ? "Saving..." : role ? "Save role" : "Create role"}
-        </button>
-        <button type="button" className={secondaryButton} onClick={onDone}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    <Card>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Title">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder="e.g. Treasurer" />
+        </Field>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-ink">Permissions</legend>
+          {permissions.map((p) => (
+            <label key={p.id} className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1 accent-brand" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} />
+              <span>
+                <span className="font-medium text-ink">{p.label}</span>
+                <span className="block text-ink-muted">{p.description}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {(problem || save.error) && <ErrorBox>{problem ?? actionError(save.error)}</ErrorBox>}
+        <div className="flex gap-2">
+          <Button type="submit" busy={save.isPending} busyLabel="Saving...">
+            {role ? "Save role" : "Create role"}
+          </Button>
+          <Button variant="secondary" onClick={onDone}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 };

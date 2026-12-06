@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import type { ConfirmText } from "../../lib/format";
 import { Button } from "./buttons";
 
 // Asks before something that cannot be undone, and says what will happen (the browser's confirm() can only say "OK").
@@ -59,3 +60,10 @@ export const ConfirmDialog = ({
     </dialog>
   );
 };
+
+// A ConfirmDialog filled from a tested text rule (src/lib returns a ConfirmText); null = closed.
+export const AskDialog = ({ text, busy, onConfirm, onClose }: { text: ConfirmText | null; busy: boolean; onConfirm: () => void; onClose: () => void }) => (
+  <ConfirmDialog open={text !== null} title={text?.title ?? ""} confirmLabel={text?.confirmLabel ?? ""} danger={text?.danger} busy={busy} onConfirm={onConfirm} onClose={onClose}>
+    <p>{text?.body}</p>
+  </ConfirmDialog>
+);

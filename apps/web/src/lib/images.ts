@@ -1,3 +1,5 @@
+import type { ConfirmText } from "./format";
+
 // ---- Image files picked for upload (org logo, event cover) ----
 // The API checks the real file by its content; this only stops an obvious mistake and shrinks big phone photos before
 // anything is sent (the upload form allows at most 2 MB).
@@ -8,7 +10,15 @@ export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const COVER_MAX_SIDE = 2000;
 export const LOGO_MAX_SIDE = 1024;
 
-export const imageTypeProblem = (type: string): string | null => (IMAGE_TYPES.includes(type) ? null : "Choose a PNG, JPEG or WebP image.");
+// No promise of a new upload: a recalled event may lose its cover but not get a new one.
+export const removeImageConfirm = (what: "logo" | "cover"): ConfirmText => ({
+  title: `Remove the ${what}?`,
+  body: `The ${what} is deleted for good. Some visitors may still see the old picture for a little while.`,
+  confirmLabel: `Remove ${what}`,
+  danger: true,
+});
+
+export const imageTypeProblem =(type: string): string | null => (IMAGE_TYPES.includes(type) ? null : "Choose a PNG, JPEG or WebP image.");
 
 // The final check before sending (after any shrinking).
 export const imageFileProblem = (file: { type: string; size: number }): string | null => {

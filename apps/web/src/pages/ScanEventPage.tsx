@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { useCheckIn } from "../api/mutations";
 import { useEvent } from "../api/queries";
 import { CodeScanner } from "../components/CodeScanner";
-import { ErrorBox, inputClass, primaryButton, secondaryButton, Spinner } from "../components/ui";
+import { Button, ErrorBox, inputClass, Notice, PageHeader, Skeleton } from "../components/ui";
 import { errorMessage, formatDateTime } from "../lib/format";
 import { isOpenForCheckIn, isRepeatScan, type ScanOutcome } from "../lib/scan";
 import { useNow } from "../lib/useNow";
@@ -46,17 +46,16 @@ export const ScanEventPage = () => {
 
   return (
     <div className="space-y-4">
-      <Link to="/scan" className="text-sm text-brand hover:underline">
-        Change event
+      <Link to="/scan" className="text-sm font-medium text-brand hover:underline">
+        &larr; Change event
       </Link>
-      {event.isPending && <Spinner />}
+      {event.isPending && <Skeleton lines={2} />}
       {event.error && <ErrorBox>{errorMessage(event.error)}</ErrorBox>}
       {event.data && (
-        <div>
-          <h1 className="text-2xl font-semibold">{event.data.title}</h1>
-          <p className="text-sm text-ink-muted">{formatDateTime(event.data.startsAt)}</p>
-          {!isOpenForCheckIn(event.data, now) && <p className="mt-2 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">Check-in is not open for this event right now.</p>}
-        </div>
+        <>
+          <PageHeader title={event.data.title} subtitle={formatDateTime(event.data.startsAt)} />
+          {!isOpenForCheckIn(event.data, now) && <Notice tone="warning">Check-in is not open for this event right now.</Notice>}
+        </>
       )}
 
       <div className="relative min-h-[16rem] max-w-md">
@@ -83,13 +82,13 @@ export const ScanEventPage = () => {
         )}
       </div>
 
-      <details className="max-w-md rounded-md border border-line bg-surface p-3">
+      <details className="max-w-md rounded-xl border border-line bg-surface p-4 shadow-sm">
         <summary className="cursor-pointer text-sm font-medium text-ink-muted">Paste a code instead</summary>
         <div className="mt-3 space-y-2">
           <textarea className={inputClass} rows={3} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="v1...." />
-          <button type="button" className={pasted.trim() ? primaryButton : secondaryButton} disabled={phase !== "scanning" || !pasted.trim()} onClick={() => void submit(pasted.trim())}>
+          <Button variant={pasted.trim() ? "primary" : "secondary"} disabled={phase !== "scanning" || !pasted.trim()} onClick={() => void submit(pasted.trim())}>
             Check in
-          </button>
+          </Button>
         </div>
       </details>
     </div>

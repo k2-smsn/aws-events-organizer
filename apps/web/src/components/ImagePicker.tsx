@@ -1,9 +1,9 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { useState, type ChangeEvent } from "react";
 import { useImageChange } from "../api/mutations";
-import { imageTypeProblem } from "../lib/images";
+import { imageTypeProblem, removeImageConfirm } from "../lib/images";
 import { actionError } from "../lib/org-page";
-import { dangerButton, ErrorBox, secondaryButton } from "./ui";
+import { AskDialog, Button, ErrorBox, secondaryButton } from "./ui";
 
 type Props = {
   base: string; // the image's API path: /orgs/{orgId}/logo or /orgs/{orgId}/events/{eventId}/cover
@@ -13,13 +13,15 @@ type Props = {
   previewClass: string; // size and shape of the preview
   canUpload?: boolean; // false: the image may only be removed (a recalled event's cover)
   maxSide: number; // a bigger picture is shrunk to this many pixels on its longest side before upload
+  what: "logo" | "cover"; // named in the Remove dialog
 };
 
 // Shows the current image with Choose and Remove. A chosen file is checked here first (its type), then shrunk if big and
-// uploaded.
-export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload = true, maxSide }: Props) => {
+// uploaded. Remove asks first; the dialog stays open (busy) until the server answers.
+export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload = true, maxSide, what }: Props) => {
   const change = useImageChange(base, refresh, maxSide);
   const [problem, setProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -40,18 +42,32 @@ export const ImagePicker = ({ base, url, refresh, hint, previewClass, canUpload 
       <div className="flex flex-wrap gap-2">
         {canUpload && (
           <label className={`${secondaryButton} cursor-pointer ${change.isPending ? "pointer-events-none opacity-50" : ""}`}>
-            {change.isPending ? "Saving..." : url ? "Change image" : "Choose image"}
+            {change.isPending && !asking ? "Saving..." : url ? "Change image" : "Choose image"}
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={pick} disabled={change.isPending} />
           </label>
         )}
         {url && (
-          <button type="button" className={dangerButton} disabled={change.isPending} onClick={() => window.confirm("Remove this image?") && change.mutate(null)}>
+          <Button
+            variant="danger"
+            disabled={change.isPending}
+            onClick={() => {
+              change.reset();
+              setProblem(null);
+              setAsking(true);
+            }}
+          >
             Remove
-          </button>
+          </Button>
         )}
       </div>
       <p className="text-xs text-ink-muted">{hint}</p>
       {(problem || change.error) && <ErrorBox>{problem ?? actionError(change.error)}</ErrorBox>}
+      <AskDialog
+        text={asking ? removeImageConfirm(what) : null}
+        busy={change.isPending}
+        onConfirm={() => change.mutate(null, { onSettled: () => setAsking(false) })}
+        onClose={() => setAsking(false)}
+      />
     </div>
   );
 };

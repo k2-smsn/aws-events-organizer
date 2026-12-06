@@ -1,30 +1,35 @@
 import type { MemberRow, Membership, Org } from "../api/types";
-import { errorMessage } from "./format";
+import { errorMessage, type ConfirmText } from "./format";
 import { parsePesos } from "./money";
 import { fromPhInput, toPhInput } from "./ph-time";
 
 // ---- The org page: which tabs a viewer gets ----
 // Hiding a tab is only for comfort: the API checks the permission on every request.
 
-export type OrgTab = "about" | "events" | "members" | "applications" | "settings" | "roles";
+export type OrgTab = "about" | "events" | "members" | "applications" | "activity" | "money" | "settings" | "roles";
 
 export const TAB_LABELS: Record<OrgTab, string> = {
   about: "About",
   events: "Events",
   members: "Members",
   applications: "Applications",
+  activity: "Activity",
+  money: "Money",
   settings: "Settings",
   roles: "Roles",
 };
 
 type Viewer = Pick<Membership, "status" | "permissions" | "isDirector">;
 
-// Everyone: About and Events. Approved members: the roster. Then one tab per permission; Roles is the Director's alone.
+// Everyone: About and Events. Approved members: the roster. Then one tab per permission; Money for every officer (any
+// permission, the same rule as the API's list-org-money); Roles is the Director's alone (who holds every permission).
 export const orgTabs = (m: Viewer | undefined): OrgTab[] => {
   const tabs: OrgTab[] = ["about", "events"];
   if (m?.status !== "approved") return tabs;
   tabs.push("members");
   if (m.permissions.includes("members.review")) tabs.push("applications");
+  if (m.permissions.includes("logs.view")) tabs.push("activity");
+  if (m.permissions.length > 0) tabs.push("money");
   if (m.permissions.includes("org.settings.edit")) tabs.push("settings");
   if (m.isDirector) tabs.push("roles");
   return tabs;
@@ -43,8 +48,27 @@ export const canRemoveMember = (m: Pick<MemberRow, "roleId" | "status">, viewer:
   return m.roleId ? viewer.isDirector : viewer.canReview;
 };
 
-export const removeConfirmText = (name: string): string =>
-  `Remove ${name} from the org? They lose member access at once. If they paid the membership fee in the last 28 days, it is refunded to them in full; tickets they already have stay. They can apply again.`;
+export const removeConfirm = (name: string): ConfirmText => ({
+  title: `Remove ${name}?`,
+  body: `${name} loses member access at once. If they paid the membership fee in the last 28 days, it is refunded to them in full; tickets they already have stay. They can apply again.`,
+  confirmLabel: `Remove ${name}`,
+  danger: true,
+});
+
+export const declineConfirm = (name: string): ConfirmText => ({
+  title: `Decline ${name}?`,
+  body: `${name} gets a note that the application was declined. They can apply again later.`,
+  confirmLabel: `Decline ${name}`,
+  danger: true,
+});
+
+// The API refuses while a member holds the role, so the text says so instead of promising a deletion.
+export const deleteRoleConfirm = (title: string): ConfirmText => ({
+  title: `Delete the role ${title}?`,
+  body: "A role can be deleted only while no member holds it: take it away from them on the Members tab first.",
+  confirmLabel: "Delete role",
+  danger: true,
+});
 
 // The text shown when an officer action fails. A 403 means the officer's permissions changed since the page loaded (the
 // page then reloads them, so the tab or button goes away).

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useCreateEvent } from "../api/mutations";
 import type { Visibility } from "../api/types";
-import { ErrorBox, primaryButton, secondaryButton } from "../components/ui";
+import { Button, ErrorBox, PageHeader, Section } from "../components/ui";
 import { createEventBody, detailsFormOf, MAX_TIERS, newTierForm, type DetailsForm, type TierForm } from "../lib/event-form";
 import { actionError } from "../lib/org-page";
 import { DetailsFields, TierFields, VisibilitySelect } from "./event-edit/fields";
@@ -29,37 +29,38 @@ export const EventCreatePage = () => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form onSubmit={submit} className="space-y-4">
       <Link to={`/orgs/${encodeURIComponent(orgId)}?tab=events`} className="text-sm font-medium text-brand hover:underline">
         &larr; Back to the organization
       </Link>
-      <h1 className="text-2xl font-semibold">New event</h1>
-      <section className="space-y-4 rounded-lg border border-line bg-surface p-4">
-        <DetailsFields form={details} onChange={setDetails} />
-        <VisibilitySelect value={visibility} onChange={setVisibility} />
-      </section>
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Tiers</h2>
+      <PageHeader title="New event" subtitle="Saved as a draft: only event managers see it until you publish it." />
+      <Section title="Details">
+        <div className="space-y-4">
+          <DetailsFields form={details} onChange={setDetails} />
+          <VisibilitySelect value={visibility} onChange={setVisibility} />
+        </div>
+      </Section>
+      <Section title="Tiers">
         {tiers.map((tier, i) => (
-          <div key={i} className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <div key={i} className="space-y-3 rounded-lg border border-line p-3">
             <TierFields form={tier} onChange={setTier(i)} visibility={visibility} />
             {tiers.length > 1 && (
-              <button type="button" className={secondaryButton} onClick={() => setTiers((list) => list.filter((_, j) => j !== i))}>
+              <Button variant="secondary" onClick={() => setTiers((list) => list.filter((_, j) => j !== i))}>
                 Remove this tier
-              </button>
+              </Button>
             )}
           </div>
         ))}
         {tiers.length < MAX_TIERS && (
-          <button type="button" className={secondaryButton} onClick={() => setTiers((list) => [...list, newTierForm()])}>
+          <Button variant="secondary" onClick={() => setTiers((list) => [...list, newTierForm()])}>
             Add a tier
-          </button>
+          </Button>
         )}
-      </section>
+      </Section>
       {(problem || create.error) && <ErrorBox>{problem ?? actionError(create.error)}</ErrorBox>}
-      <button type="submit" className={primaryButton} disabled={create.isPending}>
-        {create.isPending ? "Saving..." : "Save as draft"}
-      </button>
+      <Button type="submit" busy={create.isPending} busyLabel="Saving...">
+        Save as draft
+      </Button>
     </form>
   );
 };
