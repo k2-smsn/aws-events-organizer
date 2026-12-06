@@ -16,3 +16,4 @@ dist/
 *.csv
 # Saved Terraform plans: only useful between plan and apply, and they hold a snapshot of state values
 tfplan*
+*.tfplan
