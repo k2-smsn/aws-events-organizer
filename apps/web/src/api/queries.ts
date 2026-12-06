@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, InboxPage, Me, MemberList, MembershipList, MemberStatus, OrgEventList, OrgList, PaymentList, RoleList, TicketCode, TicketList } from "./types";
+import type { EventCard, EventDetail, EventList, InboxPage, LogPage, Me, MemberList, MembershipList, MemberStatus, MoneyPage, OrgEventList, OrgList, PaymentList, RoleList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -160,3 +160,33 @@ export const useRoles = (orgId: string, enabled = true) =>
 
 // GET /me: the caller's id and global groups. Groups change only when an admin edits Cognito, so this is kept for long.
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => apiFetch<Me>("/me"), staleTime: 10 * 60_000 });
+
+// GET /orgs/{orgId}/logs (logs.view), newest first, 20 at a time. Always asked again when the tab opens (staleTime 0), so an
+// action taken a moment ago is there.
+export const useOrgLogs = (orgId: string) =>
+  useInfiniteQuery({
+    queryKey: ["org-logs", orgId],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (pageParam) query.set("cursor", pageParam);
+      return apiFetch<LogPage>(`/orgs/${encodeURIComponent(orgId)}/logs?${query.toString()}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    staleTime: 0,
+  });
+
+// GET /orgs/{orgId}/money (officers), lines newest first, 20 at a time. The totals come with every page: the first page's
+// are shown. staleTime 0 like the log.
+export const useOrgMoney = (orgId: string) =>
+  useInfiniteQuery({
+    queryKey: ["org-money", orgId],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (pageParam) query.set("cursor", pageParam);
+      return apiFetch<MoneyPage>(`/orgs/${encodeURIComponent(orgId)}/money?${query.toString()}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    staleTime: 0,
+  });

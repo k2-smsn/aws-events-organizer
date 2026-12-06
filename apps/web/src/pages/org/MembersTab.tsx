@@ -1,9 +1,11 @@
+import { Users } from "lucide-react";
+import { useState } from "react";
 import { useRemoveMember, useSetMemberRole } from "../../api/mutations";
 import { useOrgMembers, useRoles } from "../../api/queries";
 import type { MemberRow, Role } from "../../api/types";
-import { Badge, ErrorBox, inputClass, secondaryButton, Spinner } from "../../components/ui";
+import { AskDialog, Badge, Button, Card, EmptyState, ErrorBox, inputClass, Skeleton } from "../../components/ui";
 import { errorMessage, formatDateTime } from "../../lib/format";
-import { actionError, canRemoveMember, removeConfirmText } from "../../lib/org-page";
+import { actionError, canRemoveMember, removeConfirm } from "../../lib/org-page";
 
 type Props = { orgId: string; canReview: boolean; isDirector: boolean };
 
@@ -16,8 +18,9 @@ export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
   const roles = useRoles(orgId, isDirector);
   const setRole = useSetMemberRole(orgId);
   const remove = useRemoveMember(orgId);
+  const [removing, setRemoving] = useState<MemberRow | null>(null);
 
-  if (members.isPending || (isDirector && roles.isPending)) return <Spinner />;
+  if (members.isPending || (isDirector && roles.isPending)) return <Skeleton lines={4} />;
   if (members.error) return <ErrorBox>{errorMessage(members.error)}</ErrorBox>;
   const list = members.data.members;
   const actionFailed = setRole.error ?? remove.error;
@@ -26,34 +29,41 @@ export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
     setRole.reset();
     remove.reset();
   };
+  const text = removing ? removeConfirm(removing.name) : null;
 
   return (
     <div className="space-y-3">
       {actionFailed && <ErrorBox>{actionError(actionFailed)}</ErrorBox>}
-      {list.length === 0 && <p className="py-6 text-center text-sm text-ink-muted">No members yet.</p>}
-      <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-        {list.map((m) => (
-          <MemberItem
-            key={m.userId}
-            member={m}
-            roles={isDirector ? (roles.data?.roles ?? []) : null}
-            busy={
-              (setRole.isPending && setRole.variables?.userId === m.userId) ||
-              (remove.isPending && remove.variables === m.userId)
-            }
-            canRemove={canRemoveMember(m, { canReview, isDirector })}
-            onRole={(roleId) => {
-              resetAll();
-              setRole.mutate({ userId: m.userId, roleId });
-            }}
-            onRemove={() => {
-              if (!window.confirm(removeConfirmText(m.name))) return;
-              resetAll();
-              remove.mutate(m.userId);
-            }}
-          />
-        ))}
-      </ul>
+      {list.length === 0 ? (
+        <Card>
+          <EmptyState icon={<Users className="h-6 w-6" />} title="No members yet">
+            Approved applicants show here.
+          </EmptyState>
+        </Card>
+      ) : (
+        <Card flush>
+          <ul className="divide-y divide-line">
+            {list.map((m) => (
+              <MemberItem
+                key={m.userId}
+                member={m}
+                roles={isDirector ? (roles.data?.roles ?? []) : null}
+                busy={(setRole.isPending && setRole.variables?.userId === m.userId) || (remove.isPending && remove.variables === m.userId)}
+                canRemove={canRemoveMember(m, { canReview, isDirector })}
+                onRole={(roleId) => {
+                  resetAll();
+                  setRole.mutate({ userId: m.userId, roleId });
+                }}
+                onRemove={() => {
+                  resetAll();
+                  setRemoving(m);
+                }}
+              />
+            ))}
+          </ul>
+        </Card>
+      )}
+      <AskDialog text={text} busy={remove.isPending} onConfirm={() => removing && remove.mutate(removing.userId, { onSettled: () => setRemoving(null) })} onClose={() => setRemoving(null)} />
     </div>
   );
 };
@@ -77,7 +87,7 @@ const MemberItem = ({ member: m, roles, busy, canRemove, onRole, onRemove }: Ite
           {m.roleTitle && <Badge tone="brand">{m.roleTitle}</Badge>}
           {m.refundRequested && <Badge tone="warning">Fee refund requested</Badge>}
         </p>
-        {m.email && <p className="text-sm text-ink-muted">{m.email}</p>}
+        {m.email && <p className="break-all text-sm text-ink-muted">{m.email}</p>}
         {m.expiresAt && <p className="text-xs text-ink-muted">Membership paid up until {formatDateTime(m.expiresAt)}</p>}
       </div>
       {roles && !isTheDirector && (
@@ -97,9 +107,9 @@ const MemberItem = ({ member: m, roles, busy, canRemove, onRole, onRemove }: Ite
         </select>
       )}
       {canRemove && (
-        <button type="button" className={secondaryButton} disabled={busy} onClick={onRemove}>
+        <Button variant="danger" disabled={busy} onClick={onRemove}>
           Remove
-        </button>
+        </Button>
       )}
     </li>
   );

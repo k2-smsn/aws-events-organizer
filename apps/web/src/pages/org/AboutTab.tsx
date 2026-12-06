@@ -1,6 +1,6 @@
 import { useApply, useRenewMembership, useStartMembershipCheckout } from "../../api/mutations";
 import type { Membership, Org } from "../../api/types";
-import { ErrorBox, primaryButton } from "../../components/ui";
+import { Button, Card, ErrorBox } from "../../components/ui";
 import { errorMessage } from "../../lib/format";
 import { applyLabel, applyState, feeText, isInactive, mayApply, membershipFeeNote, payFeeLabel, renewLabel, windowText } from "../../lib/orgs";
 
@@ -20,16 +20,14 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
   const error = apply.error ?? pay.error ?? renew.error;
 
   return (
-    <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
-      {org.description ? <p className="whitespace-pre-line text-sm text-ink-muted">{org.description}</p> : <p className="text-sm text-ink-muted">No description yet.</p>}
+    <Card className="space-y-3">
+      {org.description ? <p className="whitespace-pre-line text-sm text-ink">{org.description}</p> : <p className="text-sm text-ink-muted">No description yet.</p>}
       {fee && <p className="text-sm text-ink-muted">{fee}</p>}
       {note && <p className="text-sm text-ink-muted">{note}</p>}
       {feeNote && <p className="text-sm text-ink-muted">{feeNote}</p>}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {canApply && (
-        <button
-          type="button"
-          className={primaryButton}
+        <Button
           disabled={apply.isPending}
           onClick={() => {
             pay.reset();
@@ -38,12 +36,10 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
           }}
         >
           {applyLabel(membership, apply.isPending)}
-        </button>
+        </Button>
       )}
       {payLabel && (
-        <button
-          type="button"
-          className={primaryButton}
+        <Button
           disabled={pay.isPending}
           // The server makes (or finds) the PayMongo page; the browser leaves for it and comes back to /orgs.
           onClick={() => {
@@ -53,12 +49,10 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
           }}
         >
           {payLabel}
-        </button>
+        </Button>
       )}
       {renewText && (
-        <button
-          type="button"
-          className={primaryButton}
+        <Button
           disabled={renew.isPending}
           onClick={() => {
             apply.reset();
@@ -67,8 +61,8 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
           }}
         >
           {renewText}
-        </button>
+        </Button>
       )}
-    </div>
+    </Card>
   );
 };

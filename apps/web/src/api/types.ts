@@ -228,3 +228,32 @@ export type RoleList = { roles: Role[]; availablePermissions: PermissionInfo[] }
 
 // GET /me: who the token belongs to, and the global groups ("admin" sees the admin page).
 export type Me = { userId: string; groups: string[] };
+
+// GET /orgs/{orgId}/logs (logs.view, 12b): the org's activity log, newest first. text = the API's sentence; changes = each
+// edited field before and after; details = what a creation or one-off action was made with. Money is already "PHP 150.00".
+export type LogValue = string | number | boolean | null;
+export type LogRow = {
+  id: string;
+  at: string;
+  action: string;
+  text: string;
+  actorId: string;
+  actorName: string | null;
+  changes: { field: string; from: LogValue; to: LogValue }[];
+  details: Record<string, LogValue>;
+};
+export type LogPage = { entries: LogRow[]; nextCursor: string | null };
+
+// GET /orgs/{orgId}/money (officers, 12k): the org's money totals and its lines, newest first.
+export type MoneyLine = {
+  id: string;
+  at: string;
+  flow: "in" | "out" | "reversed";
+  amountCents: number;
+  purpose: "ticket" | "membership";
+  userName: string | null;
+  eventId: string | null;
+  eventTitle: string | null;
+  reason: string | null;
+};
+export type MoneyPage = { totals: { inCents: number; outCents: number; netCents: number }; lines: MoneyLine[]; nextCursor: string | null };

@@ -1,22 +1,30 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useEventChange } from "../../api/mutations";
 import type { EventDetail, Tier, Visibility } from "../../api/types";
-import { Badge, dangerButton, ErrorBox, primaryButton, secondaryButton } from "../../components/ui";
-import { detailsChanges, detailsFormOf, MAX_TIERS, newTierForm, priceFormOf, tierBody, visibilityBody, type DetailsForm, type PriceForm, type TierForm } from "../../lib/event-form";
-import { formatPrice } from "../../lib/format";
+import { AskDialog, Badge, Button, ErrorBox, Section } from "../../components/ui";
+import {
+  deleteDraftConfirm,
+  deleteTierConfirm,
+  detailsChanges,
+  detailsFormOf,
+  MAX_TIERS,
+  newTierForm,
+  priceFormOf,
+  publishConfirm,
+  tierBody,
+  unpublishConfirm,
+  visibilityBody,
+  type DetailsForm,
+  type PriceForm,
+  type TierForm,
+} from "../../lib/event-form";
+import { formatPrice, type ConfirmText } from "../../lib/format";
 import { actionError } from "../../lib/org-page";
 import { formatPh } from "../../lib/ph-time";
 import { DetailsFields, PriceFields, TierFields, VisibilitySelect } from "./fields";
 
 type Props = { event: EventDetail };
-
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
-    <h2 className="text-lg font-semibold">{title}</h2>
-    {children}
-  </section>
-);
 
 // ---- Details: everything on a draft, only the description once published ----
 export const DetailsSection = ({ event }: Props) => {
@@ -39,9 +47,9 @@ export const DetailsSection = ({ event }: Props) => {
         {published && <p className="text-sm text-ink-muted">A published event can change only its description.</p>}
         <DetailsFields form={form} onChange={setForm} onlyDescription={published} />
         {(problem || change.error) && <ErrorBox>{problem ?? actionError(change.error)}</ErrorBox>}
-        <button type="submit" className={primaryButton} disabled={change.isPending}>
-          {change.isPending ? "Saving..." : "Save"}
-        </button>
+        <Button type="submit" busy={change.isPending} busyLabel="Saving...">
+          Save
+        </Button>
       </form>
     </Section>
   );
@@ -61,6 +69,8 @@ export const TiersSection = ({ event }: Props) => {
   const [editing, setEditing] = useState<string | null>(null); // a tierId, "new", or nothing
   const [form, setForm] = useState<TierForm>(() => newTierForm());
   const [problem, setProblem] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Tier | null>(null);
+  const text = deleting ? deleteTierConfirm(deleting.name) : null;
 
   const open = (key: string, start: TierForm) => {
     change.reset();
@@ -76,23 +86,23 @@ export const TiersSection = ({ event }: Props) => {
     const request = editing === "new" ? { method: "POST" as const, path: "/tiers" } : { method: "PUT" as const, path: `/tiers/${encodeURIComponent(editing ?? "")}` };
     change.mutate({ ...request, body: body.value }, { onSuccess: () => setEditing(null) });
   };
-  const remove = (tier: Tier) => {
-    if (!window.confirm(`Delete the tier "${tier.name}"?`)) return;
+  const remove = () => {
+    if (!deleting) return;
     setEditing(null);
-    change.mutate({ method: "DELETE", path: `/tiers/${encodeURIComponent(tier.tierId)}` });
+    change.mutate({ method: "DELETE", path: `/tiers/${encodeURIComponent(deleting.tierId)}` }, { onSettled: () => setDeleting(null) });
   };
 
   const editor = (
-    <form onSubmit={save} className="space-y-3 rounded-md border border-brand/40 p-3">
+    <form onSubmit={save} className="space-y-3 rounded-lg border border-brand/40 p-3">
       <TierFields form={form} onChange={setForm} visibility={event.visibility} />
       {problem && <ErrorBox>{problem}</ErrorBox>}
       <div className="flex gap-2">
-        <button type="submit" className={primaryButton} disabled={change.isPending}>
-          {change.isPending ? "Saving..." : "Save tier"}
-        </button>
-        <button type="button" className={secondaryButton} onClick={() => setEditing(null)}>
+        <Button type="submit" busy={change.isPending} busyLabel="Saving...">
+          Save tier
+        </Button>
+        <Button variant="secondary" onClick={() => setEditing(null)}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -105,25 +115,31 @@ export const TiersSection = ({ event }: Props) => {
           editing === tier.tierId ? (
             <li key={tier.tierId}>{editor}</li>
           ) : (
-            <li key={tier.tierId} className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3">
+            <li key={tier.tierId} className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3">
               <div className="min-w-0 flex-1 text-sm">
                 <p className="font-medium text-ink">
                   {tier.name} <span className="font-normal text-ink-muted">&middot; capacity {tier.capacity}</span>
                 </p>
                 <p className="text-ink-muted">{priceSummary(tier, event.visibility)}</p>
               </div>
-              <button
-                type="button"
-                className={secondaryButton}
+              <Button
+                variant="secondary"
                 disabled={change.isPending}
                 onClick={() => open(tier.tierId, { name: tier.name, capacity: String(tier.capacity), ...priceFormOf(tier.prices) })}
               >
                 Edit
-              </button>
+              </Button>
               {event.tiers.length > 1 && (
-                <button type="button" className={dangerButton} disabled={change.isPending} onClick={() => remove(tier)}>
+                <Button
+                  variant="danger"
+                  disabled={change.isPending}
+                  onClick={() => {
+                    change.reset();
+                    setDeleting(tier);
+                  }}
+                >
                   Delete
-                </button>
+                </Button>
               )}
             </li>
           )
@@ -132,10 +148,11 @@ export const TiersSection = ({ event }: Props) => {
       {editing === "new"
         ? editor
         : event.tiers.length < MAX_TIERS && (
-            <button type="button" className={secondaryButton} disabled={change.isPending} onClick={() => open("new", newTierForm())}>
+            <Button variant="secondary" disabled={change.isPending} onClick={() => open("new", newTierForm())}>
               Add a tier
-            </button>
+            </Button>
           )}
+      <AskDialog text={text} busy={change.isPending} onConfirm={remove} onClose={() => setDeleting(null)} />
     </Section>
   );
 };
@@ -162,27 +179,27 @@ export const VisibilitySection = ({ event }: Props) => {
   return (
     <Section title="Who can buy tickets">
       {!open ? (
-        <button type="button" className={secondaryButton} onClick={() => setOpen(true)}>
+        <Button variant="secondary" onClick={() => setOpen(true)}>
           Change who can buy
-        </button>
+        </Button>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <VisibilitySelect value={visibility} onChange={setVisibility} />
           <p className="text-sm text-ink-muted">Every tier needs the prices that this choice uses.</p>
           {event.tiers.map((t) => (
-            <div key={t.tierId} className="space-y-2 rounded-md border border-line p-3">
-              <p className="text-sm font-medium">{t.name}</p>
+            <div key={t.tierId} className="space-y-2 rounded-lg border border-line p-3">
+              <p className="text-sm font-medium text-ink">{t.name}</p>
               <PriceFields form={forms[t.tierId]} onChange={(f) => setForms((all) => ({ ...all, [t.tierId]: f }))} visibility={visibility} />
             </div>
           ))}
           {(problem || change.error) && <ErrorBox>{problem ?? actionError(change.error)}</ErrorBox>}
           <div className="flex gap-2">
-            <button type="submit" className={primaryButton} disabled={change.isPending}>
-              {change.isPending ? "Saving..." : "Save"}
-            </button>
-            <button type="button" className={secondaryButton} onClick={() => setOpen(false)}>
+            <Button type="submit" busy={change.isPending} busyLabel="Saving...">
+              Save
+            </Button>
+            <Button variant="secondary" onClick={() => setOpen(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -191,9 +208,12 @@ export const VisibilitySection = ({ event }: Props) => {
 };
 
 // ---- Publish, unpublish, delete; or what happened to a recalled event ----
+type StatusAsk = "publish" | "unpublish" | "delete";
+
 export const StatusSection = ({ event }: Props) => {
   const change = useEventChange(event.orgId, event.eventId);
   const navigate = useNavigate();
+  const [asking, setAsking] = useState<StatusAsk | null>(null);
   const orgEvents = `/orgs/${encodeURIComponent(event.orgId)}?tab=events`;
 
   if (event.status === "recalled") {
@@ -216,7 +236,22 @@ export const StatusSection = ({ event }: Props) => {
     );
   }
 
-  const setStatus = (status: "published" | "draft") => change.mutate({ method: "PUT", path: "/status", body: { status } });
+  const texts: Record<StatusAsk, ConfirmText> = {
+    publish: publishConfirm(event.title),
+    unpublish: unpublishConfirm(event.title),
+    delete: deleteDraftConfirm(event.title),
+  };
+  const ask = (what: StatusAsk) => {
+    change.reset();
+    setAsking(what);
+  };
+  // The dialog stays open (busy) until the server answers. A deleted draft leaves the page.
+  const confirm = () => {
+    const close = { onSettled: () => setAsking(null) };
+    if (asking === "delete") change.mutate({ method: "DELETE" }, { onSuccess: () => navigate(orgEvents, { replace: true }), ...close });
+    else if (asking) change.mutate({ method: "PUT", path: "/status", body: { status: asking === "publish" ? "published" : "draft" } }, close);
+  };
+
   return (
     <Section title={event.status === "draft" ? "Publish" : "Published"}>
       {event.status === "draft" ? (
@@ -225,35 +260,27 @@ export const StatusSection = ({ event }: Props) => {
             A draft is visible only to event managers. Once published, students can buy tickets, and tiers, prices and who can buy can no longer change.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={primaryButton}
-              disabled={change.isPending}
-              onClick={() => window.confirm("Publish this event? Students can then see it and get tickets.") && setStatus("published")}
-            >
+            <Button disabled={change.isPending} onClick={() => ask("publish")}>
               Publish
-            </button>
-            <button
-              type="button"
-              className={dangerButton}
-              disabled={change.isPending}
-              onClick={() =>
-                window.confirm("Delete this draft for good?") && change.mutate({ method: "DELETE" }, { onSuccess: () => navigate(orgEvents, { replace: true }) })
-              }
-            >
+            </Button>
+            <Button variant="danger" disabled={change.isPending} onClick={() => ask("delete")}>
               Delete draft
-            </button>
+            </Button>
           </div>
         </>
       ) : (
         <>
           <p className="text-sm text-ink-muted">An event can go back to draft only while nobody has a ticket for it. To call it off after that, recall it from the event page.</p>
-          <button type="button" className={secondaryButton} disabled={change.isPending} onClick={() => window.confirm("Move this event back to draft?") && setStatus("draft")}>
-            Unpublish
-          </button>
+          <div>
+            <Button variant="secondary" disabled={change.isPending} onClick={() => ask("unpublish")}>
+              Unpublish
+            </Button>
+          </div>
         </>
       )}
       {change.error && <ErrorBox>{actionError(change.error)}</ErrorBox>}
+      <AskDialog text={asking ? texts[asking] : null} busy={change.isPending} onConfirm={confirm} onClose={() => setAsking(null)} />
     </Section>
   );
 };
+

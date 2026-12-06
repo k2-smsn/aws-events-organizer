@@ -27,6 +27,10 @@ export const describeRefund = (policy: RefundPolicy | undefined): string => {
   return `Refundable until ${policy.days} ${policy.days === 1 ? "day" : "days"} before the event`;
 };
 
+// What a ConfirmDialog says: its title, one paragraph on what will happen, and the button that does it (named after the
+// action, never "OK"). danger = red button, for something that cannot be undone.
+export type ConfirmText = { title: string; body: string; confirmLabel: string; danger: boolean };
+
 // The text of any thrown value, for showing in the UI.
 export const errorMessage = (err: unknown, fallback = "Something went wrong. Please try again."): string =>
   err instanceof Error && err.message ? err.message : fallback;

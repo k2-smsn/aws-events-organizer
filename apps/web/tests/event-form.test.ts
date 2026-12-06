@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   canRecall,
+  deleteDraftConfirm,
+  deleteTierConfirm,
+  publishConfirm,
+  recallConfirm,
+  unpublishConfirm,
   createEventBody,
   detailsBody,
   detailsChanges,
@@ -162,5 +167,21 @@ describe("recall", () => {
     expect(canRecall({ status: "published", startsAt: "2026-12-01T00:00:00.000Z" }, ["events.recall"], now)).toBe(false);
     expect(canRecall({ status: "draft", startsAt: "2027-02-01T00:00:00.000Z" }, ["events.recall"], now)).toBe(false);
     expect(canRecall({ status: "published", startsAt: "2027-02-01T00:00:00.000Z" }, ["events.manage"], now)).toBe(false);
+  });
+});
+
+describe("confirm texts", () => {
+  it("recall repeats the trimmed reason ticket holders will read, red button named for the action", () => {
+    const t = recallConfirm("Open Lab", "  The room flooded.  ");
+    expect(t.title).toBe("Recall Open Lab for good?");
+    expect(t.body).toContain('Ticket holders read: "The room flooded."');
+    expect(t).toMatchObject({ confirmLabel: "Recall for good", danger: true });
+  });
+  it("publish and unpublish are not red; delete draft and delete tier are", () => {
+    expect(publishConfirm("Open Lab")).toMatchObject({ title: "Publish Open Lab?", confirmLabel: "Publish", danger: false });
+    expect(unpublishConfirm("Open Lab")).toMatchObject({ confirmLabel: "Move to draft", danger: false });
+    expect(unpublishConfirm("Open Lab").body).toContain("only while nobody has a ticket");
+    expect(deleteDraftConfirm("Open Lab")).toMatchObject({ title: "Delete Open Lab?", confirmLabel: "Delete draft", danger: true });
+    expect(deleteTierConfirm("VIP")).toMatchObject({ title: "Delete the tier VIP?", confirmLabel: "Delete tier", danger: true });
   });
 });

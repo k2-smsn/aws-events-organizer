@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 // A row of joined buttons where exactly one is chosen (Upcoming / Past, an application filter, light or dark...).
 // A label may be an icon: then give ariaLabels so a screen reader still says what each one is.
@@ -36,20 +36,34 @@ export const PastToggle = ({ past, onChange }: { past: boolean; onChange: (past:
   <Segmented options={["upcoming", "past"]} labels={{ upcoming: "Upcoming", past: "Past" }} value={past ? "past" : "upcoming"} onChange={(v) => onChange(v === "past")} />
 );
 
-// A row of tabs. The active one is underlined.
-export const Tabs = <T extends string>({ tabs, labels, active, onChange }: { tabs: T[]; labels: Record<T, string>; active: T; onChange: (tab: T) => void }) => (
-  <div className="flex gap-1 overflow-x-auto border-b border-line" role="tablist">
-    {tabs.map((tab) => (
-      <button
-        key={tab}
-        type="button"
-        role="tab"
-        aria-selected={tab === active}
-        onClick={() => onChange(tab)}
-        className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === active ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink"}`}
-      >
-        {labels[tab]}
-      </button>
-    ))}
-  </div>
-);
+// A row of tabs. The active one is underlined. On a phone the row scrolls sideways, and the active tab is scrolled into view
+// (one opened from an address like ?tab=money would otherwise sit off screen). overflow-y-hidden: the underline's -1px
+// margin would otherwise give the row a vertical scrollbar.
+export const Tabs = <T extends string>({ tabs, labels, active, onChange }: { tabs: T[]; labels: Record<T, string>; active: T; onChange: (tab: T) => void }) => {
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = activeRef.current;
+    const row = el?.parentElement;
+    if (!el || !row) return;
+    // Scroll only the row, never the page.
+    if (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = el.offsetLeft - 16;
+  }, [active]);
+
+  return (
+    <div className="relative flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none]" role="tablist">
+      {tabs.map((tab) => (
+        <button
+          key={tab}
+          ref={tab === active ? activeRef : undefined}
+          type="button"
+          role="tab"
+          aria-selected={tab === active}
+          onClick={() => onChange(tab)}
+          className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === active ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink"}`}
+        >
+          {labels[tab]}
+        </button>
+      ))}
+    </div>
+  );
+};

@@ -2,14 +2,16 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { useMyMemberships, useOrgs } from "../api/queries";
 import { MembershipBadges } from "../components/MembershipBadges";
 import { OrgLogo } from "../components/OrgLogo";
-import { ErrorBox, Spinner, Tabs } from "../components/ui";
+import { Card, EmptyState, ErrorBox, Skeleton, Tabs } from "../components/ui";
 import { errorMessage } from "../lib/format";
 import { orgTabs, tabOf, TAB_LABELS } from "../lib/org-page";
 import { inactiveText, isInactive, membershipFor } from "../lib/orgs";
 import { AboutTab } from "./org/AboutTab";
+import { ActivityTab } from "./org/ActivityTab";
 import { ApplicationsTab } from "./org/ApplicationsTab";
 import { EventsTab } from "./org/EventsTab";
 import { MembersTab } from "./org/MembersTab";
+import { MoneyTab } from "./org/MoneyTab";
 import { RolesTab } from "./org/RolesTab";
 import { SettingsTab } from "./org/SettingsTab";
 
@@ -22,18 +24,24 @@ export const OrgPage = () => {
   const orgs = useOrgs();
   const memberships = useMyMemberships();
 
-  if (orgs.isPending || memberships.isPending) return <Spinner />;
+  if (orgs.isPending || memberships.isPending) return <Skeleton lines={4} />;
   if (orgs.error || memberships.error) return <ErrorBox>{errorMessage(orgs.error ?? memberships.error)}</ErrorBox>;
 
   const org = orgs.data.orgs.find((o) => o.orgId === orgId);
   if (!org) {
     return (
-      <div className="space-y-3 py-10 text-center">
-        <p className="text-ink-muted">This organization does not exist or is not open yet.</p>
-        <Link to="/orgs" className="text-sm font-medium text-brand hover:underline">
-          All organizations
-        </Link>
-      </div>
+      <Card>
+        <EmptyState
+          title="Organization not found"
+          action={
+            <Link to="/orgs" className="text-sm font-medium text-brand hover:underline">
+              All organizations
+            </Link>
+          }
+        >
+          It does not exist or is not open yet.
+        </EmptyState>
+      </Card>
     );
   }
 
@@ -47,7 +55,7 @@ export const OrgPage = () => {
       <div className="flex items-center gap-4">
         <OrgLogo org={org} size="h-16 w-16" />
         <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-semibold">{org.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{org.name}</h1>
           <MembershipBadges membership={membership} />
         </div>
       </div>
@@ -63,6 +71,8 @@ export const OrgPage = () => {
         <MembersTab orgId={org.orgId} canReview={permissions.includes("members.review")} isDirector={membership?.isDirector === true} />
       )}
       {tab === "applications" && <ApplicationsTab orgId={org.orgId} />}
+      {tab === "activity" && <ActivityTab orgId={org.orgId} />}
+      {tab === "money" && <MoneyTab orgId={org.orgId} />}
       {tab === "settings" && <SettingsTab org={org} />}
       {tab === "roles" && <RolesTab orgId={org.orgId} />}
     </div>

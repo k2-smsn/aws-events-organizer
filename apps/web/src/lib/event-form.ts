@@ -1,4 +1,5 @@
 import type { EventDetail, RefundPolicy, TierPrices, Visibility } from "../api/types";
+import type { ConfirmText } from "./format";
 import { parsePesos, pesosInput } from "./money";
 import { fromPhInput, toPhInput } from "./ph-time";
 
@@ -200,6 +201,44 @@ export const recallReasonError = (reason: string): string | null => {
   if (r.length < 5 || r.length > 500) return "The reason must be 5 to 500 characters. Ticket holders will read it.";
   return null;
 };
+
+// The recall dialog repeats the reason, because that is exactly what every ticket holder will read.
+export const recallConfirm = (title: string, reason: string): ConfirmText => ({
+  title: `Recall ${title} for good?`,
+  body: `This cannot be undone. The event comes off sale, holds are released, free tickets cancelled and paid tickets refunded in full. Ticket holders read: "${reason.trim()}"`,
+  confirmLabel: "Recall for good",
+  danger: true,
+});
+
+// ---- Publish, unpublish, delete (the editor's status section) ----
+
+export const publishConfirm = (title: string): ConfirmText => ({
+  title: `Publish ${title}?`,
+  body: "Students can then see it and get tickets. Its tiers, prices and who can buy can no longer change; the description and the cover still can.",
+  confirmLabel: "Publish",
+  danger: false,
+});
+
+export const unpublishConfirm = (title: string): ConfirmText => ({
+  title: `Move ${title} back to draft?`,
+  body: "It leaves the events list and only event managers see it. This works only while nobody has a ticket for it.",
+  confirmLabel: "Move to draft",
+  danger: false,
+});
+
+export const deleteDraftConfirm = (title: string): ConfirmText => ({
+  title: `Delete ${title}?`,
+  body: "The draft, its tiers and its cover image are deleted for good.",
+  confirmLabel: "Delete draft",
+  danger: true,
+});
+
+export const deleteTierConfirm = (name: string): ConfirmText => ({
+  title: `Delete the tier ${name}?`,
+  body: "The tier and its prices are removed from this draft.",
+  confirmLabel: "Delete tier",
+  danger: true,
+});
 
 // A recall is possible while the event is published and has not started (the API decides).
 export const canRecall = (event: Pick<EventDetail, "status" | "startsAt">, permissions: string[], nowMs: number): boolean =>

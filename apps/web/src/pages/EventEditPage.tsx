@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useEvent } from "../api/queries";
 import { ImagePicker } from "../components/ImagePicker";
-import { Badge, ErrorBox, Spinner } from "../components/ui";
+import { Badge, ErrorBox, Section, Skeleton } from "../components/ui";
 import { errorMessage } from "../lib/format";
 import { COVER_MAX_SIDE } from "../lib/images";
 import { DetailsSection, StatusSection, TiersSection, VisibilitySection } from "./event-edit/sections";
@@ -16,7 +16,7 @@ export const EventEditPage = () => {
   const { orgId = "", eventId = "" } = useParams();
   const query = useEvent(eventId);
 
-  if (query.isPending) return <Spinner />;
+  if (query.isPending) return <Skeleton lines={6} />;
   if (query.error) {
     const missing = query.error instanceof ApiError && query.error.status === 404;
     return <ErrorBox>{missing ? "This event does not exist, or you can no longer open it." : errorMessage(query.error)}</ErrorBox>;
@@ -27,7 +27,7 @@ export const EventEditPage = () => {
   const base = `/orgs/${encodeURIComponent(orgId)}/events/${encodeURIComponent(eventId)}`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap gap-4 text-sm font-medium">
         <Link to={`/orgs/${encodeURIComponent(orgId)}?tab=events`} className="text-brand hover:underline">
           &larr; The organization&apos;s events
@@ -37,12 +37,11 @@ export const EventEditPage = () => {
         </Link>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold">{event.title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{event.title}</h1>
         {STATUS_BADGE[event.status]}
       </div>
       <StatusSection key={`status-${version}`} event={event} />
-      <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-lg font-semibold">Cover image</h2>
+      <Section title="Cover image">
         <ImagePicker
           base={`${base}/cover`}
           url={event.coverUrl}
@@ -51,8 +50,9 @@ export const EventEditPage = () => {
           hint="PNG, JPEG or WebP, at least 200 pixels a side. Big photos are made smaller before upload. A wide picture (3:1) fits best."
           canUpload={event.status !== "recalled"}
           maxSide={COVER_MAX_SIDE}
+          what="cover"
         />
-      </section>
+      </Section>
       {event.status !== "recalled" && <DetailsSection key={`details-${version}`} event={event} />}
       {event.status === "draft" && (
         <>
