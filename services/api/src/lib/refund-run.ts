@@ -6,7 +6,9 @@ import { paymentKey } from "./keys";
 import { acceptedRefund, createRefund, fetchSessionPaymentId, isRefundRefused, isUnknownPayment, listRefunds, type ExistingRefund } from "./paymongo-api";
 import type { TransactItem } from "./ddb-types";
 import { claimUpdate, FINALIZE_ITEM, kindOf, MAX_REFUND_ATTEMPTS, membershipRefundedItems, paymentIdFoundUpdate, paymentOnlyRefundedItems, refundErrorNote, refundFailedUpdate, saleRefundedItems, STALE_CLAIM_MS } from "./refund-items";
+import { moneyItems } from "./money-ledger";
 import { syncSoldOut } from "./sold-out";
+import { readUserName } from "./user-name";
 
 // What one run of the worker did with one payment.
 //   refunded = PayMongo accepted the refund (or already had one) and our records now say so
@@ -49,18 +51,47 @@ const finalizeItems = (payment: Item, refund: { refundId: string | null; refundS
   }
 };
 
+// Sends a finalize transaction, again on a TransactionConflict: another transaction touched one of its items at the same moment
+// (two refunds of one org both add to its ledger TOTALS, two of one tier both count it). Any other refusal is thrown at once.
+const CONFLICT_TRIES = 4;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sendFinalize = async (items: TransactItem[]): Promise<void> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await ddb.send(new TransactWriteCommand({ TransactItems: items }));
+      return;
+    } catch (err) {
+      const conflict = isTransactionCanceled(err) && cancellationCodes(err).includes("TransactionConflict") && !cancellationCodes(err).includes("ConditionalCheckFailed");
+      if (!conflict || attempt >= CONFLICT_TRIES) throw err;
+      await sleep(20 * attempt + Math.random() * 40);
+    }
+  }
+};
+
 // Records the refund on our side: the payment is refunded and whatever it paid for is given back in the same transaction (the
 // seat of a sale goes back on sale, a paid membership ends). If that is not in the state we expect (it should always be), the
 // payment is still marked refunded on its own: the money HAS been returned, and our records must say so; the mismatch is
-// logged for a person.
+// logged for a person. Either way the org's ledger counts the money out (12k), in the same transaction (appended last, so the
+// positions in FINALIZE_ITEM stay).
 const finalize = async (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): Promise<void> => {
   const paymentId = payment.paymentId as string;
   // A sale and a membership fee also give the student a "refund sent" note, which names the event or the org (read best effort).
   const kind = kindOf(payment);
-  const name =
-    kind === "sale" ? await readEventTitle(payment.eventId as string) : kind === "membership" ? await readOrgName(payment.orgId as string) : undefined;
+  // The ledger line names the student and, for a ticket, the event (an orphan ticket payment too). All best effort.
+  const [name, userName, eventTitle] = await Promise.all([
+    kind === "sale" ? readEventTitle(payment.eventId as string) : kind === "membership" ? readOrgName(payment.orgId as string) : Promise.resolve(undefined),
+    readUserName(payment.userId as string),
+    kind === "orphan" && payment.purpose !== "membership" && typeof payment.eventId === "string" ? readEventTitle(payment.eventId) : Promise.resolve(undefined),
+  ]);
+  const title = kind === "sale" ? name : eventTitle;
+  const money = moneyItems(payment, {
+    flow: "out",
+    now,
+    ...(typeof payment.refundReason === "string" && { reason: payment.refundReason }),
+    names: { ...(userName !== undefined && { userName }), ...(title !== undefined && { eventTitle: title }) },
+  });
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: finalizeItems(payment, refund, now, name) }));
+    await sendFinalize([...finalizeItems(payment, refund, now, name), ...money]);
     if (kindOf(payment) === "sale") {
       try {
         await syncSoldOut(payment.eventId as string);
@@ -73,10 +104,11 @@ const finalize = async (payment: Item, refund: { refundId: string | null; refund
     if (!isTransactionCanceled(err)) throw err;
     const codes = cancellationCodes(err);
     if (codes[FINALIZE_ITEM.payment] === "ConditionalCheckFailed") return; // someone else recorded it already
+    if (!codes.includes("ConditionalCheckFailed")) throw err; // still conflicting: the next try records it (PayMongo lists the refund)
     console.error("refund recorded without giving the purchase back: it was not in the expected state", paymentId, codes);
   }
   try {
-    await ddb.send(new TransactWriteCommand({ TransactItems: paymentOnlyRefundedItems({ paymentId, ...refund, now }) }));
+    await sendFinalize([...paymentOnlyRefundedItems({ paymentId, ...refund, now }), ...money]);
   } catch (err) {
     if (!isTransactionCanceled(err)) throw err;
   }

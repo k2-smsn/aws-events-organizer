@@ -5,6 +5,7 @@ const send = vi.hoisted(() => vi.fn());
 const syncSoldOut = vi.hoisted(() => vi.fn());
 const readEventTitle = vi.hoisted(() => vi.fn());
 const readOrgName = vi.hoisted(() => vi.fn());
+const readUserName = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/db")>()),
   ddb: { send },
@@ -12,6 +13,7 @@ vi.mock("../src/lib/db", async (importOriginal) => ({
 vi.mock("../src/lib/sold-out", () => ({ syncSoldOut }));
 vi.mock("../src/lib/event-title", () => ({ readEventTitle }));
 vi.mock("../src/lib/org-name", () => ({ readOrgName }));
+vi.mock("../src/lib/user-name", () => ({ readUserName }));
 import { PayMongoError } from "../src/lib/paymongo-api";
 import { MAX_REFUND_ATTEMPTS } from "../src/lib/refund-items";
 import { processRefund } from "../src/lib/refund-run";
@@ -41,6 +43,8 @@ beforeEach(() => {
   readEventTitle.mockResolvedValue("Gala");
   readOrgName.mockReset();
   readOrgName.mockResolvedValue("Chess Club");
+  readUserName.mockReset();
+  readUserName.mockResolvedValue("Dan Santos");
   create.mockReset();
   lookup.mockReset();
   list.mockReset();
@@ -84,13 +88,14 @@ describe("processRefund", () => {
   });
 
   it("a MEMBERSHIP fee: the payment is refunded and the membership ends in the same transaction, no ticket to give back", async () => {
-    queue("GetCommand", { ok: { Item: { ...sale, refundKind: "membership", orgId: "o1", eventId: undefined, tierId: undefined, refundReason: "membership_refund" } } });
+    queue("GetCommand", { ok: { Item: { ...sale, refundKind: "membership", purpose: "membership", orgId: "o1", eventId: undefined, tierId: undefined, refundReason: "membership_refund" } } });
     queue("UpdateCommand", { ok: {} });
     queue("TransactWriteCommand", { ok: {} });
     create.mockResolvedValueOnce({ refundId: "ref_1", status: "succeeded" });
     expect(await run()).toBe("refunded");
     const items = send.mock.calls[2]![0].input.TransactItems;
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(5); // payment, member, note + the org's ledger line and totals (12k)
+    expect(items[3].Put.Item).toMatchObject({ PK: "ORGMONEY#o1", flow: "out", amountCents: 15000, purpose: "membership", reason: "membership_refund", userName: "Dan Santos" });
     expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
     // 12e: the student's note names the org (read best effort) and the amount
     expect(items[2].Put.Item).toMatchObject({ kind: "fee_refund_sent", body: expect.stringContaining("PHP 150.00 for Chess Club") });
@@ -175,6 +180,72 @@ describe("processRefund", () => {
     expect(await run()).toBe("failed");
     const failed = send.mock.calls[2]![0].input;
     expect(failed.ExpressionAttributeValues).toMatchObject({ ":failed": "refund_failed", ":reason": expect.stringContaining("No such checkout session") });
+  });
+
+  // ---- 12k: the org's money ledger ----
+
+  it("12k: a refunded SALE is counted out in the org's ledger, in the same transaction, with the cause", async () => {
+    queue("GetCommand", { ok: { Item: { ...sale, orgId: "o1" } } });
+    queue("UpdateCommand", { ok: {} });
+    queue("TransactWriteCommand", { ok: {} });
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "pending" });
+    expect(await run()).toBe("refunded");
+    const items = send.mock.calls[2]![0].input.TransactItems;
+    expect(items).toHaveLength(6); // payment, ticket, tier, note, ledger line, totals
+    expect(items[4].Put.Item).toMatchObject({ PK: "ORGMONEY#o1", flow: "out", amountCents: 15000, purpose: "ticket", reason: "student_cancel", userName: "Dan Santos", eventTitle: "Gala", eventId: "e1" });
+    expect(items[5].Update.ExpressionAttributeNames["#sum"]).toBe("outCents");
+    expect(items[5].Update.ExpressionAttributeValues[":amount"]).toBe(15000);
+  });
+
+  it("12k: a refunded ORPHAN ticket payment is counted out with its reason and the event's title", async () => {
+    queue("GetCommand", { ok: { Item: { ...orphan, orgId: "o1" } } });
+    queue("UpdateCommand", { ok: {} });
+    queue("TransactWriteCommand", { ok: {} });
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "succeeded" });
+    expect(await run()).toBe("refunded");
+    const items = send.mock.calls[2]![0].input.TransactItems;
+    expect(items).toHaveLength(3);
+    expect(items[1].Put.Item).toMatchObject({ flow: "out", reason: "no_hold", eventTitle: "Gala" });
+  });
+
+  it("12k: a conflict with another refund of the same org (both add to its totals) is sent again: the ticket is still given back", async () => {
+    const conflict = canceled("None", "None", "None", "None", "None", "TransactionConflict");
+    queue("GetCommand", { ok: { Item: { ...sale, orgId: "o1" } } });
+    queue("UpdateCommand", { ok: {} });
+    queue("TransactWriteCommand", { fail: conflict }, { ok: {} });
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "pending" });
+    expect(await run()).toBe("refunded");
+    expect(send.mock.calls[3]![0].input.TransactItems).toHaveLength(6);
+    expect(syncSoldOut).toHaveBeenCalledWith("e1");
+  });
+
+  it("12k: a conflict that lasts is a failed try (the next try records the refund), never the payment-only fallback", async () => {
+    const conflict = canceled("None", "None", "None", "None", "None", "TransactionConflict");
+    queue("GetCommand", { ok: { Item: { ...sale, orgId: "o1" } } });
+    queue("UpdateCommand", { ok: {} }, { ok: {} }); // claim, error note
+    queue("TransactWriteCommand", { fail: conflict }, { fail: conflict }, { fail: conflict }, { fail: conflict });
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "pending" });
+    expect(await run()).toBe("retry");
+    expect(kindsSeen().filter((k) => k === "TransactWriteCommand")).toHaveLength(4);
+  });
+
+  it("12k: the payment-only fallback still counts the money out", async () => {
+    queue("GetCommand", { ok: { Item: { ...sale, orgId: "o1" } } });
+    queue("UpdateCommand", { ok: {} });
+    queue("TransactWriteCommand", { fail: canceled("None", "ConditionalCheckFailed", "None", "None", "None", "None") }, { ok: {} });
+    create.mockResolvedValueOnce({ refundId: "r", status: "pending" });
+    expect(await run()).toBe("refunded");
+    const items = send.mock.calls[3]![0].input.TransactItems;
+    expect(items).toHaveLength(3);
+    expect(items[1].Put.Item.flow).toBe("out");
+  });
+
+  it("12k: a refund that FAILS moves no money: no ledger line", async () => {
+    queue("GetCommand", { ok: { Item: { ...sale, orgId: "o1" } } });
+    queue("UpdateCommand", { ok: {} }, { ok: {} }); // claim, mark failed
+    create.mockResolvedValueOnce({ refundId: "ref_1", status: "failed" });
+    expect(await run()).toBe("failed");
+    expect(kindsSeen()).toEqual(["GetCommand", "UpdateCommand", "UpdateCommand"]);
   });
 
   // ---- 12h: never twice, and never stuck ----

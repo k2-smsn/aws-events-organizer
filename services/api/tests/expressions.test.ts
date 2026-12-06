@@ -20,6 +20,7 @@ import { endedMembersQuery, endedTermsQuery, expiryNoteItems, termDoneUpdate } f
 import { recallRefundItems, saleRefundedItems, studentRefundItems } from "../src/lib/refund-items";
 import { imageTargetOf, removeImageUpdate, setImageUpdate } from "../src/lib/image-upload";
 import { logItem, orgLogsQuery } from "../src/lib/activity-log";
+import { moneyItems, moneyLinesQuery } from "../src/lib/money-ledger";
 import { deactivateUpdate, orgNotInactiveCheck, reactivateUpdate, upcomingOrgEventsQuery } from "../src/lib/org-deactivation";
 import { TERM_PROJECTION } from "../src/lib/membership";
 import { paymentLimitUpdate } from "../src/lib/payment-limit";
@@ -365,6 +366,23 @@ describe("Step 12j: the demo reset", () => {
     const parts = [lockPut("2030-01-01T00:00:00.000Z"), scanKeysPage(), scanKeysPage({ PK: "a", SK: "b" })] as Record<string, unknown>[];
     for (const part of parts) {
       const expressions = [...expressionsOf(part), ...["ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+describe("Step 12k: the org money ledger", () => {
+  it("the line, the totals change and the lines query use no bare reserved word and no unused alias", () => {
+    const payment = { paymentId: "p", orgId: "o", userId: "u", eventId: "e", amountCents: 100 };
+    const parts = [
+      ...moneyItems(payment, { flow: "in", now: "n", reason: "no_hold", names: { userName: "a", eventTitle: "b" } }).map((i) => i.Put ?? i.Update),
+      ...moneyItems(payment, { flow: "reversed", now: "n" }).map((i) => i.Put ?? i.Update),
+      moneyLinesQuery({ orgId: "o", limit: 1 }),
+      moneyLinesQuery({ orgId: "o", limit: 1, startKey: { PK: "a", SK: "b" } }),
+    ] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = [...expressionsOf(part), ...["KeyConditionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
+      expect(expressions.length).toBeGreaterThan(0);
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
     }

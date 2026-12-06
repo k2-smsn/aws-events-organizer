@@ -101,6 +101,14 @@ export const recallJobKey = (eventId: string) => ({ PK: `${RECALL_PREFIX}${event
 export const orgLogPk = (orgId: string) => `ORGLOG#${orgId}`;
 export const orgLogKey = (orgId: string, id: string) => ({ PK: orgLogPk(orgId), SK: id });
 
+// An org's money ledger (12k): ORGMONEY#orgId / LINE#<ISO time>-<8 hex> for each peso that came in or went back out, and
+// ORGMONEY#orgId / TOTALS for the running sums. Its own partition (list-members reads ORG#id whole). No GSI keys, no status
+// (so the stream readers never see it), no TTL.
+export const orgMoneyPk = (orgId: string) => `ORGMONEY#${orgId}`;
+export const MONEY_LINE_PREFIX = "LINE#";
+export const moneyLineKey = (orgId: string, id: string) => ({ PK: orgMoneyPk(orgId), SK: `${MONEY_LINE_PREFIX}${id}` });
+export const moneyTotalsKey = (orgId: string) => ({ PK: orgMoneyPk(orgId), SK: "TOTALS" });
+
 // A payment: PAYMENT#paymentId / META. paymentId is also the reference_number sent to PayMongo, so a webhook can find
 // its payment (and through it the ticket) from that one value. The student's ticket points back to it (ticket.paymentId).
 export const PAYMENT_PREFIX = "PAYMENT#";
