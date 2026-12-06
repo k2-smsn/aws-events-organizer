@@ -26,6 +26,7 @@ import { paymentLimitUpdate } from "../src/lib/payment-limit";
 import type { TransactItem } from "../src/lib/ddb-types";
 import { memberDeleteItems, ticketDelete, tombstonePut, userIndexQuery, userPartitionQuery } from "../src/lib/account-deletion";
 import { notDeletedCheck } from "../src/lib/account-guard";
+import { lockPut, scanKeysPage } from "../src/lib/demo-reset";
 import { RESERVED_WORDS, unaliasedReserved } from "./reserved-words";
 
 // DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
@@ -354,6 +355,16 @@ describe("Step 12i: account deletion", () => {
     ] as Record<string, unknown>[];
     for (const part of parts) {
       const expressions = [...expressionsOf(part), ...["KeyConditionExpression", "ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
+      for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
+      for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
+    }
+  });
+});
+describe("Step 12j: the demo reset", () => {
+  it("the lock and the wipe's scan use no bare reserved word and no unused alias", () => {
+    const parts = [lockPut("2030-01-01T00:00:00.000Z"), scanKeysPage(), scanKeysPage({ PK: "a", SK: "b" })] as Record<string, unknown>[];
+    for (const part of parts) {
+      const expressions = [...expressionsOf(part), ...["ProjectionExpression"].map((k) => part[k]).filter((e): e is string => typeof e === "string")];
       for (const expression of expressions) expect(unaliasedReserved(expression), expression).toEqual([]);
       for (const alias of Object.keys((part.ExpressionAttributeNames ?? {}) as Record<string, string>)) expect(expressions.join(" "), alias).toContain(alias);
     }

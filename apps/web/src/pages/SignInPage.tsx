@@ -1,8 +1,18 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorBox, inputClass, primaryButton, Spinner } from "../components/ui";
 import { errorMessage } from "../lib/format";
+
+// The public demo accounts (Step 12j: there is no sign-up; the demo reset recreates these twice a day). Clicking one fills in
+// its email. The shared password is in the README, not in the app.
+const DEMO_ACCOUNTS = [
+  { email: "admin@example.com", does: "Global admin: creates orgs, picks Directors, deactivates orgs" },
+  { email: "director@example.com", does: "Director of both demo orgs: members, roles, events, settings" },
+  { email: "officer@example.com", does: "Events Officer of the Coding Guild: events and check-in" },
+  { email: "student@example.com", does: "Member with a ticket for today's Open Lab" },
+  { email: "student2@example.com", does: "New student: apply, claim and pay" },
+];
 
 export const SignInPage = () => {
   const { state, signIn } = useAuth();
@@ -45,12 +55,20 @@ export const SignInPage = () => {
           {busy ? "Signing in..." : "Sign in"}
         </button>
       </form>
-      <p className="mt-4 text-sm text-slate-600">
-        No account yet?{" "}
-        <Link to="/sign-up" className="font-medium text-indigo-700 hover:underline">
-          Sign up
-        </Link>
-      </p>
+      <div className="mt-6 text-sm text-slate-600">
+        <p className="font-medium text-slate-800">Demo accounts (the password is in the README)</p>
+        <ul className="mt-2 space-y-1">
+          {DEMO_ACCOUNTS.map((a) => (
+            <li key={a.email}>
+              <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setEmail(a.email)}>
+                {a.email}
+              </button>{" "}
+              - {a.does}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2">The demo resets itself at 00:00 and 12:00 Philippine time.</p>
+      </div>
     </div>
   );
 };
