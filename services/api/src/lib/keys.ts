@@ -132,3 +132,7 @@ export const payIdGsi2 = (paymongoPaymentId: string) => ({ GSI2PK: `${PAYID_PREF
 // and TERMENDS partitions; this one is separate from theirs.)
 export const myPaymentsPk = (userId: string) => `MYPAY#${userId}`;
 export const myPaymentGsi3 = (userId: string, at: string, paymentId: string) => ({ GSI3PK: myPaymentsPk(userId), GSI3SK: `${at}#${paymentId}` });
+
+// The demo reset's lock (12j): while it exists and has not run out, a second reset or guard run waits for the next turn. The
+// wipe skips this one item. No status, no GSI keys.
+export const demoLockKey = () => ({ PK: "DEMO#LOCK", SK: "LOCK" });

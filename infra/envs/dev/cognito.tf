@@ -5,7 +5,20 @@ resource "aws_cognito_user_pool" "main" {
   # Users sign in with their email address instead of a separate username
   username_attributes = ["email"]
 
-  # Email is the verified attribute (the pre-sign-up trigger marks it verified, so no code is sent)
+  # Step 12j: Ana@Example.com and ana@example.com are the same account. Cognito cannot change this on an existing pool, so
+  # setting it REPLACED the pool (every user and every user id with it; the first demo reset wiped the old data).
+  username_configuration {
+    case_sensitive = false
+  }
+
+  # Step 12j: no public sign-up. The only accounts are the demo accounts, which the demo-reset Lambda creates (verified, with
+  # the shared password). The sign-up triggers (pre-signup, post-confirmation) were deleted with it: post confirmation never
+  # runs for an account the admin creates, so demo-reset writes the profile and the groups itself.
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+  }
+
+  # Email is the verified attribute
   auto_verified_attributes = ["email"]
 
   password_policy {
@@ -14,11 +27,6 @@ resource "aws_cognito_user_pool" "main" {
     require_uppercase = true
     require_numbers   = true
     require_symbols   = false
-  }
-
-  lambda_config {
-    pre_sign_up       = aws_lambda_function.pre_signup.arn
-    post_confirmation = aws_lambda_function.post_confirmation.arn
   }
 }
 
@@ -34,6 +42,11 @@ resource "aws_cognito_user_pool_client" "web" {
     "ALLOW_USER_PASSWORD_AUTH", # simple flow so we can sign in from the CLI for testing
     "ALLOW_REFRESH_TOKEN_AUTH", # lets the app swap a refresh token for new tokens
   ]
+
+  # Step 12j: a signed-in user may change none of their own attributes. The demo accounts are shared, so a visitor could
+  # otherwise change a demo account's email (its sign-in name) or name with their own access token. Cognito lets a client
+  # write every attribute when this list is left out, so it names one attribute the app never uses.
+  write_attributes = ["zoneinfo"]
 
   # Wrong email and wrong password look identical to callers
   prevent_user_existence_errors = "ENABLED"
