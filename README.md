@@ -141,8 +141,9 @@ flowchart LR
 
 - **Frontend**: a React single-page app on S3 behind CloudFront. Images live in a separate private bucket with its own
   CloudFront distribution, so the app bucket never accepts uploads.
-- **Auth**: Cognito with SRP sign-in. API Gateway checks the access token before any Lambda runs; each Lambda then
-  checks the caller's org permissions against the database.
+- **Auth**: Cognito with SRP sign-in, so the password is never sent. No public password flow is enabled; test scripts
+  sign in with the admin flow, which needs AWS credentials. API Gateway checks the access token before any Lambda runs;
+  each Lambda then checks the caller's org permissions against the database.
 - **API**: one small Lambda per route (Node.js 24, bundled with esbuild), each with its own IAM role that allows only
   the table actions and resources it uses.
 - **Data**: one DynamoDB table with three global secondary indexes, TTL for expiring items, and a stream.
