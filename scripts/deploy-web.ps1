@@ -1,14 +1,17 @@
-# deploy-web.ps1  -  build the web app, upload it to the private S3 bucket, refresh CloudFront, check the live site.
-# Run any time the web app changed (from anywhere):  powershell -ExecutionPolicy Bypass -File C:\webDev\org-events\scripts\deploy-web.ps1
-# Needs: the hosting infrastructure applied once (infra\envs\dev\web.tf), node/npm, AWS CLI.
+# DEPLOY WEB
+# Builds the web app, uploads it to the private S3 bucket, refreshes CloudFront and checks the live site.
+# Run it any time the web app changed, from any folder:
+# powershell -ExecutionPolicy Bypass -File C:\webDev\org-events\scripts\deploy-web.ps1
+# Needs the hosting infrastructure applied once, see infra\envs\dev\core_web.tf, plus Node.js with npm and the AWS CLI.
 #
 # What it does, in order:
-#   1. Reads the addresses (API, Cognito pool, bucket, distribution) from the terraform outputs
-#   2. Builds apps\web with those addresses baked in (process environment variables beat .env files)
-#   3. Uploads dist\ to S3: hashed files in assets\ first (cached 1 year), index.html LAST (never cached), so a visitor
-#      never gets a new index.html that points to files that are not uploaded yet. Nothing is deleted from the bucket.
-#   4. Invalidates /index.html in CloudFront and waits until it is done
-#   5. Self-checks the live site (12 checks, no data is created)
+# It reads the addresses of the API, the Cognito pool, the bucket and the distribution from the terraform outputs.
+# It builds apps\web with those addresses baked in. Process environment variables win over .env files.
+# It uploads dist\ to S3. The hashed files in assets\ go first and are cached for 1 year, and index.html goes LAST and is
+# never cached, so a visitor never gets a new index.html that points to files not uploaded yet. Nothing is deleted from
+# the bucket.
+# It invalidates /index.html in CloudFront and waits until that is done.
+# It checks the live site with 12 checks that create no data.
 $repo = Split-Path $PSScriptRoot -Parent
 $devDir = "$repo\infra\envs\dev"
 $webDir = "$repo\apps\web"
@@ -61,7 +64,7 @@ Write-Host "invalidation $invId completed"
 
 Step "5. Check the live site"
 $root = "id=`"root`""
-# A brand-new distribution can take a moment to answer everywhere: retry the first request.
+# A brand new distribution can take a moment to answer everywhere, so the first request is retried.
 $first = "0"
 foreach ($i in 1..12) { $first = Code "$webUrl/"; if ($first -eq "200") { break }; Start-Sleep 5 }
 Check "GET / answers 200" "200" $first

@@ -1,29 +1,32 @@
-# race-last-ticket.ps1  -  proves that the live system never sells more tickets than a tier holds.
-# Run:  powershell -ExecutionPolicy Bypass -File C:\webDev\org-events\scripts\race-last-ticket.ps1
-# Needs: AWS CLI with the owner's credentials, terraform (reads the stack ids with `terraform output`), the demo password in
-# README.md. Changes no infrastructure.
+# RACE FOR THE LAST TICKET
+# Proves that the live system never sells more tickets than a tier holds.
+# Run: powershell -ExecutionPolicy Bypass -File C:\webDev\org-events\scripts\race-last-ticket.ps1
+# Needs the AWS CLI with local AWS credentials, terraform to read the stack ids with `terraform output`, and the demo
+# password in README.md. Changes no infrastructure.
 #
-# What it does:
-#  1. Ben (the demo Director) creates a published, public event in the Coding Guild with ONE free tier of capacity 2.
-#  2. Five throwaway students (Ana, Bo, Cy, Di, Ed) are made in Cognito and all claim a ticket at the same moment.
-#  3. Ben reads the event's attendance. PASS = exactly 2 students got a ticket and the tier shows 2 sold.
-#  4. Clean-up, always: each student deletes their own account (that deletes their ticket too), then Ben unpublishes and
-#     deletes the event. Anything left behind is removed by the next demo reset (00:00 and 12:00 Philippine time).
-# Exit code: 0 PASS, 1 FAIL or error, 2 WARNING (no oversell, but a claim was told to try again and a ticket stayed unsold).
+# What it does, in order:
+# Ben, the demo Director, creates a published public event in the Coding Guild with ONE free tier of capacity 2.
+# Five throwaway students, Ana, Bo, Cy, Di and Ed, are made in Cognito and all claim a ticket at the same moment.
+# Ben reads the event's attendance. It passes when exactly 2 students got a ticket and the tier shows 2 sold.
+# Clean up always runs. Each student deletes their own account, which deletes their ticket too, then Ben unpublishes and
+# deletes the event. Anything left behind is removed by the next demo reset at 00:00 or 12:00 Philippine time.
+# Exit code 0 is PASS, 1 is FAIL or an error, and 2 is WARNING: no oversell, but a claim was told to try again and a
+# ticket stayed unsold.
 #
-# Sign-in uses ADMIN_USER_PASSWORD_AUTH (admin-initiate-auth, signed with the owner's AWS credentials): the app client
-# allows no public password flow, only SRP (the web app) and this admin flow.
+# Sign in uses ADMIN_USER_PASSWORD_AUTH through admin-initiate-auth, signed with the local AWS credentials. The app client
+# allows no public password flow, only SRP for the web app and this admin flow.
 
 $ErrorActionPreference = "Stop"
 $region = "ap-southeast-2"
 $capacity = 2
 $names = @("Ana", "Bo", "Cy", "Di", "Ed")
 $repo = Split-Path -Parent $PSScriptRoot
-# DEMO_IDS.codingOrg in services/api/src/lib/demo-seed.ts
+# DEMO_IDS.codingOrg in services/api/src/lib/account/demo-seed.ts
 $orgId = "d0000000-0000-4000-8000-000000000001"
 $benEmail = "director@example.com"
 
-# ---- Not near a demo reset (04:00 and 16:00 UTC): the reset wipes the table and deletes every non-demo user ----
+# NOT NEAR A DEMO RESET
+# The resets run at 04:00 and 16:00 UTC. A reset wipes the table and deletes every user who is not a demo account.
 $utc = (Get-Date).ToUniversalTime()
 $minute = $utc.Hour * 60 + $utc.Minute
 foreach ($reset in @(240, 960)) {
@@ -34,7 +37,7 @@ foreach ($reset in @(240, 960)) {
   }
 }
 
-# ---- Stack ids and the public demo password ----
+# STACK IDS AND THE PUBLIC DEMO PASSWORD
 $out = (terraform "-chdir=$repo\infra\envs\dev" output -json) -join "" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { Write-Host "STOPPED: terraform output failed" -ForegroundColor Red; exit 1 }
 $api = $out.api_url.value
@@ -44,10 +47,11 @@ $readme = Get-Content (Join-Path $repo "README.md") -Raw
 if ($readme -notmatch 'password \*\*([^*]+)\*\*') { Write-Host "STOPPED: no demo password found in README.md" -ForegroundColor Red; exit 1 }
 $demoPassword = $Matches[1]
 
-# ---- HTTP: one HttpClient for everything, so the five claims can be started together and awaited together ----
+# HTTP
+# One HttpClient for everything, so the five claims can be started together and awaited together.
 Add-Type -AssemblyName System.Net.Http
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-# .NET Framework allows only 2 connections per host by default: that would queue the race.
+# .NET Framework allows only 2 connections per host by default, which would queue the race.
 [Net.ServicePointManager]::DefaultConnectionLimit = 20
 $http = New-Object System.Net.Http.HttpClient
 
@@ -60,7 +64,7 @@ function New-ApiRequest([string]$method, [string]$path, [string]$token, $body) {
   return $req
 }
 
-# Turns a finished response into {code, body}; body is the parsed JSON, or $null.
+# Turns a finished response into its code and body. The body is the parsed JSON, or $null.
 function Read-ApiAnswer($response) {
   $text = $response.Content.ReadAsStringAsync().Result
   $parsed = $null
@@ -85,7 +89,7 @@ $benToken = $null
 $result = 1
 
 try {
-  # ---- 1. Ben creates the event ----
+  # BEN CREATES THE EVENT
   $benToken = Get-AccessToken $benEmail $demoPassword
   $startsAt = $utc.AddDays(7)
   $newEvent = @{
@@ -104,7 +108,7 @@ try {
   $tierId = $made.body.tiers[0].tierId
   Write-Host "Ben made the event (capacity $capacity, free): $eventId"
 
-  # ---- 2. Five throwaway students ----
+  # FIVE THROWAWAY STUDENTS
   $stamp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   foreach ($name in $names) {
     $email = "race-$stamp-$($name.ToLower())@example.com"
@@ -121,7 +125,8 @@ try {
   }
   Write-Host "Made $($students.Count) students: $($names -join ', ')"
 
-  # ---- 3. The race: every request is started first, then all are awaited ----
+  # THE RACE
+  # Every request is started first, then all are awaited.
   $requests = foreach ($s in $students) { New-ApiRequest "POST" "/events/$eventId/tickets" $s.token @{ tierId = $tierId } }
   $tasks = foreach ($r in $requests) { $http.SendAsync($r) }
   [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]$tasks)
@@ -136,7 +141,8 @@ try {
     else { $other++; Write-Host "  ${who}: unexpected $($answer.code) $($answer.text)" -ForegroundColor Red }
   }
 
-  # ---- 4. What the database says (Ben has dashboard.view) ----
+  # WHAT THE DATABASE SAYS
+  # Ben has dashboard.view.
   $att = Invoke-Api "GET" "/orgs/$orgId/events/$eventId/attendance" $benToken $null
   if ($att.code -ne 200) { throw "Ben could not read the attendance: $($att.code) $($att.text)" }
   $sold = $att.body.totals.sold
@@ -158,7 +164,8 @@ try {
   Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
   $result = 1
 } finally {
-  # ---- Clean-up: every step is tried even if an earlier one failed ----
+  # CLEAN UP
+  # Every part is tried even if an earlier one failed.
   Write-Host "Cleaning up..."
   foreach ($s in $students) {
     if ($s.token) {
