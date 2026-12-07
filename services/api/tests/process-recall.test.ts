@@ -71,6 +71,8 @@ describe("process-recall handler", () => {
     const out = await handler({ Records: [job("7", "e1")] });
     expect(out).toEqual({ batchItemFailures: [{ itemIdentifier: "7" }] });
     expect(send).not.toHaveBeenCalled();
+    // The recall alarm (infra/envs/dev/alarms.tf) counts exactly this phrase: rewording it silences the alarm.
+    expect(console.error).toHaveBeenCalledWith("recall processing failed", "e1", expect.any(Error));
   });
 
   it("a failure without a sequence number fails the whole batch", async () => {
