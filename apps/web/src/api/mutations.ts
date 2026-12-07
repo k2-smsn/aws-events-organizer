@@ -13,7 +13,7 @@ const refreshTicketData = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: ["events"] }),
   ]);
 
-// POST /events/{eventId}/tickets {tierId}: free = confirmed at once, paid = a 15-minute hold.
+// POST /events/{eventId}/tickets with a tierId. A free tier confirms at once, a paid one gives a 15 minute hold.
 export const useClaimTicket = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -96,7 +96,7 @@ export const useMarkRead = () => {
   });
 };
 
-// ---- Officer actions on the org page ----
+// OFFICER ACTIONS ON THE ORG PAGE
 
 const orgPath = (orgId: string, rest = "") => `/orgs/${encodeURIComponent(orgId)}${rest}`;
 
@@ -131,8 +131,8 @@ export const useRemoveMember = (orgId: string) => {
   });
 };
 
-// POST /orgs/{orgId}/membership/refund (12e): the member takes their own last fee back, inside its 28-day window. The paid
-// membership ends at once; the money follows when PayMongo accepts the refund.
+// POST /orgs/{orgId}/membership/refund: the member takes their own last fee back, inside its 28 day window. The paid
+// membership ends at once, and the money follows when PayMongo accepts the refund.
 export const useRefundMyFee = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -176,8 +176,8 @@ export const useDeleteRole = (orgId: string) => {
   });
 };
 
-// PUT /orgs/{orgId}/members/{userId}/role {roleId} gives a member a role; roleId null = DELETE (back to plain member).
-// Director only.
+// PUT /orgs/{orgId}/members/{userId}/role with a roleId gives a member a role. A null roleId sends DELETE instead, back to
+// a plain member. Director only.
 export const useSetMemberRole = (orgId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -190,7 +190,7 @@ export const useSetMemberRole = (orgId: string) => {
   });
 };
 
-// ---- Event management ----
+// EVENT MANAGEMENT
 
 const eventPath = (orgId: string, eventId: string, rest = "") => orgPath(orgId, `/events/${encodeURIComponent(eventId)}${rest}`);
 
@@ -215,13 +215,13 @@ export const useCreateEvent = (orgId: string) => {
 };
 
 // One change to an existing event. `path` follows /orgs/{orgId}/events/{eventId}:
-//   PATCH ""                    details (draft) or description (published)
-//   POST "/tiers", PUT|DELETE "/tiers/{tierId}"   tiers of a draft
-//   PUT "/visibility"           visibility with every tier's prices (draft)
-//   PUT "/status"               {status: "published" | "draft"}
-//   DELETE ""                   delete a draft
-//   POST "/recall"              {reason} (events.recall)
-// Each section of the editor has its own instance, so each shows its own "Saving..." and error.
+// PATCH with an empty path changes the details of a draft or the description of a published event.
+// POST /tiers, and PUT or DELETE /tiers/{tierId}, change the tiers of a draft.
+// PUT /visibility sets the visibility with every tier's prices, for a draft.
+// PUT /status sets the status, published or draft.
+// DELETE with an empty path deletes a draft.
+// POST /recall recalls the event with a reason, for events.recall.
+// Each section of the editor has its own instance, so each shows its own saving state and error.
 export const useEventChange = (orgId: string, eventId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -243,7 +243,7 @@ export const useImageChange = (base: string, refresh: QueryKey[], maxSide: numbe
   });
 };
 
-// ---- Admin ----
+// ADMIN
 
 // POST /orgs (admin only).
 export const useCreateOrg = () => {
@@ -254,8 +254,8 @@ export const useCreateOrg = () => {
   });
 };
 
-// POST /orgs/{orgId}/deactivate {reason} or POST /orgs/{orgId}/reactivate (admin only, Step 12d). The org list and everyone's
-// memberships (the badge) reload.
+// POST /orgs/{orgId}/deactivate with a reason, or POST /orgs/{orgId}/reactivate, admin only. The org list and everyone's
+// memberships, for the badge, reload.
 export const useSetOrgStatus = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -267,11 +267,11 @@ export const useSetOrgStatus = () => {
   });
 };
 
-// DELETE /me: the student deletes their own account (13d). A refusal is a 409 with every reason (lib/account.ts
-// deletionProblem). On success the caller signs out, which clears every cached query.
+// DELETE /me: the student deletes their own account. A refusal is a 409 with every reason, see deletionProblem in
+// lib/account.ts. On success the caller signs out, which clears every cached query.
 export const useDeleteAccount = () => useMutation({ mutationFn: () => apiFetch<DeleteAccountResult>("/me", { method: "DELETE" }) });
 
-// DELETE /users/{email} (admin only, 13d). The user may have been a member of any org: member lists reload when next opened.
+// DELETE /users/{email}, admin only. The user may have been a member of any org, so member lists reload when next opened.
 export const useDeleteUser = () => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -10,8 +10,8 @@ import { useNow } from "../hooks/useNow";
 
 type Phase = "scanning" | "sending" | "result";
 
-// Step 2: scan the tickets of ONE event. The camera stays on; a result (green or red) covers it and stays until the
-// officer taps "Scan next", and codes the camera sees meanwhile are ignored, so a result is never overwritten.
+// The second screen of checking people in: scan the tickets of ONE event. The camera stays on. A result, green or red,
+// covers it and stays until the officer taps Scan next, and codes the camera sees meanwhile are ignored, so a result is never overwritten.
 export const ScanEventPage = () => {
   const { eventId = "" } = useParams();
   const event = useEvent(eventId);

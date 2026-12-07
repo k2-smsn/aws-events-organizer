@@ -1,8 +1,9 @@
-// ---- The app frame (Step 13a): the phone's bottom bar and the account button ----
+// THE APP FRAME
+// The phone's bottom bar and the account button.
 
 export type BottomTab = "events" | "tickets" | "inbox" | "me";
 
-// Pages reached from the Me page light up "Me", so the bar always says where you are.
+// Pages reached from the Me page light up Me, so the bar always shows where the person is.
 const ME_PATHS = ["/me", "/payments", "/orgs", "/scan", "/admin"];
 
 const isUnder = (path: string, base: string) => path === base || path.startsWith(`${base}/`);

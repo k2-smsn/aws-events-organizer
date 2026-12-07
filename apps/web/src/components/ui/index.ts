@@ -1,4 +1,4 @@
-// The component kit (Step 13). Pages import from "components/ui"; each file holds one kind of piece.
+// The component kit. Pages import from components/ui, and each file holds one kind of piece.
 export { Button, dangerButton, LoadMore, primaryButton, quietButton, secondaryButton } from "./buttons";
 export { PastToggle, Segmented, Tabs } from "./choices";
 export { AskDialog, ConfirmDialog } from "./dialog";

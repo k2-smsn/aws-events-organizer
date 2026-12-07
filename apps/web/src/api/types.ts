@@ -32,7 +32,7 @@ export type Tier = {
   capacity: number;
   available: number;
   soldOut: boolean;
-  priceCents: number | null; // null = this viewer cannot buy this tier
+  priceCents: number | null; // null when this viewer cannot buy this tier
   regularPriceCents: number | null;
   earlyBirdActive: boolean;
   earlyBirdUntil: string | null;
@@ -51,7 +51,7 @@ export type TierPrices = {
 
 export type TicketStatus = "held" | "confirmed" | "cancelled" | "refund_pending" | "refunded";
 
-// The viewer's own ticket on one event (GET /events/{eventId} -> myTicket).
+// The viewer's own ticket on one event, myTicket in the answer of GET /events/{eventId}.
 export type MyTicket = {
   tierId: string;
   status: TicketStatus;
@@ -114,7 +114,7 @@ export type TicketRow = {
 
 export type TicketList = { tickets: TicketRow[]; nextCursor: string | null };
 
-// GET /me/payments (12e): the caller's payments whose money arrived, newest first.
+// GET /me/payments: the caller's payments whose money arrived, newest first.
 export type PaymentRowStatus = "paid" | "refund_pending" | "refunded";
 export type PaymentRow = {
   paymentId: string;
@@ -132,7 +132,7 @@ export type PaymentRow = {
 };
 export type PaymentList = { payments: PaymentRow[]; nextCursor: string | null };
 
-// The answer of POST /events/{eventId}/tickets: free = confirmed at once, paid = a timed hold.
+// The answer of POST /events/{eventId}/tickets. A free tier confirms at once, a paid one gives a timed hold.
 export type ClaimResult = { eventId: string; tierId: string; status: "confirmed" | "held"; holdExpiresAt?: string };
 
 // The answer of POST /events/{eventId}/tickets/checkout: the PayMongo page to send the browser to.
@@ -145,11 +145,11 @@ export type Org = {
   status: string;
   applicationsOpenAt: string | null;
   applicationsCloseAt: string | null;
-  // The membership fee in centavos (null = free) and the date every paid membership ends.
+  // The membership fee in centavos, null when free, and the date every paid membership ends.
   membershipFeeCents: number | null;
   membershipExpiresAt: string | null;
   logoUrl: string | null;
-  // status "inactive" (Step 12d): the admin deactivated it, when and why (both null while active).
+  // Status inactive: the admin deactivated it, with when and why, both null while active.
   deactivatedAt: string | null;
   deactivateReason: string | null;
 };
@@ -157,7 +157,7 @@ export type Org = {
 // The answer of POST /orgs/{orgId}/deactivate: how many upcoming events were recalled, and how many could not be yet.
 export type DeactivateResult = { recalled: number; failed: number };
 
-// The answer of DELETE /me or DELETE /users/{email} that went through (13d): what happened to the account's things.
+// The answer of DELETE /me or DELETE /users/{email} that went through: what happened to the account's things.
 export type DeleteAccountResult = {
   userId: string;
   deleted: true;
@@ -173,7 +173,7 @@ export type MembershipCheckoutResult = { checkoutUrl: string };
 
 export type OrgList = { orgs: Org[] };
 
-// A membership's status. removed = an officer removed an approved member (Step 12c); like rejected, they may apply again.
+// A membership's status. removed means an officer removed an approved member, who may apply again, like a rejected one.
 export type MemberStatus = "pending" | "approved" | "rejected" | "removed";
 
 export type Membership = {
@@ -186,15 +186,15 @@ export type Membership = {
   roleTitle: string | null;
   isDirector: boolean;
   permissions: string[];
-  // The term and fee: paid up until (null = not paid, or a free org), whether this counts as an active membership now, what the
-  // org charges, when its current term ends, and whether the pay or Renew button should show (the server decides).
+  // The term and fee: paid until, null when not paid or for a free org, whether this counts as an active membership now, what
+  // the org charges, when its current term ends, and whether the pay or Renew button should show. The server decides.
   expiresAt: string | null;
   active: boolean;
   feeCents: number | null;
   termEndsAt: string | null;
   canPay: boolean;
   canRenew: boolean;
-  orgActive: boolean; // false while the admin has deactivated the org (Step 12d)
+  orgActive: boolean; // false while the admin has deactivated the org
 };
 
 export type MembershipList = { memberships: Membership[] };
@@ -226,8 +226,8 @@ export type MemberRow = {
   appliedAt?: string;
   decidedAt?: string | null;
   removedAt?: string | null;
-  expiresAt?: string | null; // membership fee paid up until (null = no expiry)
-  refundRequested?: boolean; // the member's fee refund is on its way (12e: asked by the member, or by a removal)
+  expiresAt?: string | null; // membership fee paid until, null for no expiry
+  refundRequested?: boolean; // the member's fee refund is on its way, asked by the member or by a removal
 };
 
 export type MemberList = { members: MemberRow[] };
@@ -240,8 +240,8 @@ export type RoleList = { roles: Role[]; availablePermissions: PermissionInfo[] }
 // GET /me: who the token belongs to, and the global groups ("admin" sees the admin page).
 export type Me = { userId: string; groups: string[] };
 
-// GET /orgs/{orgId}/logs (logs.view, 12b): the org's activity log, newest first. text = the API's sentence; changes = each
-// edited field before and after; details = what a creation or one-off action was made with. Money is already "PHP 150.00".
+// GET /orgs/{orgId}/logs, for logs.view: the org's activity log, newest first. text is the API's sentence, changes holds each
+// edited field before and after, and details holds what a creation or one off action was made with. Money already reads PHP 150.00.
 export type LogValue = string | number | boolean | null;
 export type LogRow = {
   id: string;
@@ -255,7 +255,7 @@ export type LogRow = {
 };
 export type LogPage = { entries: LogRow[]; nextCursor: string | null };
 
-// GET /orgs/{orgId}/money (officers, 12k): the org's money totals and its lines, newest first.
+// GET /orgs/{orgId}/money for officers: the org's money totals and its lines, newest first.
 export type MoneyLine = {
   id: string;
   at: string;
@@ -269,7 +269,7 @@ export type MoneyLine = {
 };
 export type MoneyPage = { totals: { inCents: number; outCents: number; netCents: number }; lines: MoneyLine[]; nextCursor: string | null };
 
-// GET /orgs/{orgId}/events/{eventId}/attendance (Step 15): the counts come with every page; holders are one page, names A to Z.
+// GET /orgs/{orgId}/events/{eventId}/attendance: the counts come with every page, and the holders are one page, names A to Z.
 export type AttendanceCounts = { capacity: number; sold: number; held: number; checkedIn: number };
 export type TierAttendance = AttendanceCounts & { tierId: string; name: string };
 export type Holder = {

@@ -22,9 +22,9 @@ import {
 import { errorMessage, formatDateTime } from "../lib/format";
 import { isInactive } from "../lib/orgs";
 
-// /admin: create orgs, name each org's Director, deactivate or reactivate an org (Step 12d), delete a user's account (13d).
-// Admins stay out of org internals: everything else about an org is done by its Director and officers. The API refuses
-// non-admins (403); the page says so first.
+// /admin: create orgs, name each org's Director, deactivate or reactivate an org, and delete a user's account.
+// Admins stay out of org internals, because everything else about an org is done by its Director and officers. The API
+// refuses non admins with 403, and the page says so first.
 export const AdminPage = () => {
   const me = useMe();
   const orgs = useOrgs();
@@ -215,8 +215,8 @@ const OrgStatusControls = ({ org }: { org: Org }) => {
   );
 };
 
-// Delete a user's account by the email they sign in with (13d). The API lists every reason it refuses (money still on its way,
-// a Director, an admin or a shared demo account); the answer of a deletion says what happened to their tickets and memberships.
+// Delete a user's account by the email they sign in with. The API lists every reason it refuses, such as money still on its
+// way, a Director, an admin or a shared demo account. The answer of a deletion says what happened to their tickets and memberships.
 const DeleteUser = () => {
   const remove = useDeleteUser();
   const [email, setEmail] = useState("");

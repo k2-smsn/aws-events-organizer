@@ -1,7 +1,7 @@
 import { imageFileProblem, MAX_IMAGE_BYTES, shrinkSize, shrinkType } from "../lib/images";
 import { apiFetch } from "./client";
 
-// The answer of POST .../upload-url: a signed S3 form for ONE file, valid 5 minutes.
+// The answer of POST upload-url for a logo or a cover: a signed S3 form for ONE file, valid 5 minutes.
 type UploadForm = { uploadId: string; url: string; fields: Record<string, string>; maxBytes: number; expiresAt: string };
 
 const loadImage = (file: File): Promise<HTMLImageElement> =>
@@ -52,12 +52,12 @@ export const shrinkImage = async (file: File, maxSide: number): Promise<File> =>
   return new File([blob], name, { type: blob.type });
 };
 
-// An image upload in three steps, after shrinking a big picture. `base` is the image's API path: /orgs/{orgId}/logo or
+// An image upload in three parts, after shrinking a big picture. `base` is the image's API path, /orgs/{orgId}/logo or
 // /orgs/{orgId}/events/{eventId}/cover.
-//   1. POST {base}/upload-url {contentType}: the API hands out a signed form (it refuses if the image could never be saved).
-//   2. The browser posts the file straight to S3 with that form: every form field first, the file LAST (S3 ignores fields
-//      after the file). S3 answers 204.
-//   3. POST {base} {uploadId}: the API checks the file by its content and makes it the image.
+// First POST {base}/upload-url with the contentType. The API hands out a signed form, and refuses if the image could never be saved.
+// Then the browser posts the file straight to S3 with that form: every form field first and the file LAST, because S3
+// ignores fields after the file. S3 answers 204.
+// Last POST {base} with the uploadId. The API checks the file by its content and makes it the image.
 export const uploadImage = async (base: string, picked: File, maxSide: number): Promise<unknown> => {
   const file = await shrinkImage(picked, maxSide);
   const problem = imageFileProblem(file);

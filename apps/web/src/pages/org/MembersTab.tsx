@@ -9,9 +9,9 @@ import { actionError, canRemoveMember, removeConfirm } from "../../lib/org-page"
 
 type Props = { orgId: string; canReview: boolean; isDirector: boolean };
 
-// The approved members. Everyone sees names and roles; a reviewer also sees emails and fee dates and can remove a plain member
-// (officers do not refund fees: 12e); the Director can give or take away a custom role (never the Director's own) and remove a
-// member who holds one.
+// The approved members. Everyone sees names and roles. A reviewer also sees emails and fee dates and can remove a plain
+// member, and officers do not refund fees. The Director can give or take away a custom role, never the Director's own, and
+// remove a member who holds one.
 export const MembersTab = ({ orgId, canReview, isDirector }: Props) => {
   // A reviewer asks for the approved ones only (their full list also holds applicants); a plain member gets the roster.
   const members = useOrgMembers(orgId, canReview ? "approved" : null);

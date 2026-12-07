@@ -78,7 +78,7 @@ export const RolesTab = ({ orgId }: { orgId: string }) => {
 
 type FormProps = { orgId: string; role: Role | null; permissions: PermissionInfo[]; onDone: () => void };
 
-// Create (role = null) or edit one role.
+// Creates one role when role is null, otherwise edits it.
 const RoleForm = ({ orgId, role, permissions, onDone }: FormProps) => {
   const [title, setTitle] = useState(role?.title ?? "");
   const [chosen, setChosen] = useState<string[]>(role?.permissions ?? []);

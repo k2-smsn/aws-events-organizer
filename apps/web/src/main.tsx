@@ -8,13 +8,13 @@ import App from "./App";
 import "./index.css";
 import { startTheme } from "./theme";
 
-startTheme(); // keeps light or dark in step with the person's choice and their device
+startTheme(); // keeps light or dark matching the person's choice and their device
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      // A 4xx answer (not found, forbidden...) will not change by asking again; retry only network/server trouble.
+      // A 4xx answer, such as not found or forbidden, will not change by asking again. Only network or server trouble is retried.
       retry: (failures, err) => failures < 2 && !(err instanceof ApiError && err.status < 500),
     },
   },

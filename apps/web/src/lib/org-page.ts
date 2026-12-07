@@ -3,8 +3,8 @@ import { errorMessage, type ConfirmText } from "./format";
 import { parsePesos } from "./money";
 import { fromPhInput, toPhInput } from "./ph-time";
 
-// ---- The org page: which tabs a viewer gets ----
-// Hiding a tab is only for comfort: the API checks the permission on every request.
+// THE ORG PAGE AND WHICH TABS A VIEWER GETS
+// Hiding a tab is only for comfort. The API checks the permission on every request.
 
 export type OrgTab = "about" | "events" | "members" | "applications" | "activity" | "money" | "settings" | "roles";
 
@@ -39,7 +39,7 @@ export const orgTabs = (m: Viewer | undefined): OrgTab[] => {
 export const tabOf = (requested: string | null, tabs: OrgTab[]): OrgTab =>
   tabs.find((t) => t === requested) ?? "about";
 
-// ---- The Members and Applications tabs ----
+// THE MEMBERS AND APPLICATIONS TABS
 
 // Whether this viewer gets a Remove button on an approved member's row. Same rule as the API (remove-member): a reviewer removes
 // a plain member, only the Director removes one who holds a custom role, and the Director is never removed.
@@ -77,14 +77,14 @@ export const actionError = (err: unknown): string => {
   return errorMessage(err);
 };
 
-// ---- The Settings tab ----
+// THE SETTINGS TAB
 
 export type SettingsForm = {
   name: string;
   description: string;
-  opensAt: string; // datetime-local, Philippine time; empty = no date
+  opensAt: string; // datetime-local in Philippine time, empty for no date
   closesAt: string;
-  fee: string; // pesos; empty = free
+  fee: string; // pesos, empty for free
   feeEndsAt: string;
 };
 
@@ -127,9 +127,9 @@ export const settingsChanges = (org: SettingsOrg, form: SettingsForm): { ok: tru
   return { ok: true, body };
 };
 
-// ---- The Roles tab ----
+// THE ROLES TAB
 
-// The same limits as the API (title 2 to 40 characters, at least one permission); null = fine to send.
+// The same limits as the API, a title of 2 to 40 characters and at least one permission. null means fine to send.
 export const roleFormError = (title: string, permissions: string[]): string | null => {
   const t = title.trim();
   if (t.length < 2 || t.length > 40) return "The title must be 2 to 40 characters.";

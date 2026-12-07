@@ -5,7 +5,7 @@
    so a person's own choice wins over their system setting. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* The design settings (Step 13). Pages use these names (bg-surface, text-ink-muted, bg-brand...), never raw palette
+/* The design settings. Pages use these names, such as bg-surface, text-ink-muted and bg-brand, never raw palette
    colours, so light and dark come from the two variable sets below. Every text colour passes WCAG AA (4.5:1) on the
    surfaces it is used on. "on-fill" is text on a solid brand or status fill. Soft status backgrounds use opacity
    (bg-danger/10, border-warning/40). */

@@ -1,13 +1,13 @@
-// ---- Dates typed by officers ----
-// Officers type dates and times in Philippine time (UTC+8, no daylight saving), whatever zone the browser is in.
-// The API stores ISO UTC strings. A <input type="datetime-local"> value looks like "2026-12-05T18:30".
+// DATES TYPED BY OFFICERS
+// Officers type dates and times in Philippine time, UTC+8 with no daylight saving, whatever zone the browser is in.
+// The API stores ISO UTC strings. A datetime-local input value looks like 2026-12-05T18:30.
 
 const PH_OFFSET_MS = 8 * 3_600_000;
 
-// ISO UTC -> the input value in Philippine time; empty for null.
+// ISO UTC as the input value in Philippine time, and empty for null.
 export const toPhInput = (iso: string | null): string => (iso ? new Date(Date.parse(iso) + PH_OFFSET_MS).toISOString().slice(0, 16) : "");
 
-// The input value (Philippine time) -> ISO UTC, or null when it is not a complete date and time.
+// The input value in Philippine time as ISO UTC, or null when it is not a complete date and time.
 export const fromPhInput = (value: string): string | null => {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
   const ms = Date.parse(`${value}:00+08:00`);

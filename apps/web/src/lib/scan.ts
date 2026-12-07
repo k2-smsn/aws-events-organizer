@@ -1,9 +1,9 @@
 import type { EventCard, Membership } from "../api/types";
 import { formatDateTime } from "./format";
 
-// ---- Who sees the Scan screen, and which events it lists ----
+// WHO SEES THE SCAN SCREEN, AND WHICH EVENTS IT LISTS
 
-// Same window as the API (services/api/src/lib/check-in.ts): check-in opens this many hours before an event starts and
+// Same window as the API (services/api/src/lib/tickets/check-in.ts): check-in opens this many hours before an event starts and
 // closes when it ends. The server decides on every scan; this only decides which events the picker offers.
 export const CHECK_IN_LEAD_HOURS = 3;
 const HOUR_MS = 3_600_000;
@@ -34,7 +34,7 @@ export const openEvents = (events: EventCard[], nowMs: number): EventCard[] => {
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 };
 
-// ---- What a scan shows ----
+// WHAT A SCAN SHOWS
 
 // The scanner screen shows green or red, a short title and an optional reason line.
 export type ScanOutcome = { ok: boolean; title: string; detail: string | null };

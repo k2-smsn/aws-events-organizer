@@ -61,7 +61,7 @@ export const ConfirmDialog = ({
   );
 };
 
-// A ConfirmDialog filled from a tested text rule (src/lib returns a ConfirmText); null = closed.
+// A ConfirmDialog filled from a tested text rule, a ConfirmText from src/lib. null means closed.
 export const AskDialog = ({ text, busy, onConfirm, onClose }: { text: ConfirmText | null; busy: boolean; onConfirm: () => void; onClose: () => void }) => (
   <ConfirmDialog open={text !== null} title={text?.title ?? ""} confirmLabel={text?.confirmLabel ?? ""} danger={text?.danger} busy={busy} onConfirm={onConfirm} onClose={onClose}>
     <p>{text?.body}</p>

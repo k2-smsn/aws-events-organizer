@@ -11,10 +11,10 @@ export const hasQrCode = (ticketStatus: TicketStatus, eventStatus: EventStatus |
   ticketStatus === "confirmed" && eventStatus === "published" && checkedInAt === undefined;
 
 // What one tier row of the event page offers this viewer.
-//   buy   = a button (label says what it does)
-//   yours = this is the tier the viewer already holds
-//   none  = no button; reason (if any) is shown instead
-// The server re-checks everything when the button is pressed; this only decides what to show.
+// buy: a button, whose label says what it does.
+// yours: this is the tier the viewer already holds.
+// none: no button, and the reason, if any, is shown instead.
+// The server checks everything again when the button is pressed. This only decides what to show.
 export type TierAction = { kind: "buy"; label: string } | { kind: "yours" } | { kind: "none"; reason: string | null };
 
 export const tierAction = (event: EventDetail, tier: Tier, nowMs: number): TierAction => {
@@ -30,9 +30,9 @@ export const tierAction = (event: EventDetail, tier: Tier, nowMs: number): TierA
   return { kind: "buy", label: tier.priceCents === 0 ? "Get ticket" : `Reserve for ${formatPrice(tier.priceCents)}` };
 };
 
-// ---- Coming back from PayMongo ----
-// PayMongo sends the student back to the event page with ?checkout=success or ?checkout=cancelled. That is only a
-// message for the student: the ticket is confirmed by the webhook, never by this address.
+// COMING BACK FROM PAYMONGO
+// PayMongo sends the student back to the event page with checkout set to success or cancelled. That is only a message for
+// the student. The ticket is confirmed by the webhook, never by this address.
 export type CheckoutReturn = "success" | "cancelled" | null;
 export const checkoutReturn = (search: string): CheckoutReturn => {
   const value = new URLSearchParams(search).get("checkout");
@@ -46,7 +46,7 @@ export const PAYMENT_POLL_LIMIT_MS = 90_000;
 
 export const payLabel = (amountCents: number, busy: boolean): string => (busy ? "Opening payment..." : `Pay ${formatPrice(amountCents)}`);
 
-// The message under the event title after the student comes back from PayMongo (null = nothing to say).
+// The message under the event title after the student comes back from PayMongo, or null when there is nothing to say.
 export type CheckoutNotice = { tone: "success" | "warning"; text: string };
 export const checkoutNotice = (returned: CheckoutReturn, ticket: MyTicket | null): CheckoutNotice | null => {
   if (returned === "success") {

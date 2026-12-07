@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Button, Card, ErrorBox, Field, inputClass, Notice, Skeleton } from "../components/ui";
 import { errorMessage } from "../lib/format";
 
-// The public demo accounts (Step 12j: there is no sign-up; the demo reset recreates these twice a day). Clicking one fills in
+// The public demo accounts. There is no sign up, and the demo reset makes these again twice a day. Clicking one fills in
 // its email. The shared password is in the README, not in the app.
 const DEMO_ACCOUNTS = [
   { email: "admin@example.com", who: "Admin", does: "Creates orgs, picks Directors, deactivates orgs" },

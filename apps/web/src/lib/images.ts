@@ -1,8 +1,8 @@
 import type { ConfirmText } from "./format";
 
-// ---- Image files picked for upload (org logo, event cover) ----
-// The API checks the real file by its content; this only stops an obvious mistake and shrinks big phone photos before
-// anything is sent (the upload form allows at most 2 MB).
+// IMAGE FILES PICKED FOR UPLOAD
+// An org logo or an event cover. The API checks the real file by its content. This only stops an obvious mistake and
+// shrinks big phone photos before anything is sent, because the upload form allows at most 2 MB.
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;

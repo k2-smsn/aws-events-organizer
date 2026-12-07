@@ -1,6 +1,6 @@
 import type { InboxNote } from "../api/types";
 
-// ---- The bell and the inbox ----
+// THE BELL AND THE INBOX
 
 // The bell reads the newest 50 notes: the same window the API's "mark all as read" covers (NOTIFICATION_WINDOW).
 export const BELL_WINDOW = 50;

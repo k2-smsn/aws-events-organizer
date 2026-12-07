@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { parseThemeChoice, resolveTheme, THEME_KEY, type ThemeChoice } from "./lib/theme";
 
-// Keeps <html class="dark"> in step with the person's choice and their device. index.html sets it once before the page
-// draws; from then on this module updates it when the choice changes (here or in another tab) or when the device
-// switches between light and dark (a phone at sunset, while the choice is "system").
+// Keeps the dark class on the html element matching the person's choice and their device. index.html sets it once before
+// the page draws. From then on this module updates it when the choice changes, here or in another tab, or when the device
+// switches between light and dark, such as a phone at sunset while the choice is system.
 
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();

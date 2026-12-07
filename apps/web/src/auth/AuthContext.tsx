@@ -3,7 +3,7 @@ import { getCurrentUser, signIn as amplifySignIn, signOut as amplifySignOut } fr
 import { Hub } from "aws-amplify/utils";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-// notice: a line the sign-in page shows once after a sign-out that had a reason (13d: "Your account was deleted.").
+// notice: a line the sign in page shows once after a sign out that had a reason, such as `Your account was deleted.`
 type AuthState = { status: "loading" } | { status: "signedOut"; notice?: string } | { status: "signedIn"; email: string };
 
 type AuthApi = {

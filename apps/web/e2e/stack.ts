@@ -3,9 +3,9 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PERSONAS as API_PERSONAS, type PersonaKey } from "../../../services/api/src/lib/account/demo-personas";
 
-// ---- What the end-to-end tests need to know about the live stack (Step 14) ----
-// Everything comes from `terraform output` (infra/envs/dev), so the tests always use the current Cognito pool and app client
-// (apps/web/.env.local may be stale). The values are public: the browser sees them anyway.
+// WHAT THE END TO END TESTS NEED TO KNOW ABOUT THE LIVE STACK
+// Everything comes from `terraform output` in infra/envs/dev, so the tests always use the current Cognito pool and app
+// client, while apps/web/.env.local may be stale. The values are public, because the browser sees them anyway.
 
 export const WEB_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_DIR = path.resolve(WEB_DIR, "../..");
@@ -13,7 +13,7 @@ const INFRA_DIR = path.join(REPO_DIR, "infra/envs/dev");
 
 const REGION = "ap-southeast-2";
 
-// The aws CLI (the owner's own credentials), in the stack's region. Throws with the CLI's error text on stderr.
+// The aws CLI with the local AWS credentials, in the stack's region. Throws with the CLI's error text on stderr.
 export const aws = (args: string[]): string =>
   execFileSync("aws", [...args, "--region", REGION], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 

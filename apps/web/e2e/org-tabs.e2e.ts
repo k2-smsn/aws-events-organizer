@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { authFile, IDS, type Persona } from "./stack";
 
-// The Coding Guild's tabs per person (lib/org-page.ts orgTabs): Ben is its Director (everything), Carla its Events Officer
-// (events.manage + events.checkin: Members and Money, no Settings or Roles), Dan a plain member, Ella still applying.
-// Read-only: only the About tab is opened.
+// The Coding Guild's tabs per person, see orgTabs in lib/org-page.ts. Ben is its Director with everything. Carla is its
+// Events Officer with events.manage and events.checkin, so Members and Money but no Settings or Roles. Dan is a plain
+// member, and Ella is still applying. Read only: only the About tab is opened.
 
 const EXPECTED: Record<Exclude<Persona, "admin">, string[]> = {
   ben: ["About", "Events", "Members", "Applications", "Activity", "Money", "Settings", "Roles"],

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { authFile, IDS } from "./stack";
 
-// The attendance dashboard on the event page (Step 15): only officers with dashboard.view see it. Ben is the Coding Guild's
-// Director (every permission); Carla's Events Officer role has no dashboard.view; Dan is a plain member. Read-only.
-// The section is found by its heading (the kit's Section is a plain <section>).
+// The attendance dashboard on the event page: only officers with dashboard.view see it. Ben is the Coding Guild's Director
+// with every permission, Carla's Events Officer role has no dashboard.view, and Dan is a plain member. Read only.
+// The section is found by its heading, because the kit's Section is a plain section element.
 const attendance = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { name: "Attendance", exact: true }) });
 
 // Visitors of the public demo may have claimed Open Lab tickets too, so only Dan's row and the shape of the counts are checked.

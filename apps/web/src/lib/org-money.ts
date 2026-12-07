@@ -1,9 +1,9 @@
 import type { MoneyLine } from "../api/types";
 import { formatPhp } from "./format";
 
-// ---- The Money tab (the org's ledger, 12k) ----
-// One line per payment that arrived (in), refund that went out (out), or refund PayMongo later reported failed (reversed:
-// the money stayed). Amounts are what the student was charged, before PayMongo's fee.
+// THE MONEY TAB
+// The org's ledger. One line per payment that arrived, in, refund that went out, out, or refund PayMongo later reported
+// failed, reversed, because the money stayed. Amounts are what the student was charged, before PayMongo's fee.
 
 // Why money came in without a sale, or went back out. An unknown reason is shown as it is.
 const REASONS: Record<string, string> = {

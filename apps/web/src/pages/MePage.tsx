@@ -22,8 +22,8 @@ const Row = ({ to, icon, title, hint }: { to: string; icon: ReactNode; title: st
   </li>
 );
 
-// The account page (the "Me" tab on a phone, the round button on a wide screen): the pages that are not in the phone's
-// bottom bar, light or dark, sign out, and (13d) delete the account.
+// The account page, the Me tab on a phone and the round button on a wide screen: the pages that are not in the phone's
+// bottom bar, light or dark, sign out, and delete the account.
 export const MePage = () => {
   const { state, signOut } = useAuth();
   const navigate = useNavigate();
@@ -61,9 +61,10 @@ export const MePage = () => {
   );
 };
 
-// Delete account (13d): asks first; a refusal lists every reason; a deletion signs out on this device (the Cognito user is gone,
-// so only the local tokens are cleared) and the sign-in page says it (the notice rides on the signed-out state: this page is
-// already gone when the sign-out finishes, so it cannot navigate). Not shown to an admin: the API refuses admin accounts.
+// Delete account asks first, and a refusal lists every reason. A deletion signs out on this device, where only the local
+// tokens are cleared because the Cognito user is gone, and the sign in page says it. The notice rides on the signed out
+// state, because this page is already gone when the sign out finishes and cannot navigate. Not shown to an admin, because
+// the API refuses admin accounts.
 const DeleteAccount = () => {
   const { signOut } = useAuth();
   const remove = useDeleteAccount();

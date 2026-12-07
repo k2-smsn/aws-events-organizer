@@ -6,9 +6,9 @@ import { checkedInText, claimedText, heldText, holderBadge } from "../lib/attend
 import { errorMessage, formatPrice } from "../lib/format";
 import { Badge, Button, EmptyState, ErrorBox, LoadMore, Section, Segmented, Skeleton } from "./ui";
 
-// The attendance dashboard on the event page (Step 15), for officers with dashboard.view: the counts (in total and per tier
-// when there are several) and the ticket holders, names A to Z. It does not reload by itself: Refresh asks again (cheaper than
-// polling; during check-in the officer presses it when they want the door count).
+// The attendance dashboard on the event page, for officers with dashboard.view: the counts, in total and per tier when there
+// are several, and the ticket holders, names A to Z. It does not reload by itself. Refresh asks again, which is cheaper than
+// polling, and during check in the officer presses it when they want the door count.
 export const AttendancePanel = ({ orgId, eventId }: { orgId: string; eventId: string }) => {
   const [show, setShow] = useState<"current" | "all">("current");
   const { data, error, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useAttendance(orgId, eventId, show === "all");

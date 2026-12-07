@@ -1,6 +1,6 @@
 import type { RefundPolicy, Visibility } from "../api/types";
 
-// Prices are whole centavos (PHP). 0 = free.
+// Prices are whole centavos in PHP. 0 means free.
 export const formatPrice = (cents: number): string => {
   if (cents === 0) return "Free";
   const pesos = cents / 100;
@@ -27,8 +27,8 @@ export const describeRefund = (policy: RefundPolicy | undefined): string => {
   return `Refundable until ${policy.days} ${policy.days === 1 ? "day" : "days"} before the event`;
 };
 
-// What a ConfirmDialog says: its title, one paragraph on what will happen, and the button that does it (named after the
-// action, never "OK"). danger = red button, for something that cannot be undone.
+// What a ConfirmDialog says: its title, one paragraph on what will happen, and the button that does it, named after the
+// action and never OK. danger gives a red button, for something that cannot be undone.
 export type ConfirmText = { title: string; body: string; confirmLabel: string; danger: boolean };
 
 // The text of any thrown value, for showing in the UI.

@@ -20,7 +20,7 @@ const ScanPage = lazy(() => import("./pages/ScanPage").then((m) => ({ default: m
 const ScanEventPage = lazy(() => import("./pages/ScanEventPage").then((m) => ({ default: m.ScanEventPage })));
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 
-// Sign-in is open (there is no public sign-up since Step 12j: the demo accounts are made by the demo reset); everything inside RequireAuth needs a signed-in user.
+// Sign in is open, and there is no public sign up because the demo reset makes the demo accounts. Everything inside RequireAuth needs a signed in user.
 const App = () => (
   <BrowserRouter>
     <Routes>

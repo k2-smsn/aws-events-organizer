@@ -26,7 +26,8 @@ import { DetailsFields, PriceFields, TierFields, VisibilitySelect } from "./fiel
 
 type Props = { event: EventDetail };
 
-// ---- Details: everything on a draft, only the description once published ----
+// DETAILS
+// Everything on a draft, only the description once published.
 export const DetailsSection = ({ event }: Props) => {
   const change = useEventChange(event.orgId, event.eventId);
   const [form, setForm] = useState<DetailsForm>(() => detailsFormOf(event));
@@ -63,7 +64,8 @@ const priceSummary = (tier: Tier, visibility: Visibility): string => {
   return p.earlyBird ? `${regular}, early bird until ${formatPh(p.earlyBird.until)}` : regular;
 };
 
-// ---- Tiers of a draft: each one is saved on its own ----
+// TIERS OF A DRAFT
+// Each one is saved on its own.
 export const TiersSection = ({ event }: Props) => {
   const change = useEventChange(event.orgId, event.eventId);
   const [editing, setEditing] = useState<string | null>(null); // a tierId, "new", or nothing
@@ -157,7 +159,8 @@ export const TiersSection = ({ event }: Props) => {
   );
 };
 
-// ---- Visibility of a draft: a change re-prices every tier in one request ----
+// VISIBILITY OF A DRAFT
+// A change prices every tier again in one request.
 export const VisibilitySection = ({ event }: Props) => {
   const change = useEventChange(event.orgId, event.eventId);
   const [open, setOpen] = useState(false);
@@ -207,7 +210,8 @@ export const VisibilitySection = ({ event }: Props) => {
   );
 };
 
-// ---- Publish, unpublish, delete; or what happened to a recalled event ----
+// PUBLISH, UNPUBLISH AND DELETE
+// Or what happened to a recalled event.
 type StatusAsk = "publish" | "unpublish" | "delete";
 
 export const StatusSection = ({ event }: Props) => {

@@ -43,13 +43,13 @@ const Row = ({ row, onRefund, busy }: { row: PaymentRow; onRefund: () => void; b
   </li>
 );
 
-// The caller's payments (12e), newest first: tickets and membership fees whose money arrived, with their state. A membership
-// fee inside its 28-day window can be refunded here.
+// The caller's payments, newest first: tickets and membership fees whose money arrived, with their state. A membership fee
+// inside its 28 day window can be refunded here.
 export const PaymentsPage = () => {
   const { data, error, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useMyPayments();
   const refund = useRefundMyFee();
   const rows = data?.pages.flatMap((page) => page.payments) ?? [];
-  // The fee the refund dialog is asking about (null = closed).
+  // The fee the refund dialog is asking about, or null when it is closed.
   const [asking, setAsking] = useState<PaymentRow | null>(null);
 
   const handleRefund = () => {

@@ -1,8 +1,8 @@
 import type { ConfirmText } from "./format";
 import { fromPhInput } from "./ph-time";
 
-// ---- The admin page: new orgs and their Directors ----
-// The same limits as the API (services/api create-org.ts); the API still decides (for example that the name is free).
+// THE ADMIN PAGE, NEW ORGS AND THEIR DIRECTORS
+// The same limits as the API, see create-org.ts in services/api. The API still decides, for example that the name is free.
 
 export type NewOrgForm = { name: string; description: string; opensAt: string; closesAt: string };
 
@@ -10,7 +10,7 @@ export const EMPTY_ORG_FORM: NewOrgForm = { name: "", description: "", opensAt: 
 
 type NewOrgBody = { name: string; description: string; applicationsOpenAt?: string; applicationsCloseAt?: string };
 
-// The POST /orgs body: the dates are optional (empty = no date) and typed in Philippine time.
+// The POST /orgs body. The dates are optional, empty means no date, and typed in Philippine time.
 export const newOrgBody = (f: NewOrgForm): { ok: true; value: NewOrgBody } | { ok: false; error: string } => {
   const name = f.name.trim();
   const description = f.description.trim();
@@ -37,11 +37,11 @@ export const newOrgBody = (f: NewOrgForm): { ok: true; value: NewOrgBody } | { o
 export const directorEmailError = (email: string): string | null =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : "Enter the email address the person signed up with.";
 
-// The same light check before Delete user (13d); the API answers 404 for an email nobody signs in with.
+// The same light check before Delete user. The API answers 404 for an email nobody signs in with.
 export const userEmailError = (email: string): string | null =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : "Enter the email address the person signs in with.";
 
-// ---- Deactivating an org (Step 12d) ----
+// DEACTIVATING AN ORG
 
 // The same limits as the API (set-org-status: 5 to 500 characters, trimmed). The reason is shown to ticket holders.
 export const deactivateReasonError = (reason: string): string | null => {
