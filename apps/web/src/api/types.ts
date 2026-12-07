@@ -268,3 +268,17 @@ export type MoneyLine = {
   reason: string | null;
 };
 export type MoneyPage = { totals: { inCents: number; outCents: number; netCents: number }; lines: MoneyLine[]; nextCursor: string | null };
+
+// GET /orgs/{orgId}/events/{eventId}/attendance (Step 15): the counts come with every page; holders are one page, names A to Z.
+export type AttendanceCounts = { capacity: number; sold: number; held: number; checkedIn: number };
+export type TierAttendance = AttendanceCounts & { tierId: string; name: string };
+export type Holder = {
+  name: string;
+  tierId: string;
+  tierName: string;
+  status: "confirmed" | "refund_pending" | "cancelled" | "refunded";
+  pricePaidCents: number;
+  checkedInAt: string | null;
+  cancelledAt: string | null;
+};
+export type AttendancePage = { totals: AttendanceCounts; tiers: TierAttendance[]; holders: Holder[]; nextCursor: string | null };
