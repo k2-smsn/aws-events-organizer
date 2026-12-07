@@ -40,6 +40,8 @@ describe("paymongo webhook handler", () => {
     getSecret.mockRejectedValueOnce(new Error("no secret"));
     expect((await call(PAID, signed(PAID))).statusCode).toBe(500);
     expect(processPaidEvent).not.toHaveBeenCalled();
+    // The webhook alarm (infra/envs/dev/alarms.tf) counts ERROR-level lines: every 500 must log with console.error.
+    expect(console.error).toHaveBeenCalled();
   });
 
   it("a signed body that is not JSON is a 400", async () => {
@@ -88,6 +90,7 @@ describe("paymongo webhook handler", () => {
     processRefundEvent.mockRejectedValueOnce(new Error("throttled"));
     const body = JSON.stringify({ data: { type: "event", attributes: { type: "x", data: { id: "ref_1", type: "refund", attributes: { payment_id: "pay_1", status: "failed" } } } } });
     expect((await call(body, signed(body))).statusCode).toBe(500);
+    expect(console.error).toHaveBeenCalled(); // counted by the webhook alarm
   });
 
   it("processes a signed paid event and reports the outcome", async () => {
@@ -106,6 +109,7 @@ describe("paymongo webhook handler", () => {
   it("a processing failure is a 500 so PayMongo retries", async () => {
     processPaidEvent.mockRejectedValueOnce(new Error("throttled"));
     expect((await call(PAID, signed(PAID))).statusCode).toBe(500);
+    expect(console.error).toHaveBeenCalled(); // counted by the webhook alarm
   });
 
   it("verifies the signature on the DECODED body when API Gateway base64-encodes it", async () => {
