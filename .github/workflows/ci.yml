@@ -1,5 +1,5 @@
 # Checks only: typecheck, tests and build for the API and the web app, plus Terraform fmt and validate.
-# No AWS access and no secrets: nothing here can change or read the live stack. Playwright stays local.
+# No AWS access and no secrets, so nothing here can change or read the live stack. Playwright stays local.
 name: CI
 
 on:
@@ -48,7 +48,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # Proves the app compiles; the VITE_* settings are read when the page opens, so none are needed here.
+      # Proves the app compiles. The VITE_ settings are read when the page opens, so none are needed here.
       - run: npm run build
 
   infra:
@@ -63,6 +63,6 @@ jobs:
           terraform_version: 1.16.6
           terraform_wrapper: false
       - run: terraform fmt -check -recursive
-      # Downloads the providers only: no state, no AWS credentials.
+      # Downloads the providers only, with no state and no AWS credentials.
       - run: terraform init -backend=false -input=false
       - run: terraform validate
