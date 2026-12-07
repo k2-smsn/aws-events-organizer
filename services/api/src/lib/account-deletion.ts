@@ -4,6 +4,7 @@ import { TABLE } from "./db";
 import type { TransactItem } from "./ddb-types";
 import { removalRefundsFee } from "./fee-refund";
 import { memberKey, ticketKey, userPk, userProfileKey } from "./keys";
+import { PERSONAS } from "./demo-seed";
 import { formatPhp } from "./notification-rules";
 import { DIRECTOR_ROLE_ID } from "./permissions";
 import { planCancel } from "./ticket-cancel";
@@ -11,7 +12,7 @@ import { planCancel } from "./ticket-cancel";
 // Deleting an account (12i): the rules and item builders of DELETE /me and the admin's DELETE /users/{email}. One path for
 // both; 12j's demo reset will reuse the deletion part without the refusals.
 //   Refused while money can still move (a refund on its way, money the user could still get back, a recall still running),
-//   for a Director and for an admin account.
+//   for a Director, for an admin account and (13d) for the five shared demo accounts.
 //   Otherwise: the profile becomes a TOMBSTONE first (lib/account-guard.ts stops new claims and applications at once), then
 //   holds are released, upcoming free tickets cancelled, every other ticket deleted, every membership deleted (each with a
 //   member.account_deleted log entry in the org), the rest of the user's partition deleted, and the Cognito user last.
@@ -37,6 +38,14 @@ export const parseEmailParam = (raw: string | undefined): string | null => {
   const email = text.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 };
+
+// The five public demo accounts (lib/demo-seed.ts PERSONAS) are never deleted: the demo-reset guard would notice one missing
+// and reset the whole demo for every visitor. The reason joins the others, so a visitor still sees the account's real reasons.
+//   Example: a visitor signed in as Dan presses Delete account -> refused with this line (and any other reason Dan has).
+export const DEMO_ACCOUNT_REASON = "This is a shared demo account, so it cannot be deleted.";
+
+export const isDemoAccount = (email: unknown): boolean =>
+  typeof email === "string" && PERSONAS.some((p) => p.email === email.trim().toLowerCase());
 
 // ---- What happens to each ticket ----
 

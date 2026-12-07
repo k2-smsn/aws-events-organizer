@@ -1,10 +1,13 @@
-import { ChevronRight, CreditCard, LogOut, ScanLine, ShieldCheck, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronRight, CreditCard, LogOut, ScanLine, ShieldCheck, Trash2, Users } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { useDeleteAccount } from "../api/mutations";
 import { useAuth } from "../auth/AuthContext";
+import { DeletionProblem } from "../components/DeletionProblem";
 import { ThemeSwitch } from "../components/ThemeSwitch";
-import { Button, Card, PageHeader } from "../components/ui";
+import { AskDialog, Button, Card, PageHeader } from "../components/ui";
 import { useCanScan, useIsAdmin } from "../components/useAccess";
+import { ACCOUNT_DELETED_NOTICE, deleteAccountConfirm } from "../lib/account";
 
 const Row = ({ to, icon, title, hint }: { to: string; icon: ReactNode; title: string; hint: string }) => (
   <li>
@@ -20,7 +23,7 @@ const Row = ({ to, icon, title, hint }: { to: string; icon: ReactNode; title: st
 );
 
 // The account page (the "Me" tab on a phone, the round button on a wide screen): the pages that are not in the phone's
-// bottom bar, light or dark, and sign out.
+// bottom bar, light or dark, sign out, and (13d) delete the account.
 export const MePage = () => {
   const { state, signOut } = useAuth();
   const navigate = useNavigate();
@@ -53,6 +56,39 @@ export const MePage = () => {
         <LogOut className="h-4 w-4" aria-hidden="true" />
         Sign out
       </Button>
+      {!isAdmin && <DeleteAccount />}
     </div>
+  );
+};
+
+// Delete account (13d): asks first; a refusal lists every reason; a deletion signs out on this device (the Cognito user is gone,
+// so only the local tokens are cleared) and the sign-in page says it (the notice rides on the signed-out state: this page is
+// already gone when the sign-out finishes, so it cannot navigate). Not shown to an admin: the API refuses admin accounts.
+const DeleteAccount = () => {
+  const { signOut } = useAuth();
+  const remove = useDeleteAccount();
+  const [asking, setAsking] = useState(false);
+
+  const confirm = () =>
+    remove.mutate(undefined, {
+      onSuccess: () => signOut(ACCOUNT_DELETED_NOTICE),
+      onSettled: () => setAsking(false),
+    });
+
+  return (
+    <Card>
+      <p className="text-sm font-medium text-ink">Delete account</p>
+      <p className="mt-1 text-xs text-ink-muted">Ends your memberships and removes your tickets and inbox. Not possible while money is still on its way to you.</p>
+      {remove.error && (
+        <div className="mt-3">
+          <DeletionProblem error={remove.error} who="Your" />
+        </div>
+      )}
+      <Button variant="danger" className="mt-3" onClick={() => setAsking(true)}>
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+        Delete account
+      </Button>
+      <AskDialog text={asking ? deleteAccountConfirm : null} busy={remove.isPending} onConfirm={confirm} onClose={() => setAsking(false)} />
+    </Card>
   );
 };

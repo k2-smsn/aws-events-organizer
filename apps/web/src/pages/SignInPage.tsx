@@ -2,7 +2,7 @@ import { Ticket } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { Button, Card, ErrorBox, Field, inputClass, Skeleton } from "../components/ui";
+import { Button, Card, ErrorBox, Field, inputClass, Notice, Skeleton } from "../components/ui";
 import { errorMessage } from "../lib/format";
 
 // The public demo accounts (Step 12j: there is no sign-up; the demo reset recreates these twice a day). Clicking one fills in
@@ -48,6 +48,8 @@ export const SignInPage = () => {
         <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
         <p className="mt-1 text-sm text-ink-muted">Events, tickets and memberships for student orgs.</p>
       </div>
+
+      {state.status === "signedOut" && state.notice && <Notice tone="success">{state.notice}</Notice>}
 
       <Card>
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">

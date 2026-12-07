@@ -157,6 +157,17 @@ export type Org = {
 // The answer of POST /orgs/{orgId}/deactivate: how many upcoming events were recalled, and how many could not be yet.
 export type DeactivateResult = { recalled: number; failed: number };
 
+// The answer of DELETE /me or DELETE /users/{email} that went through (13d): what happened to the account's things.
+export type DeleteAccountResult = {
+  userId: string;
+  deleted: true;
+  ticketsReleased: number;
+  ticketsCancelled: number;
+  ticketsDeleted: number;
+  membershipsDeleted: number;
+  itemsDeleted: number;
+};
+
 // The answer of POST /orgs/{orgId}/membership/checkout: the PayMongo page to send the browser to.
 export type MembershipCheckoutResult = { checkoutUrl: string };
 

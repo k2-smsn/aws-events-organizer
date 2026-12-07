@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DELETED_NAME,
+  isDemoAccount,
   memberDeleteItems,
   membershipRefusal,
   parseEmailParam,
@@ -28,6 +29,13 @@ describe("parseEmailParam", () => {
 
   it("anything else is null", () => {
     for (const raw of [undefined, "", "ana", "ana@", "a b@example.com", "%E0%A4%A"]) expect(parseEmailParam(raw), String(raw)).toBeNull();
+  });
+});
+
+describe("isDemoAccount", () => {
+  it("the five demo emails, in any case; anything else is not", () => {
+    for (const e of ["admin@example.com", "director@example.com", "officer@example.com", "Student@Example.com", " student2@example.com "]) expect(isDemoAccount(e), e).toBe(true);
+    for (const e of [undefined, null, "", "ana@example.com", "student3@example.com"]) expect(isDemoAccount(e), String(e)).toBe(false);
   });
 });
 
