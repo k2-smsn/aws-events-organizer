@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { noConnectionOutcome, scanOutcome, type ScanOutcome } from "../lib/scan";
 import { ApiError, apiFetch } from "./client";
-import type { CheckoutResult, ClaimResult, DeactivateResult, MembershipCheckoutResult } from "./types";
+import type { CheckoutResult, ClaimResult, DeactivateResult, DeleteAccountResult, MembershipCheckoutResult } from "./types";
 import { uploadImage } from "./upload";
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
@@ -264,6 +264,19 @@ export const useSetOrgStatus = () => {
         ? apiFetch<{ status: string }>(orgPath(orgId, "/reactivate"), { method: "POST", body: {} })
         : apiFetch<DeactivateResult>(orgPath(orgId, "/deactivate"), { method: "POST", body: { reason } }),
     onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["orgs"] }), queryClient.invalidateQueries({ queryKey: ["memberships"] })]),
+  });
+};
+
+// DELETE /me: the student deletes their own account (13d). A refusal is a 409 with every reason (lib/account.ts
+// deletionProblem). On success the caller signs out, which clears every cached query.
+export const useDeleteAccount = () => useMutation({ mutationFn: () => apiFetch<DeleteAccountResult>("/me", { method: "DELETE" }) });
+
+// DELETE /users/{email} (admin only, 13d). The user may have been a member of any org: member lists reload when next opened.
+export const useDeleteUser = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (email: string) => apiFetch<DeleteAccountResult>(`/users/${encodeURIComponent(email)}`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["members"] }),
   });
 };
 

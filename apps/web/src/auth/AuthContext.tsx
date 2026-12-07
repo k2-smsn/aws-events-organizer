@@ -3,12 +3,13 @@ import { getCurrentUser, signIn as amplifySignIn, signOut as amplifySignOut } fr
 import { Hub } from "aws-amplify/utils";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-type AuthState = { status: "loading" } | { status: "signedOut" } | { status: "signedIn"; email: string };
+// notice: a line the sign-in page shows once after a sign-out that had a reason (13d: "Your account was deleted.").
+type AuthState = { status: "loading" } | { status: "signedOut"; notice?: string } | { status: "signedIn"; email: string };
 
 type AuthApi = {
   state: AuthState;
   signIn: (email: string, password: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (notice?: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthApi | null>(null);
@@ -47,11 +48,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [refresh]
   );
 
-  const signOut = useCallback(async () => {
-    await amplifySignOut();
-    queryClient.clear();
-    setState({ status: "signedOut" });
-  }, [queryClient]);
+  const signOut = useCallback(
+    async (notice?: string) => {
+      await amplifySignOut();
+      queryClient.clear();
+      setState(notice ? { status: "signedOut", notice } : { status: "signedOut" });
+    },
+    [queryClient]
+  );
 
   const value = useMemo(() => ({ state, signIn, signOut }), [state, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

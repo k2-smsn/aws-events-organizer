@@ -14,6 +14,8 @@ import {
   type QueryCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import {
+  DEMO_ACCOUNT_REASON,
+  isDemoAccount,
   memberDeleteItems,
   membershipRefusal,
   parseEmailParam,
@@ -46,8 +48,9 @@ const USER_POOL_ID = process.env.USER_POOL_ID as string; // set by Terraform
 const CHANGED = "Something changed while deleting the account. Please try again.";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Who is deleted: the id used in every key, and the Cognito username (for this pool, the sub; email is only the sign-in name).
-type Target = { userId: string; username: string; isAdmin: boolean };
+// Who is deleted: the id used in every key, the Cognito username (for this pool, the sub; email is only the sign-in name) and,
+// on the admin's route, the email it was found by.
+type Target = { userId: string; username: string; isAdmin: boolean; email?: string };
 
 const isNotFound = (err: unknown) => err instanceof Error && err.name === "UserNotFoundException";
 
@@ -72,7 +75,7 @@ const findUser = async (email: string): Promise<Target | null> => {
     const userId = user.UserAttributes?.find((a) => a.Name === "sub")?.Value;
     if (!userId || !user.Username) throw new Error("Cognito user has no sub or username");
     const groups = await cognito.send(new AdminListGroupsForUserCommand({ UserPoolId: USER_POOL_ID, Username: user.Username }));
-    return { userId, username: user.Username, isAdmin: (groups.Groups ?? []).some((g) => g.GroupName === "admin") };
+    return { userId, username: user.Username, email, isAdmin: (groups.Groups ?? []).some((g) => g.GroupName === "admin") };
   } catch (err) {
     if (isNotFound(err)) return null;
     throw err;
@@ -120,8 +123,9 @@ const deleteAccount = async (target: Target, actor: (profile: Item | undefined) 
   const liveTickets = tickets.filter((t): t is Item => t !== undefined);
   const liveMembers = members.filter((m): m is Item => m !== undefined);
 
-  // 2. Refusals: money that can still move, or a Director.
+  // 2. Refusals: a shared demo account, money that can still move, or a Director.
   const reasons: string[] = [];
+  if (isDemoAccount(target.email ?? profile?.email)) reasons.push(DEMO_ACCOUNT_REASON);
   const steps = liveTickets.map((ticket) => ({ ticket, step: ticketStep(ticket, events.get(ticket.eventId as string), now) }));
   for (const { step } of steps) if (step.action === "refuse") reasons.push(step.reason);
   for (const member of liveMembers) {

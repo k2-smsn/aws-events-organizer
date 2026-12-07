@@ -1,3 +1,4 @@
+import type { ConfirmText } from "./format";
 import { fromPhInput } from "./ph-time";
 
 // ---- The admin page: new orgs and their Directors ----
@@ -36,6 +37,10 @@ export const newOrgBody = (f: NewOrgForm): { ok: true; value: NewOrgBody } | { o
 export const directorEmailError = (email: string): string | null =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : "Enter the email address the person signed up with.";
 
+// The same light check before Delete user (13d); the API answers 404 for an email nobody signs in with.
+export const userEmailError = (email: string): string | null =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : "Enter the email address the person signs in with.";
+
 // ---- Deactivating an org (Step 12d) ----
 
 // The same limits as the API (set-org-status: 5 to 500 characters, trimmed). The reason is shown to ticket holders.
@@ -46,8 +51,12 @@ export const deactivateReasonError = (reason: string): string | null => {
   return null;
 };
 
-export const deactivateConfirmText = (name: string): string =>
-  `Deactivate ${name}? Its officers can no longer change anything, and every upcoming published event is recalled: ticket holders are told the reason and paid tickets are refunded in full. Recalled events stay recalled even if you reactivate the org.`;
+export const deactivateConfirm = (name: string): ConfirmText => ({
+  title: `Deactivate ${name}?`,
+  body: "Its officers can no longer change anything, and every upcoming published event is recalled: ticket holders are told the reason and paid tickets are refunded in full. Recalled events stay recalled even if you reactivate the org.",
+  confirmLabel: "Deactivate",
+  danger: true,
+});
 
 // What the admin sees after a deactivation. Events that kept failing (rare) are recalled by pressing Deactivate again.
 export const deactivateResultText = (name: string, r: { recalled: number; failed: number }): string =>

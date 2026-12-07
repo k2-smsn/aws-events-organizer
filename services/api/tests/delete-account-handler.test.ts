@@ -183,6 +183,16 @@ describe("DELETE /me: the student deletes their own account", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("a demo account refuses (first reason), with its other reasons; nothing is written", async () => {
+    put({ PK: "USER#ana", SK: "PROFILE", userId: "ana", name: "Dan Lim", email: "student@example.com" });
+    payment("p2", { status: "refunding", amountCents: 5000 });
+    const res = await call(deleteAccount, { routeKey: ME });
+    expect(res.statusCode).toBe(409);
+    expect(bodyOf(res).reasons).toEqual(["This is a shared demo account, so it cannot be deleted.", "A refund of PHP 50.00 is still on its way. Try again once it has arrived."]);
+    expect(writes()).toEqual([]);
+    expect(cmds()).not.toContain("AdminDeleteUserCommand");
+  });
+
   it("a fee that can still be refunded refuses too", async () => {
     profile();
     member("o1", { lastPaymentId: "p9" });
@@ -266,6 +276,19 @@ describe("DELETE /users/{email}: the admin deletes an account", () => {
     expect(table.get("USER#ana|PROFILE")).toMatchObject({ deletedBy: "admin1" });
     const entry = [...table.values()].find((i) => String(i.PK).startsWith("ORGLOG#"))!;
     expect(entry).toMatchObject({ actorId: "admin1", actorName: "Ada Admin", userId: "ana", targetName: "Ana Reyes" });
+  });
+
+  it("a demo account found by its email refuses, even if its profile is missing", async () => {
+    cognitoSend.mockImplementation(async (cmd: Cmd) => {
+      log.push({ cmd: cmd.constructor.name, input: cmd.input });
+      if (cmd.constructor.name === "AdminGetUserCommand") return { Username: "ella-username", UserAttributes: [{ Name: "sub", Value: "ana" }] };
+      return { Groups: [{ GroupName: "student" }] };
+    });
+    const res = await asAdmin("Student2@example.com");
+    expect(res.statusCode).toBe(409);
+    expect(bodyOf(res).reasons).toEqual(["This is a shared demo account, so it cannot be deleted."]);
+    expect(writes()).toEqual([]);
+    expect(cmds()).not.toContain("AdminDeleteUserCommand");
   });
 
   it("any other route is 404", async () => {
