@@ -1,6 +1,7 @@
-import { QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isTransactionCanceled } from "../core/db";
 import { TICKET_PREFIX } from "../core/keys";
+import { queryPages } from "../core/query-pages";
 import { REMINDER_ITEM, reminderItems, ticketsToRemindQuery, upcomingEventsQuery } from "./reminder-items";
 
 // One run does at most this many reminders (and refusals). Anything left is picked up by the next hourly run, because a
@@ -22,27 +23,21 @@ export type ReminderCounts = {
 export const runReminders = async (now: string): Promise<ReminderCounts> => {
   const counts: ReminderCounts = { events: 0, tickets: 0, reminded: 0, skipped: 0, failed: 0, capped: false };
 
-  let eventKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(upcomingEventsQuery(now, eventKey)));
-    eventKey = page.LastEvaluatedKey;
-    for (const event of page.Items ?? []) {
+  for await (const page of queryPages(upcomingEventsQuery(now))) {
+    for (const event of page) {
       counts.events++;
       await remindEvent(event, now, counts);
       if (counts.capped) return counts;
     }
-  } while (eventKey);
+  }
 
   return counts;
 };
 
 const remindEvent = async (event: Record<string, unknown>, now: string, counts: ReminderCounts): Promise<void> => {
   const eventId = event.eventId as string;
-  let ticketKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(ticketsToRemindQuery(eventId, TICKET_PAGE, ticketKey)));
-    ticketKey = page.LastEvaluatedKey;
-    for (const ticket of page.Items ?? []) {
+  for await (const page of queryPages(ticketsToRemindQuery(eventId, TICKET_PAGE))) {
+    for (const ticket of page) {
       if (counts.tickets >= MAX_TICKETS_PER_RUN) {
         counts.capped = true;
         return;
@@ -65,5 +60,5 @@ const remindEvent = async (event: Record<string, unknown>, now: string, counts: 
         }
       }
     }
-  } while (ticketKey);
+  }
 };

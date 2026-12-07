@@ -47,7 +47,7 @@ export const emptyCounts = (): RecallCounts => ({ released: 0, cancelled: 0, ref
 // ---- DynamoDB expressions (every attribute name aliased: status and ttl are reserved words) ----
 
 // All the tickets of one event, read consistently, only the fields the processor needs.
-export const ticketsQuery = (eventId: string, startKey?: Record<string, unknown>): QueryCommandInput => ({
+export const ticketsQuery = (eventId: string): QueryCommandInput => ({
   TableName: TABLE,
   KeyConditionExpression: "#pk = :pk AND begins_with(#sk, :prefix)",
   ProjectionExpression: "#userId, #tierId, #status, #price, #holdExpiresAt, #paymentId",
@@ -63,7 +63,6 @@ export const ticketsQuery = (eventId: string, startKey?: Record<string, unknown>
   },
   ExpressionAttributeValues: { ":pk": eventPk(eventId), ":prefix": TICKET_PREFIX },
   ConsistentRead: true,
-  ...(startKey && { ExclusiveStartKey: startKey }),
 });
 
 // Positions of the items in the cancel transaction.

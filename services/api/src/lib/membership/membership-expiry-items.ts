@@ -12,13 +12,12 @@ import { membershipEndedText } from "../notifications/notification-rules";
 // update-org). Usually empty. GSI3 projects every attribute, so the org's name, fee and termId come with it. A GSI read is
 // eventually consistent: an org whose date was changed a moment ago may still show its old date here, so every write below
 // re-checks the org.
-export const endedTermsQuery = (now: string, startKey?: Record<string, unknown>): QueryCommandInput => ({
+export const endedTermsQuery = (now: string): QueryCommandInput => ({
   TableName: TABLE,
   IndexName: "GSI3",
   KeyConditionExpression: "#g3pk = :terms AND #g3sk <= :now",
   ExpressionAttributeNames: { "#g3pk": "GSI3PK", "#g3sk": "GSI3SK" },
   ExpressionAttributeValues: { ":terms": TERM_ENDS_PK, ":now": now },
-  ...(startKey && { ExclusiveStartKey: startKey }),
 });
 
 // Who was a member when the term ended (lib/membership.ts): the approved members who joined it and, in a term with a fee, also
@@ -30,7 +29,7 @@ const memberWhoEnded = (paidOnly: boolean) => ({
 
 // The members of one org whose membership ended with this term (see memberWhoEnded). They sit in the org's own partition. A
 // consistent read; the filter runs after the read, so a page can hold fewer than `limit` members.
-export const endedMembersQuery = (p: { orgId: string; termId: string; paidOnly: boolean; limit: number; startKey?: Record<string, unknown> }): QueryCommandInput => {
+export const endedMembersQuery = (p: { orgId: string; termId: string; paidOnly: boolean; limit: number }): QueryCommandInput => {
   const who = memberWhoEnded(p.paidOnly);
   return {
     TableName: TABLE,
@@ -40,7 +39,6 @@ export const endedMembersQuery = (p: { orgId: string; termId: string; paidOnly: 
     ExpressionAttributeValues: { ":pk": orgPk(p.orgId), ":prefix": MEMBER_PREFIX, ":approved": "approved", ":termId": p.termId },
     ConsistentRead: true,
     Limit: p.limit,
-    ...(p.startKey && { ExclusiveStartKey: p.startKey }),
   };
 };
 

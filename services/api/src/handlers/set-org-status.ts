@@ -1,4 +1,4 @@
-import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { logItem, type LogActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
@@ -6,6 +6,7 @@ import type { TransactItem } from "../lib/core/ddb-types";
 import { parseRecallBody, recallBlocker, recallItems } from "../lib/events/event-recall";
 import { json } from "../lib/core/http";
 import { eventMetaKey, orgMetaKey } from "../lib/core/keys";
+import { queryAll } from "../lib/core/query-pages";
 import { deactivateUpdate, reactivateUpdate, upcomingOrgEventsQuery } from "../lib/orgs/org-deactivation";
 import { deactivationRecallReason, isOrgInactive } from "../lib/orgs/org-status";
 import { readUserName } from "../lib/account/user-name";
@@ -47,13 +48,7 @@ const recallOne = async (p: { orgId: string; eventId: string; actor: LogActor; r
 
 // Recall every upcoming published event of the org. Ids come from the index; each event is decided on its own fresh read.
 const recallUpcoming = async (p: { orgId: string; actor: LogActor; reason: string; now: string }) => {
-  const eventIds: string[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(upcomingOrgEventsQuery({ orgId: p.orgId, now: p.now, ...(startKey && { startKey }) })));
-    for (const item of page.Items ?? []) eventIds.push(item.eventId as string);
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
+  const eventIds = (await queryAll(upcomingOrgEventsQuery({ orgId: p.orgId, now: p.now }))).map((item) => item.eventId as string);
   const results = await Promise.all(eventIds.map((eventId) => recallOne({ ...p, eventId })));
   return { recalled: results.filter((r) => r === "recalled").length, failed: results.filter((r) => r === "failed").length };
 };

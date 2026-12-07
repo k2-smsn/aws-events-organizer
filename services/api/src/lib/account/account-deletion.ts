@@ -147,22 +147,20 @@ export const memberDeleteItems = (p: { member: Item; actor: LogActor; now: strin
 
 // Everything GSI1 lists for the user: memberships (SK MEMBER#orgId) and tickets (SK TICKET#userId). Eventually consistent:
 // the handler re-reads each item from the table before deciding.
-export const userIndexQuery = (userId: string, startKey?: Record<string, unknown>): QueryCommandInput => ({
+export const userIndexQuery = (userId: string): QueryCommandInput => ({
   TableName: TABLE,
   IndexName: "GSI1",
   KeyConditionExpression: "#pk = :pk",
   ExpressionAttributeNames: { "#pk": "GSI1PK" },
   ExpressionAttributeValues: { ":pk": userPk(userId) },
-  ...(startKey && { ExclusiveStartKey: startKey }),
 });
 
 // The keys of everything in the user's own partition (profile, notes, payment-limit counters).
-export const userPartitionQuery = (userId: string, startKey?: Record<string, unknown>): QueryCommandInput => ({
+export const userPartitionQuery = (userId: string): QueryCommandInput => ({
   TableName: TABLE,
   KeyConditionExpression: "#pk = :pk",
   ProjectionExpression: "#pk, #sk",
   ExpressionAttributeNames: { "#pk": "PK", "#sk": "SK" },
   ExpressionAttributeValues: { ":pk": userPk(userId) },
   ConsistentRead: true,
-  ...(startKey && { ExclusiveStartKey: startKey }),
 });

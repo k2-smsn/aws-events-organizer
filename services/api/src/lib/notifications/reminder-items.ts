@@ -15,7 +15,7 @@ export const REMINDER_WINDOW_HOURS = 24;
 // events in time order and projects every attribute, so the title and start time come with it. The status filter is a safety
 // net (the index entry is removed when an event is unpublished). A GSI read is eventually consistent: an event published a
 // moment ago may be missed by this hour's sweep and found by the next one.
-export const upcomingEventsQuery = (now: string, startKey?: Record<string, unknown>): QueryCommandInput => ({
+export const upcomingEventsQuery = (now: string): QueryCommandInput => ({
   TableName: TABLE,
   IndexName: "GSI2",
   KeyConditionExpression: "#g2pk = :events AND #g2sk BETWEEN :from AND :to",
@@ -27,12 +27,11 @@ export const upcomingEventsQuery = (now: string, startKey?: Record<string, unkno
     ":to": new Date(Date.parse(now) + REMINDER_WINDOW_HOURS * 60 * 60 * 1000).toISOString(),
     ":published": "published",
   },
-  ...(startKey && { ExclusiveStartKey: startKey }),
 });
 
 // The confirmed tickets of one event that have not been reminded and have not been used. They sit in the event's own partition
 // (EVENT#id / TICKET#userId). A consistent read; the filter runs after the read, so a page can hold fewer than `limit` tickets.
-export const ticketsToRemindQuery = (eventId: string, limit: number, startKey?: Record<string, unknown>): QueryCommandInput => ({
+export const ticketsToRemindQuery = (eventId: string, limit: number): QueryCommandInput => ({
   TableName: TABLE,
   KeyConditionExpression: "#pk = :pk AND begins_with(#sk, :prefix)",
   FilterExpression: "#status = :confirmed AND attribute_not_exists(#reminderSentAt) AND attribute_not_exists(#checkedInAt)",
@@ -40,7 +39,6 @@ export const ticketsToRemindQuery = (eventId: string, limit: number, startKey?: 
   ExpressionAttributeValues: { ":pk": eventPk(eventId), ":prefix": TICKET_PREFIX, ":confirmed": "confirmed" },
   ConsistentRead: true,
   Limit: limit,
-  ...(startKey && { ExclusiveStartKey: startKey }),
 });
 
 // Positions of the items in the reminder transaction.

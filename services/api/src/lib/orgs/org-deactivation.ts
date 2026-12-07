@@ -65,12 +65,11 @@ export const orgNotInactiveCheck = (orgId: string): TransactItem => ({
 
 // The org's events that start after `now` (GSI1: ORG#id / EVENT#startsAt), every status, ids only. The index is eventually
 // consistent, so the caller reads each event again (consistent) before deciding whether to recall it.
-export const upcomingOrgEventsQuery = (p: { orgId: string; now: string; startKey?: Record<string, unknown> }): QueryCommandInput => ({
+export const upcomingOrgEventsQuery = (p: { orgId: string; now: string }): QueryCommandInput => ({
   TableName: TABLE,
   IndexName: "GSI1",
   KeyConditionExpression: "#pk = :pk AND #sk BETWEEN :from AND :to",
   ExpressionAttributeNames: { "#pk": "GSI1PK", "#sk": "GSI1SK" },
   ExpressionAttributeValues: { ":pk": orgPk(p.orgId), ":from": eventGsi1Sk(p.now), ":to": eventGsi1Sk("9999") },
   ProjectionExpression: "eventId",
-  ...(p.startKey && { ExclusiveStartKey: p.startKey }),
 });

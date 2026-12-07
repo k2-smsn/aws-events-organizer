@@ -1,6 +1,7 @@
-import { QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled } from "../core/db";
 import { MEMBER_PREFIX } from "../core/keys";
+import { queryPages } from "../core/query-pages";
 import { endedMembersQuery, endedTermsQuery, EXPIRY_ITEM, expiryNoteItems, termDoneUpdate } from "./membership-expiry-items";
 import { feeOf } from "./membership";
 
@@ -25,16 +26,13 @@ export type ExpiryCounts = {
 export const runMembershipExpiry = async (now: string): Promise<ExpiryCounts> => {
   const counts: ExpiryCounts = { orgs: 0, members: 0, notified: 0, skipped: 0, failed: 0, done: 0, capped: false };
 
-  let orgKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(endedTermsQuery(now, orgKey)));
-    orgKey = page.LastEvaluatedKey;
-    for (const org of page.Items ?? []) {
+  for await (const page of queryPages(endedTermsQuery(now))) {
+    for (const org of page) {
       counts.orgs++;
       await expireOrg(org, now, counts);
       if (counts.capped) return counts;
     }
-  } while (orgKey);
+  }
 
   return counts;
 };
@@ -47,11 +45,8 @@ const expireOrg = async (org: Record<string, unknown>, now: string, counts: Expi
   // The fee as it is now decides who was a member at the end: everyone approved in a free term, the payers in a paid one.
   const paidOnly = feeOf(org) > 0;
   const orgName = typeof org.name === "string" ? org.name : undefined;
-  let memberKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(endedMembersQuery({ orgId, termId, paidOnly, limit: MEMBER_PAGE, ...(memberKey && { startKey: memberKey }) })));
-    memberKey = page.LastEvaluatedKey;
-    for (const member of page.Items ?? []) {
+  for await (const page of queryPages(endedMembersQuery({ orgId, termId, paidOnly, limit: MEMBER_PAGE }))) {
+    for (const member of page) {
       if (counts.members >= MAX_MEMBERS_PER_RUN) {
         counts.capped = true;
         return; // the org stays on the index: the next run continues
@@ -71,7 +66,7 @@ const expireOrg = async (org: Record<string, unknown>, now: string, counts: Expi
         }
       }
     }
-  } while (memberKey);
+  }
 
   // Off the index only when nothing failed, so a failed note is tried again next hour.
   if (counts.failed > failedBefore) return;

@@ -1,6 +1,7 @@
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
+import { queryAll } from "../lib/core/query-pages";
 import { canOpenEvent } from "../lib/events/event-access";
 import { getViewer } from "../lib/events/event-view";
 import { json } from "../lib/core/http";
@@ -62,24 +63,17 @@ export const handler = async (event: ApiEvent) => {
   // so only then one query on the sparse GSI3 lists this event's expired holds (counted per tier).
   const expiredByTier = new Map<string, number>();
   if (tierItems.some((t) => (t.taken as number) >= (t.capacity as number))) {
-    let key: Record<string, unknown> | undefined;
-    do {
-      const holds = await ddb.send(
-        new QueryCommand({
-          TableName: TABLE,
-          IndexName: "GSI3",
-          KeyConditionExpression: "GSI3PK = :pk AND GSI3SK < :now",
-          ExpressionAttributeValues: { ":pk": holdPk(eventId), ":now": now },
-          ProjectionExpression: "tierId",
-          ExclusiveStartKey: key,
-        })
-      );
-      for (const h of holds.Items ?? []) {
-        const tierId = h.tierId as string;
-        expiredByTier.set(tierId, (expiredByTier.get(tierId) ?? 0) + 1);
-      }
-      key = holds.LastEvaluatedKey;
-    } while (key);
+    const holds = await queryAll({
+      TableName: TABLE,
+      IndexName: "GSI3",
+      KeyConditionExpression: "GSI3PK = :pk AND GSI3SK < :now",
+      ExpressionAttributeValues: { ":pk": holdPk(eventId), ":now": now },
+      ProjectionExpression: "tierId",
+    });
+    for (const h of holds) {
+      const tierId = h.tierId as string;
+      expiredByTier.set(tierId, (expiredByTier.get(tierId) ?? 0) + 1);
+    }
   }
 
   // Tiers in the order stored on the event (the order the organizer made them in).

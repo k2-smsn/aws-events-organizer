@@ -51,9 +51,6 @@ describe("ticketsQuery", () => {
     expect(unaliasedReserved(q.ProjectionExpression!)).toEqual([]);
     for (const alias of Object.keys(q.ExpressionAttributeNames!)) expect(text, alias).toContain(alias);
   });
-  it("passes the page cursor on", () => {
-    expect(ticketsQuery("e1", { a: 1 }).ExclusiveStartKey).toEqual({ a: 1 });
-  });
 });
 
 describe("recallCancelItems", () => {

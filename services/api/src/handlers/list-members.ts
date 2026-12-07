@@ -1,8 +1,8 @@
-import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
-import { ddb, TABLE } from "../lib/core/db";
+import { TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
 import { MEMBER_PREFIX, ROLE_PREFIX, orgPk } from "../lib/core/keys";
+import { queryAll } from "../lib/core/query-pages";
 import { paidUntil } from "../lib/membership/membership";
 import { getOrgAccess } from "../lib/orgs/org-access";
 import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE } from "../lib/orgs/permissions";
@@ -31,25 +31,14 @@ export const handler = async (event: ApiEvent) => {
     return json(403, { error: "Forbidden" });
   }
 
-  // Read the org's whole partition (members, roles and a few other small items) so role titles
-  // come back in the same Query. One Query returns at most 1 MB; if there is more,
-  // LastEvaluatedKey is set and we continue from there.
-  // ConsistentRead makes a just-decided application show up right away.
-  const items: Record<string, any>[] = [];
-  let startKey: Record<string, any> | undefined;
-  do {
-    const page = await ddb.send(
-      new QueryCommand({
-        TableName: TABLE,
-        KeyConditionExpression: "PK = :pk",
-        ExpressionAttributeValues: { ":pk": orgPk(orgId) },
-        ExclusiveStartKey: startKey,
-        ConsistentRead: true,
-      })
-    );
-    items.push(...(page.Items ?? []));
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
+  // The whole partition of the org is read, members and roles together, so the role titles come with the same query.
+  // A consistent read shows an application that was just decided.
+  const items = (await queryAll({
+    TableName: TABLE,
+    KeyConditionExpression: "PK = :pk",
+    ExpressionAttributeValues: { ":pk": orgPk(orgId) },
+    ConsistentRead: true,
+  })) as Record<string, any>[];
 
   // roleId -> title. The Director is built in, so it has no role item.
   const titles = new Map<string, string>([[DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE]]);
