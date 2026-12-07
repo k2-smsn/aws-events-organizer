@@ -19,6 +19,7 @@ import {
 } from "./keys";
 import { noteItem } from "./notification-items";
 import { ticketConfirmedText } from "./notification-rules";
+import { PERSONAS, type PersonaKey } from "./demo-personas";
 import { DIRECTOR_ROLE_ID, type Permission } from "./permissions";
 
 // The demo's seed (12j): the five public demo accounts and the data every reset writes after wiping the table, so each role has
@@ -28,16 +29,7 @@ import { DIRECTOR_ROLE_ID, type Permission } from "./permissions";
 //   Example: the reset at 12:00 Philippine time -> the Open Lab runs 13:00 to 24:00 and Dan's ticket can be checked in all
 //   afternoon; the hackathon is 7 days later at 09:00.
 
-export type PersonaKey = "admin" | "director" | "officer" | "student" | "student2";
-export type Persona = { key: PersonaKey; email: string; name: string; groups: readonly ("student" | "admin")[] };
-
-export const PERSONAS: readonly Persona[] = [
-  { key: "admin", email: "admin@example.com", name: "Andrea Reyes", groups: ["student", "admin"] },
-  { key: "director", email: "director@example.com", name: "Ben Santos", groups: ["student"] },
-  { key: "officer", email: "officer@example.com", name: "Carla Cruz", groups: ["student"] },
-  { key: "student", email: "student@example.com", name: "Dan Lim", groups: ["student"] },
-  { key: "student2", email: "student2@example.com", name: "Ella Garcia", groups: ["student"] },
-];
+export { PERSONAS, type Persona, type PersonaKey } from "./demo-personas";
 
 // Each persona's user id (the Cognito sub), known only once the users exist.
 export type PersonaIds = Record<PersonaKey, string>;
