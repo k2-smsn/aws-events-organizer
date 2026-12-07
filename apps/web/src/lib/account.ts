@@ -1,9 +1,9 @@
 import type { DeleteAccountResult } from "../api/types";
 import { errorMessage, type ConfirmText } from "./format";
 
-// ---- Deleting an account (Step 13d): DELETE /me and the admin's DELETE /users/{email} ----
-// The API decides everything (services/api lib/account-deletion.ts) and words its refusals itself; these rules only say what
-// will happen before, and read the answer after.
+// DELETING AN ACCOUNT
+// DELETE /me and the admin's DELETE /users/{email}. The API decides everything, see account-deletion.ts in services/api,
+// and words its refusals itself. These rules only say what will happen before, and read the answer after.
 
 // What the student is asked before DELETE /me.
 export const deleteAccountConfirm: ConfirmText = {
@@ -15,9 +15,9 @@ export const deleteAccountConfirm: ConfirmText = {
   danger: true,
 };
 
-// Why a deletion did not happen. A refusal (409) lists every reason (data.reasons) under a heading; any other error is one
-// line with no heading. who = "Your" on the student's own page, "This" on the admin page.
-//   Example: Dan is a demo account and still has a PHP 150.00 refund on its way -> the heading and two lines.
+// Why a deletion did not happen. A refusal, 409, lists every reason, data.reasons, under a heading. Any other error is one
+// line with no heading. who is `Your` on the student's own page and `This` on the admin page.
+// Example: Dan is a demo account and still has a PHP 150.00 refund on its way, so he sees the heading and two lines.
 export const deletionProblem = (err: unknown, who: "Your" | "This"): { heading: string | null; lines: string[] } => {
   const data = err && typeof err === "object" && "data" in err ? (err as { data: unknown }).data : null;
   const reasons = data && typeof data === "object" && "reasons" in data ? (data as { reasons: unknown }).reasons : null;
@@ -40,8 +40,8 @@ export const deleteUserConfirm = (email: string): ConfirmText => ({
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 // What the admin sees after a deletion: only the parts that happened.
-//   Example: 1 hold, 1 free ticket, 2 other tickets, 2 memberships ->
-//   "gio@example.com was deleted: 1 hold released, 1 free ticket given back, 2 other tickets deleted, 2 memberships ended."
+// Example: 1 hold, 1 free ticket, 2 other tickets and 2 memberships give: gio@example.com was deleted: 1 hold released,
+// 1 free ticket given back, 2 other tickets deleted, 2 memberships ended.
 export const deleteUserResultText = (email: string, r: DeleteAccountResult): string => {
   const parts = [
     r.ticketsReleased > 0 && count(r.ticketsReleased, "hold released", "holds released"),

@@ -54,7 +54,7 @@ const TopLinks = () => {
   );
 };
 
-// How many of the newest notes are unread, as the small red count (null = none to show).
+// How many of the newest notes are unread, as the small red count, or null when there is none to show.
 const useBell = () => {
   const { data } = useBellNotes();
   const badge = data ? bellBadge(data.unreadCount, data.nextCursor !== null) : null;

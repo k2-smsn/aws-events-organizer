@@ -7,8 +7,8 @@ import { createEventBody, detailsFormOf, MAX_TIERS, newTierForm, type DetailsFor
 import { actionError } from "../lib/org-page";
 import { DetailsFields, TierFields, VisibilitySelect } from "./event-edit/fields";
 
-// /orgs/:orgId/events/new: a new event is saved as a DRAFT (nobody else sees it). Publishing is a step on the editor.
-// The API checks events.manage; a person without it gets the API's refusal when saving.
+// /orgs/:orgId/events/new: a new event is saved as a DRAFT that nobody else sees. Publishing happens on the editor.
+// The API checks events.manage, so a person without it gets the API's refusal when saving.
 export const EventCreatePage = () => {
   const { orgId = "" } = useParams();
   const navigate = useNavigate();

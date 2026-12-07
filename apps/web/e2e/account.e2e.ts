@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { authFile } from "./stack";
 
-// Dan presses Delete account: the API refuses every demo account (Feature 43), so this is safe to run on the shared demo.
+// Dan presses Delete account. The API refuses every demo account, so this is safe to run on the shared demo.
 // He is asked first, then sees the refusal with its reason, and stays signed in.
 test.describe("deleting a demo account", () => {
   test.use({ storageState: authFile("dan") });

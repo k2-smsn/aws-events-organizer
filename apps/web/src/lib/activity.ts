@@ -2,9 +2,10 @@ import type { LogValue } from "../api/types";
 import { describeRefund, formatPhp, visibilityLabel } from "./format";
 import { formatPh } from "./ph-time";
 
-// ---- The Activity tab (the org's log, 12b) ----
-// The API gives each entry its sentence ("Ben approved Dan's application.") and the stored fields; this turns the field names
-// and values into words. Money arrives already as "PHP 150.00" (the API formats fields ending in "Cents").
+// THE ACTIVITY TAB
+// The org's log. The API gives each entry its sentence, such as Ben approved Dan's application, and the stored fields.
+// This turns the field names and values into words. Money arrives already as PHP 150.00, because the API formats fields
+// ending in Cents.
 
 const LABELS: Record<string, string> = {
   name: "Name",
@@ -32,8 +33,8 @@ const LABELS: Record<string, string> = {
   status: "Status",
 };
 
-// A field's name in words. A tier's field comes as "<tier name>.<field>": "General.priceCents" -> "General: price".
-// An unknown name is shown as it is (a new field still shows, just less nicely).
+// A field's name in words. A tier's field comes as the tier name and the field, so General.priceCents reads General: price.
+// An unknown name is shown as it is, so a new field still shows, just less nicely.
 export const fieldLabel = (field: string): string => {
   const dot = field.lastIndexOf(".");
   if (dot > 0) {
@@ -76,8 +77,8 @@ const earlyBirdText = (eb: Record<string, unknown>): string => {
   return [until, prices.join(", ")].filter(Boolean).join(": ");
 };
 
-// A value in words: nothing -> "(none)", true/false -> Yes/No, a time -> Philippine time, a stored refund policy, early bird
-// or visibility -> its sentence. Anything else as it is.
+// A value in words: nothing reads (none), true and false read Yes and No, a time reads in Philippine time, and a stored
+// refund policy, early bird or visibility reads as its sentence. Anything else is shown as it is.
 export const valueText = (field: string, value: LogValue): string => {
   if (value === null || value === "") return "(none)";
   if (typeof value === "boolean") return value ? "Yes" : "No";

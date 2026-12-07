@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { authFile, IDS } from "./stack";
 
-// Everything that changes data is done by Zoe, the throwaway student made for this run (global-setup), so visitors on the demo
-// accounts never get in the way. In order: she gets a free ticket, cancels it, then deletes her own account (which also
-// removes her from Cognito; global-teardown only cleans up if a step failed before that).
+// Everything that changes data is done by Zoe, the throwaway student made for this run in global-setup, so visitors on the
+// demo accounts never get in the way. In order: she gets a free ticket, cancels it, then deletes her own account, which
+// also removes her from Cognito. global-teardown only cleans up if a part failed before that.
 test.describe.configure({ mode: "serial" });
 test.use({ storageState: authFile("zoe") });
 

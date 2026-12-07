@@ -10,7 +10,7 @@ export const AboutTab = ({ org, membership }: { org: Org; membership: Membership
   const pay = useStartMembershipCheckout();
   const renew = useRenewMembership();
   const state = applyState(org, new Date().toISOString());
-  const inactive = isInactive(org); // read-only (Step 12d): pay and Renew are already off (the server says canPay/canRenew false)
+  const inactive = isInactive(org); // read only: pay and Renew are already off, because the server says canPay and canRenew are false
   const note = inactive ? null : windowText(org, state);
   const canApply = !inactive && state === "open" && mayApply(membership);
   const fee = feeText(org);

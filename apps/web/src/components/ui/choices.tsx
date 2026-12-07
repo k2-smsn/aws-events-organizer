@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-// A row of joined buttons where exactly one is chosen (Upcoming / Past, an application filter, light or dark...).
-// A label may be an icon: then give ariaLabels so a screen reader still says what each one is.
+// A row of joined buttons where exactly one is chosen, such as Upcoming or Past, an application filter, or light or dark.
+// A label may be an icon. Then give ariaLabels, so a screen reader still says what each one is.
 export const Segmented = <T extends string>({
   options,
   labels,

@@ -7,7 +7,7 @@ import type { AttendancePage, EventCard, EventDetail, EventList, InboxPage, LogP
 
 const PAGE_SIZE = 12;
 
-// GET /events, page after page (?cursor = the previous page's nextCursor). past = already started events.
+// GET /events, page after page, each asked with the previous page's nextCursor. past means events that already started.
 export const useEvents = (past: boolean) =>
   useInfiniteQuery({
     queryKey: ["events", { past }],
@@ -60,7 +60,7 @@ export const useTicketCode = (eventId: string) =>
     retry: false,
   });
 
-// GET /me/tickets: the caller's tickets, soonest event first (past = latest first), 20 at a time.
+// GET /me/tickets: the caller's tickets, 20 at a time, the soonest event first, or for past events the latest first.
 // The list reads an eventually consistent index, so a ticket claimed a second ago may take a moment to show.
 export const useMyTickets = (past: boolean) =>
   useInfiniteQuery({
@@ -75,7 +75,7 @@ export const useMyTickets = (past: boolean) =>
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
-// GET /me/payments (12e): the caller's payment history, newest first.
+// GET /me/payments: the caller's payment history, newest first.
 export const useMyPayments = () =>
   useInfiniteQuery({
     queryKey: ["my-payments"],
@@ -176,10 +176,10 @@ export const useOrgLogs = (orgId: string) =>
     staleTime: 0,
   });
 
-// GET /orgs/{orgId}/money (officers), lines newest first, 20 at a time. The totals come with every page: the first page's
-// are shown. staleTime 0 like the log.
-// GET /orgs/{orgId}/events/{eventId}/attendance (Step 15). all = also cancelled and refunded tickets. No polling: the officer
-// presses Refresh (refetch() reloads every page already loaded).
+// GET /orgs/{orgId}/money for officers, lines newest first, 20 at a time. The totals come with every page, and the first
+// page's are shown. staleTime 0, like the log.
+// GET /orgs/{orgId}/events/{eventId}/attendance. all also lists cancelled and refunded tickets. No polling: the officer
+// presses Refresh, and refetch reloads every page already loaded.
 export const useAttendance = (orgId: string, eventId: string, all: boolean) =>
   useInfiniteQuery({
     queryKey: ["attendance", eventId, { all }],

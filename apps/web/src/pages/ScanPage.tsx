@@ -6,8 +6,8 @@ import { errorMessage, formatDateTime } from "../lib/format";
 import { CHECK_IN_LEAD_HOURS, openEvents, scanOrgIds } from "../lib/scan";
 import { useNow } from "../hooks/useNow";
 
-// Step 1 of checking people in: pick the event. Lists the events of every org where the user may scan, that are inside the
-// check-in window right now (the API checks again on every scan).
+// The first screen of checking people in: pick the event. Lists the events of every org where the user may scan that are
+// inside the check in window right now. The API checks again on every scan.
 export const ScanPage = () => {
   const memberships = useMyMemberships();
   const orgIds = scanOrgIds(memberships.data?.memberships ?? []);

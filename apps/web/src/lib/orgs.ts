@@ -2,7 +2,7 @@ import type { Membership, Org } from "../api/types";
 import { formatDateTime, formatPrice } from "./format";
 import type { CheckoutNotice, CheckoutReturn } from "./tickets";
 
-// Same rule as the API (services/api application-window.ts); the server decides when you press Apply.
+// The same rule as the API, see application-window.ts in services/api. The server decides when Apply is pressed.
 export type ApplyState = "open" | "not-open-yet" | "closed";
 
 export const applyState = (org: Pick<Org, "applicationsOpenAt" | "applicationsCloseAt">, nowIso: string): ApplyState => {
@@ -18,8 +18,8 @@ export const windowText = (org: Pick<Org, "applicationsOpenAt" | "applicationsCl
   return null; // no window: always open
 };
 
-// ---- An inactive org (Step 12d) ----
-// The admin deactivated it: its members still see it, read-only. Nobody can apply, pay or renew (the API refuses too).
+// AN INACTIVE ORG
+// The admin deactivated it. Its members still see it, read only. Nobody can apply, pay or renew, and the API refuses too.
 export const isInactive = (org: Pick<Org, "status">): boolean => org.status === "inactive";
 
 export const inactiveText = (org: Pick<Org, "deactivateReason">): string =>
@@ -28,14 +28,14 @@ export const inactiveText = (org: Pick<Org, "deactivateReason">): string =>
 export const membershipFor = (memberships: Membership[], orgId: string): Membership | undefined =>
   memberships.find((m) => m.orgId === orgId);
 
-// Same rule as the API (apply-to-org): a visitor applies, and so does someone who was declined or removed (Step 12c). The
-// application window is checked separately (applyState).
+// The same rule as the API in apply-to-org: a visitor applies, and so does someone who was declined or removed. The
+// application window is checked separately, see applyState.
 export const mayApply = (m: Pick<Membership, "status"> | undefined): boolean => !m || m.status === "rejected" || m.status === "removed";
 
 export const applyLabel = (m: Pick<Membership, "status"> | undefined, busy: boolean): string =>
   busy ? "Applying..." : m ? "Apply again" : "Apply to join";
 
-// ---- Membership fees ----
+// MEMBERSHIP FEES
 
 // What the org charges, for its card (null for a free org).
 export const feeText = (org: Pick<Org, "membershipFeeCents" | "membershipExpiresAt">): string | null =>
@@ -72,9 +72,9 @@ export const payFeeLabel = (m: FeeMembership, busy: boolean): string | null => {
   return notActive(m) ? `Pay ${formatPrice(m.feeCents)} membership fee` : `Renew for ${formatPrice(m.feeCents)}`;
 };
 
-// The message at the top of the page after the student comes back from PayMongo (null = nothing to say). The ticket page's
-// notice has the same shape. A fee can only be paid by a member, so "some fee can still be paid" means the webhook has not
-// confirmed the payment yet.
+// The message at the top of the page after the student comes back from PayMongo, or null when there is nothing to say. The
+// ticket page's notice has the same shape. A fee can only be paid by a member, so a fee that can still be paid means the
+// webhook has not confirmed the payment yet.
 export const membershipReturnNotice = (returned: CheckoutReturn, memberships: Pick<Membership, "canPay">[]): CheckoutNotice | null => {
   if (returned === "success") {
     return memberships.some((m) => m.canPay)

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-// The white (or dark) box most content sits in. flush = no padding, for a list whose rows reach the edges.
+// The white or dark box most content sits in. flush means no padding, for a list whose rows reach the edges.
 export const Card = ({ children, className = "", flush = false }: { children: ReactNode; className?: string; flush?: boolean }) => (
   <div className={`rounded-xl border border-line bg-surface shadow-sm ${flush ? "overflow-hidden" : "p-4 sm:p-5"} ${className}`}>{children}</div>
 );

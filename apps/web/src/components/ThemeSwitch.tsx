@@ -16,7 +16,7 @@ const WITH_NAMES: Record<ThemeChoice, ReactNode> = {
   dark: <>{ICONS.dark}Dark</>,
 };
 
-// System / Light / Dark. compact = icons only (the top bar on a wide screen); otherwise icon and word (the Me page).
+// System, Light or Dark. compact shows icons only, for the top bar on a wide screen. Otherwise icon and word, for the Me page.
 export const ThemeSwitch = ({ compact = false }: { compact?: boolean }) => {
   const choice = useThemeChoice();
   return <Segmented options={THEME_CHOICES} labels={compact ? ICONS : WITH_NAMES} ariaLabels={compact ? NAMES : undefined} value={choice} onChange={setThemeChoice} />;

@@ -6,7 +6,7 @@ export const Spinner = ({ label = "Loading..." }: { label?: string }) => (
   </p>
 );
 
-// Grey shapes where content will appear, so the page does not jump when it arrives. lines = how many bars.
+// Grey shapes where content will appear, so the page does not jump when it arrives. lines is how many bars.
 export const Skeleton = ({ lines = 3, label = "Loading..." }: { lines?: number; label?: string }) => (
   <div className="animate-pulse space-y-3 py-4" role="status" aria-label={label}>
     {Array.from({ length: lines }, (_, i) => (
@@ -21,8 +21,8 @@ export const ErrorBox = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-// A short message about what just happened (back from paying, a hold, a refund on its way). Green = done, amber = wait or
-// take care. role="status": a screen reader says it without moving focus.
+// A short message about what just happened, such as back from paying, a hold, or a refund on its way. Green means done, and
+// amber means wait or take care. role status lets a screen reader say it without moving focus.
 export const Notice = ({ tone, children }: { tone: "success" | "warning"; children: ReactNode }) => (
   <div className={`rounded-lg border p-4 text-sm text-ink ${tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10"}`} role="status">
     {children}

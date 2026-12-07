@@ -1,7 +1,7 @@
 import type { PaymentRow, PaymentRowStatus } from "../api/types";
 import { formatPhp } from "./format";
 
-// The payment history page (12e): what each row says and the question before a fee refund. Pure rules, tested in
+// The payment history page: what each row says and the question before a fee refund. Pure rules, tested in
 // tests/payments.test.ts.
 
 export const paymentStatusLabel = (status: PaymentRowStatus): string =>

@@ -66,14 +66,14 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
   </li>
 );
 
-// The caller's tickets. Upcoming = soonest first, Past = latest first.
+// The caller's tickets. Upcoming shows the soonest first, Past the latest first.
 export const MyTicketsPage = () => {
   const [past, setPast] = useState(false);
   const { data, error, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useMyTickets(past);
   const cancel = useCancelTicket();
   const queryClient = useQueryClient();
   const tickets = data?.pages.flatMap((page) => page.tickets) ?? [];
-  // The ticket the cancel dialog is asking about (null = closed).
+  // The ticket the cancel dialog is asking about, or null when it is closed.
   const [asking, setAsking] = useState<TicketRow | null>(null);
   const dialog = asking ? cancelDialog(asking) : null;
 

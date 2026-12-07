@@ -3,9 +3,9 @@ import type { ConfirmText } from "./format";
 import { parsePesos, pesosInput } from "./money";
 import { fromPhInput, toPhInput } from "./ph-time";
 
-// ---- The event editor's forms ----
-// The same limits as the API (services/api/src/lib/events.ts), so most mistakes are caught before sending. The API still
-// decides (for example that an early bird ends before the event starts).
+// THE EVENT EDITOR'S FORMS
+// The same limits as the API, see services/api/src/lib/events/events.ts, so most mistakes are caught before sending. The
+// API still decides, for example that an early bird ends before the event starts.
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
@@ -24,7 +24,7 @@ export const VISIBILITY_OPTIONS: { value: Visibility; label: string }[] = [
 // Which prices a tier needs: members pay the member price unless the event is public; non-members can buy unless members-only.
 export const pricesNeeded = (v: Visibility): { member: boolean; nonMember: boolean } => ({ member: v !== "public", nonMember: v !== "members" });
 
-// ---- Tier prices ----
+// TIER PRICES
 
 export type PriceForm = { member: string; nonMember: string; earlyBird: boolean; ebUntil: string; ebMember: string; ebNonMember: string };
 export type TierForm = PriceForm & { name: string; capacity: string };
@@ -86,7 +86,7 @@ export const pricesBody = (f: PriceForm, v: Visibility, tierName: string): Resul
 
 export type TierBody = TierPrices & { name: string; capacity: number };
 
-// One tier as POST or PUT .../tiers sends it.
+// One tier as POST or PUT on the tiers path sends it.
 export const tierBody = (f: TierForm, v: Visibility): Result<TierBody> => {
   const name = f.name.trim();
   if (name.length < 1 || name.length > 60) return fail("Each tier needs a name of 1 to 60 characters.");
@@ -97,7 +97,7 @@ export const tierBody = (f: TierForm, v: Visibility): Result<TierBody> => {
   return ok({ name, capacity, ...prices.value });
 };
 
-// PUT .../visibility: the new visibility with the prices of EVERY tier.
+// PUT on the visibility path: the new visibility with the prices of EVERY tier.
 export const visibilityBody = (
   v: Visibility,
   tiers: { tierId: string; name: string; form: PriceForm }[]
@@ -111,7 +111,7 @@ export const visibilityBody = (
   return ok({ visibility: v, tiers: out });
 };
 
-// ---- Event details ----
+// EVENT DETAILS
 
 export type DetailsForm = {
   title: string;
@@ -178,7 +178,7 @@ export const detailsChanges = (event: DetailsSource & Pick<EventDetail, "status"
   return Object.keys(changes).length === 0 ? fail("Nothing has changed.") : ok(changes);
 };
 
-// POST /orgs/{orgId}/events: a new DRAFT with its tiers (publishing is a separate, deliberate step).
+// POST /orgs/{orgId}/events: a new DRAFT with its tiers. Publishing is a separate, deliberate action.
 export const createEventBody = (f: DetailsForm, v: Visibility, tiers: TierForm[]): Result<DetailsBody & { visibility: Visibility; status: "draft"; tiers: TierBody[] }> => {
   const details = detailsBody(f);
   if (!details.ok) return details;
@@ -194,7 +194,7 @@ export const createEventBody = (f: DetailsForm, v: Visibility, tiers: TierForm[]
   return ok({ ...details.value, visibility: v, status: "draft", tiers: out });
 };
 
-// ---- Recall ----
+// RECALL
 
 export const recallReasonError = (reason: string): string | null => {
   const r = reason.trim();
@@ -210,7 +210,8 @@ export const recallConfirm = (title: string, reason: string): ConfirmText => ({
   danger: true,
 });
 
-// ---- Publish, unpublish, delete (the editor's status section) ----
+// PUBLISH, UNPUBLISH AND DELETE
+// The status section of the editor.
 
 export const publishConfirm = (title: string): ConfirmText => ({
   title: `Publish ${title}?`,

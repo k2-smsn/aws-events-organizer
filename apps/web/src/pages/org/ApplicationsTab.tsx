@@ -10,8 +10,8 @@ import { actionError, declineConfirm } from "../../lib/org-page";
 const FILTERS: MemberStatus[] = ["pending", "approved", "rejected", "removed"];
 const FILTER_LABELS: Record<MemberStatus, string> = { pending: "Waiting", approved: "Approved", rejected: "Declined", removed: "Removed" };
 
-// Applications for a reviewer (members.review): waiting ones, oldest first, with Approve and Decline. Decided and removed ones
-// can be looked at with the filter. Officers do not refund fees (12e): a member refunds their own fee inside its window.
+// Applications for a reviewer with members.review: waiting ones, oldest first, with Approve and Decline. Decided and removed
+// ones can be looked at with the filter. Officers do not refund fees, because a member refunds their own fee inside its window.
 export const ApplicationsTab = ({ orgId }: { orgId: string }) => {
   const [filter, setFilter] = useState<MemberStatus>("pending");
   const [declining, setDeclining] = useState<MemberRow | null>(null);

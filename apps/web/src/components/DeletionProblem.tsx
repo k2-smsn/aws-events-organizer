@@ -1,7 +1,7 @@
 import { deletionProblem } from "../lib/account";
 import { ErrorBox } from "./ui";
 
-// Why an account was not deleted (13d), on the Me page and the admin page: every reason the API gave, or the one error.
+// Why an account was not deleted, on the Me page and the admin page: every reason the API gave, or the one error.
 export const DeletionProblem = ({ error, who }: { error: unknown; who: "Your" | "This" }) => {
   const { heading, lines } = deletionProblem(error, who);
   return (

@@ -1,7 +1,7 @@
 import type { AttendanceCounts, Holder } from "../api/types";
 import { formatPh } from "./ph-time";
 
-// ---- The attendance dashboard on the event page (Step 15) ----
+// THE ATTENDANCE DASHBOARD ON THE EVENT PAGE
 
 // Same rule as the API (get-event-attendance): officers holding dashboard.view (the Director has every permission).
 export const canSeeAttendance = (permissions: string[]): boolean => permissions.includes("dashboard.view");

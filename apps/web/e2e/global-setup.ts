@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { aws, deleteCognitoUser, ensureAuthDir, stackOutputs, ZOE_FILE } from "./stack";
 
-// Runs once before every test run (Step 14):
-// 1. Refuses to start near a demo reset (00:00 and 12:00 Philippine time = 16:00 and 04:00 UTC): the reset wipes the table and
-//    deletes every non-demo user, so a run across it fails in confusing ways.
-// 2. Makes the throwaway student ("Zoe") who does every test that changes data, so visitors using the demo accounts at the same
-//    time never get in the way. Her email is new each run; her password is random and only kept in the git-ignored auth folder.
-//    The last test deletes her through the app; global-teardown deletes her in Cognito if that test did not get there.
+// Runs once before every test run.
+// It refuses to start near a demo reset, at 00:00 and 12:00 Philippine time, which is 16:00 and 04:00 UTC. The reset wipes
+// the table and deletes every user who is not a demo account, so a run across it fails in confusing ways.
+// It makes the throwaway student Zoe, who does every test that changes data, so visitors using the demo accounts at the
+// same time never get in the way. Her email is new each run, and her password is random and only kept in the git ignored
+// auth folder. The last test deletes her through the app, and global-teardown deletes her in Cognito if that test did not
+// get there.
 
 const RESET_MINUTES_UTC = [4 * 60, 16 * 60];
 const KEEP_AWAY_MINUTES = 10;
