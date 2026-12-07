@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BELL_POLL_MS, BELL_WINDOW } from "../lib/notifications";
 import { PAYMENT_POLL_LIMIT_MS, PAYMENT_POLL_MS } from "../lib/tickets";
 import { apiFetch } from "./client";
-import type { EventCard, EventDetail, EventList, InboxPage, LogPage, Me, MemberList, MembershipList, MemberStatus, MoneyPage, OrgEventList, OrgList, PaymentList, RoleList, TicketCode, TicketList } from "./types";
+import type { AttendancePage, EventCard, EventDetail, EventList, InboxPage, LogPage, Me, MemberList, MembershipList, MemberStatus, MoneyPage, OrgEventList, OrgList, PaymentList, RoleList, TicketCode, TicketList } from "./types";
 
 const PAGE_SIZE = 12;
 
@@ -178,6 +178,23 @@ export const useOrgLogs = (orgId: string) =>
 
 // GET /orgs/{orgId}/money (officers), lines newest first, 20 at a time. The totals come with every page: the first page's
 // are shown. staleTime 0 like the log.
+// GET /orgs/{orgId}/events/{eventId}/attendance (Step 15). all = also cancelled and refunded tickets. No polling: the officer
+// presses Refresh (refetch() reloads every page already loaded).
+export const useAttendance = (orgId: string, eventId: string, all: boolean) =>
+  useInfiniteQuery({
+    queryKey: ["attendance", eventId, { all }],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams();
+      if (all) query.set("all", "true");
+      if (pageParam) query.set("cursor", pageParam);
+      const qs = query.toString();
+      return apiFetch<AttendancePage>(`/orgs/${encodeURIComponent(orgId)}/events/${encodeURIComponent(eventId)}/attendance${qs ? `?${qs}` : ""}`);
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    staleTime: 0,
+  });
+
 export const useOrgMoney = (orgId: string) =>
   useInfiniteQuery({
     queryKey: ["org-money", orgId],

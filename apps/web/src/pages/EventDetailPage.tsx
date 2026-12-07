@@ -6,11 +6,13 @@ import { ApiError } from "../api/client";
 import { useCancelTicket, useClaimTicket, useStartCheckout } from "../api/mutations";
 import { useEvent, useMyMemberships } from "../api/queries";
 import type { EventDetail, Tier } from "../api/types";
+import { AttendancePanel } from "../components/AttendancePanel";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { RecallPanel } from "../components/RecallPanel";
 import { RefundNote } from "../components/RefundNote";
 import { TicketQr } from "../components/TicketQr";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Notice, Skeleton } from "../components/ui";
+import { canSeeAttendance } from "../lib/attendance";
 import { canRecall } from "../lib/event-form";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
 import { membershipFor } from "../lib/orgs";
@@ -159,9 +161,11 @@ export const EventDetailPage = () => {
   const now = Date.now();
   const started = new Date(event.startsAt).getTime() <= now;
   const busy = claim.isPending || cancel.isPending || pay.isPending;
-  // Officer tools: the editor link for event managers, the recall panel for people with events.recall in this org.
+  // Officer tools: the editor link for event managers, the recall panel for people with events.recall in this org, the
+  // attendance dashboard for people with dashboard.view.
   const orgPermissions = membershipFor(memberships.data?.memberships ?? [], event.orgId)?.permissions ?? [];
   const showRecall = canRecall(event, orgPermissions, now);
+  const showAttendance = canSeeAttendance(orgPermissions);
   const actionError = claim.error ?? cancel.error ?? pay.error;
   const notice = checkoutNotice(returned, event.myTicket);
   const dialog = event.myTicket ? cancelDialog(event.myTicket) : null;
@@ -270,6 +274,8 @@ export const EventDetailPage = () => {
         </Card>
         <p className="text-sm text-ink-muted">{describeRefund(event.refundPolicy)}</p>
       </section>
+
+      {showAttendance && <AttendancePanel orgId={event.orgId} eventId={event.eventId} />}
 
       {showRecall && <RecallPanel event={event} />}
 
