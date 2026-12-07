@@ -268,15 +268,18 @@ The stack is turned back on deliberately with `terraform apply`.
 ## Project structure
 
 ```
-apps/web/          React SPA (Vite, React 19, TypeScript, Tailwind CSS, React Router, TanStack Query, Amplify Auth)
-  src/lib/         Pure UI rules, one test file each
-  e2e/             Playwright end-to-end tests
-services/api/      Lambda handlers (Node.js 24, TypeScript, esbuild)
-  src/handlers/    One file per Lambda
-  src/lib/         Shared code; all DynamoDB keys are built in keys.ts
-  tests/           Vitest tests
-infra/envs/dev/    Terraform: one .tf file per Lambda, plus the table, API, auth, media, queue, alarms and budget
-scripts/           PowerShell: web deploy, manual demo reset, last-ticket race
+apps/web/            React SPA (Vite, React 19, TypeScript, Tailwind CSS, React Router, TanStack Query, Amplify Auth)
+  src/lib/           Pure UI rules, one test file each
+  src/hooks/         React hooks
+  e2e/               Playwright end-to-end tests
+services/api/        Lambda handlers (Node.js 24, TypeScript, esbuild)
+  src/handlers/      One file per Lambda
+  src/lib/<area>/    Shared code by area: core, account, orgs, membership, events, tickets, payments,
+                     notifications, images, ops; all DynamoDB keys are built in core/keys.ts
+  tests/             Vitest tests: lib/<area> mirrors src/lib, handlers/ calls the handlers
+infra/modules/lambda Terraform module: one Lambda with its role, policy, logs and API routes
+infra/envs/dev/      Terraform: one <area>_<name>.tf file per Lambda, plus core_ files for the table, API, auth and web
+scripts/             PowerShell: web deploy, manual demo reset, last-ticket race
 .github/workflows/ CI checks
 ```
 
