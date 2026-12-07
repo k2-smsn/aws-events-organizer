@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { PERSONAS as API_PERSONAS, type PersonaKey } from "../../../services/api/src/lib/demo-personas";
 
 // ---- What the end-to-end tests need to know about the live stack (Step 14) ----
 // Everything comes from `terraform output` (infra/envs/dev), so the tests always use the current Cognito pool and app client
@@ -10,7 +11,22 @@ export const WEB_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_DIR = path.resolve(WEB_DIR, "../..");
 const INFRA_DIR = path.join(REPO_DIR, "infra/envs/dev");
 
-export const REGION = "ap-southeast-2";
+const REGION = "ap-southeast-2";
+
+// The aws CLI (the owner's own credentials), in the stack's region. Throws with the CLI's error text on stderr.
+export const aws = (args: string[]): string =>
+  execFileSync("aws", [...args, "--region", REGION], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+// Deletes a Cognito user; false if there was none (UserNotFoundException).
+export const deleteCognitoUser = (userPoolId: string, email: string): boolean => {
+  try {
+    aws(["cognito-idp", "admin-delete-user", "--user-pool-id", userPoolId, "--username", email]);
+    return true;
+  } catch (err) {
+    if (String((err as { stderr?: unknown }).stderr ?? err).includes("UserNotFoundException")) return false;
+    throw err;
+  }
+};
 
 export type Stack = { apiUrl: string; userPoolId: string; appClientId: string; webUrl: string };
 
@@ -38,14 +54,20 @@ export const demoPassword = (): string => {
   return match[1];
 };
 
-// The five demo accounts (services/api/src/lib/demo-personas.ts).
+// The five demo accounts, by first name, with their emails read from the API's own list (demo-personas.ts has no imports on
+// purpose, so this pulls in nothing else from the API).
+const personaEmail = (key: PersonaKey): string => {
+  const persona = API_PERSONAS.find((p) => p.key === key);
+  if (!persona) throw new Error(`No demo persona "${key}" in services/api/src/lib/demo-personas.ts.`);
+  return persona.email;
+};
 export const PERSONAS = {
-  admin: "admin@example.com",
-  ben: "director@example.com",
-  carla: "officer@example.com",
-  dan: "student@example.com",
-  ella: "student2@example.com",
-} as const;
+  admin: personaEmail("admin"),
+  ben: personaEmail("director"),
+  carla: personaEmail("officer"),
+  dan: personaEmail("student"),
+  ella: personaEmail("student2"),
+};
 export type Persona = keyof typeof PERSONAS;
 
 // The seeded ids (services/api/src/lib/demo-seed.ts DEMO_IDS): fixed, so the tests can open pages directly.
