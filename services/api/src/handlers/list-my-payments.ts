@@ -1,11 +1,11 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb } from "../lib/db";
-import { loadEventMetas } from "../lib/event-metas";
-import { badCursorResponse, isBadCursor, loadOrgNames } from "../lib/event-view";
-import { json } from "../lib/http";
-import { isOwnCursor, MY_PAYMENTS_CURSOR, myPaymentsQuery, toPaymentRow } from "../lib/my-payments";
-import { encodeCursor, parseListQuery } from "../lib/paging";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb } from "../lib/core/db";
+import { loadEventMetas } from "../lib/events/event-metas";
+import { badCursorResponse, isBadCursor, loadOrgNames } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { isOwnCursor, MY_PAYMENTS_CURSOR, myPaymentsQuery, toPaymentRow } from "../lib/payments/my-payments";
+import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
 // GET /me/payments (12e): the caller's own payments, tickets and membership fees, newest first, with their state (paid, refund
 // pending, refunded) and, for a fee still inside its 28-day window, canRefund. ?limit (1-50, default 20) and ?cursor (the

@@ -1,14 +1,14 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
-import { logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { setEventStatusSchema } from "../lib/event-status";
-import { json } from "../lib/http";
-import { eventGsi2, eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { orgNotInactiveCheck } from "../lib/org-deactivation";
-import { ORG_INACTIVE_ERROR } from "../lib/org-status";
-import { parseBody } from "../lib/validate";
+import { logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { setEventStatusSchema } from "../lib/events/event-status";
+import { json } from "../lib/core/http";
+import { eventGsi2, eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { orgNotInactiveCheck } from "../lib/orgs/org-deactivation";
+import { ORG_INACTIVE_ERROR } from "../lib/orgs/org-status";
+import { parseBody } from "../lib/core/validate";
 
 const CHANGED = "The event changed while you were editing it. Reload it and try again.";
 const TICKETS_EXIST = "Tickets already exist for this event, so it can no longer be unpublished. Recall it instead.";

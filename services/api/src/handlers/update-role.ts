@@ -1,13 +1,13 @@
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { fieldChanges, logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { normalizeName, roleKey, titleKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { permissionsSchema, titleSchema } from "../lib/roles";
-import { parseBody } from "../lib/validate";
+import { fieldChanges, logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { normalizeName, roleKey, titleKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { permissionsSchema, titleSchema } from "../lib/orgs/roles";
+import { parseBody } from "../lib/core/validate";
 
 // Either field may be sent, but at least one must be.
 const bodySchema = z

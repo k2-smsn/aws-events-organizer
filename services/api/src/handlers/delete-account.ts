@@ -25,19 +25,19 @@ import {
   tombstonePut,
   userIndexQuery,
   userPartitionQuery,
-} from "../lib/account-deletion";
-import { isDeletedProfile } from "../lib/account-guard";
-import type { LogActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../lib/db";
-import { releaseHold } from "../lib/hold-release";
-import { json } from "../lib/http";
-import { eventMetaKey, MEMBER_PREFIX, memberKey, paymentKey, TICKET_PREFIX, ticketKey, userProfileKey } from "../lib/keys";
-import { myPaymentsQuery } from "../lib/my-payments";
-import { readOrgName } from "../lib/org-name";
-import { syncSoldOut } from "../lib/sold-out";
-import { cancelFreeItems } from "../lib/ticket-cancel";
-import { readUserName } from "../lib/user-name";
+} from "../lib/account/account-deletion";
+import { isDeletedProfile } from "../lib/account/account-guard";
+import type { LogActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { releaseHold } from "../lib/tickets/hold-release";
+import { json } from "../lib/core/http";
+import { eventMetaKey, MEMBER_PREFIX, memberKey, paymentKey, TICKET_PREFIX, ticketKey, userProfileKey } from "../lib/core/keys";
+import { myPaymentsQuery } from "../lib/payments/my-payments";
+import { readOrgName } from "../lib/orgs/org-name";
+import { syncSoldOut } from "../lib/events/sold-out";
+import { cancelFreeItems } from "../lib/tickets/ticket-cancel";
+import { readUserName } from "../lib/account/user-name";
 
 type Item = Record<string, unknown>;
 

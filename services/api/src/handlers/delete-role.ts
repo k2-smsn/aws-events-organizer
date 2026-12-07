@@ -1,10 +1,10 @@
 import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, logValue, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
-import { json } from "../lib/http";
-import { MEMBER_PREFIX, orgPk, roleKey, titleKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
+import { logItem, logValue, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { MEMBER_PREFIX, orgPk, roleKey, titleKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
 
 // Director deletes a custom role, but only if no member currently holds it.
 export const handler = async (event: ApiEvent) => {

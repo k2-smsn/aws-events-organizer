@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, logValue, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { tierSummary } from "../lib/event-model";
-import { createEventSchema } from "../lib/events";
-import { json } from "../lib/http";
-import { eventGsi1, eventGsi2, eventMetaKey, tierKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { parseBody } from "../lib/validate";
+import { logItem, logValue, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { tierSummary } from "../lib/events/event-model";
+import { createEventSchema } from "../lib/events/events";
+import { json } from "../lib/core/http";
+import { eventGsi1, eventGsi2, eventMetaKey, tierKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { parseBody } from "../lib/core/validate";
 
 // An org member with the events.manage permission (or the Director) creates an event with its ticket tiers.
 // Event and tiers are written in ONE transaction, so an event can never exist without its tiers.

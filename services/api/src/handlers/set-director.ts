@@ -1,14 +1,14 @@
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { logItem } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
-import { json } from "../lib/http";
-import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/keys";
-import { DIRECTOR_ROLE_ID } from "../lib/permissions";
-import { readUserName } from "../lib/user-name";
-import { parseBody } from "../lib/validate";
+import { logItem } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/core/keys";
+import { DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
+import { readUserName } from "../lib/account/user-name";
+import { parseBody } from "../lib/core/validate";
 
 // Created outside the handler so warm invocations reuse it.
 const cognito = new CognitoIdentityProviderClient({});

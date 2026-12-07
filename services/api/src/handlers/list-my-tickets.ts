@@ -1,10 +1,10 @@
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { badCursorResponse, collectEvents, FAR_FUTURE, FAR_PAST, isBadCursor, loadOrgNames } from "../lib/event-view";
-import { loadEventMetas } from "../lib/event-metas";
-import { json } from "../lib/http";
-import { ticketGsi1, userPk } from "../lib/keys";
-import { encodeCursor, parseListQuery } from "../lib/paging";
-import { isVisibleTicket, toTicketRow } from "../lib/ticket-view";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { badCursorResponse, collectEvents, FAR_FUTURE, FAR_PAST, isBadCursor, loadOrgNames } from "../lib/events/event-view";
+import { loadEventMetas } from "../lib/events/event-metas";
+import { json } from "../lib/core/http";
+import { ticketGsi1, userPk } from "../lib/core/keys";
+import { encodeCursor, parseListQuery } from "../lib/core/paging";
+import { isVisibleTicket, toTicketRow } from "../lib/tickets/ticket-view";
 
 // A GSI1 cursor holds the table key plus the index key.
 const CURSOR_ATTRS = ["PK", "SK", "GSI1PK", "GSI1SK"];

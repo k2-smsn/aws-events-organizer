@@ -1,9 +1,9 @@
 import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isConditionFailed } from "../lib/db";
-import { json } from "../lib/http";
-import { markReadUpdate, notificationsQuery } from "../lib/notification-items";
-import { NOTIFICATION_WINDOW, parseMarkReadBody } from "../lib/notification-rules";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isConditionFailed } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { markReadUpdate, notificationsQuery } from "../lib/notifications/notification-items";
+import { NOTIFICATION_WINDOW, parseMarkReadBody } from "../lib/notifications/notification-rules";
 
 // POST /me/notifications/read: mark the caller's own notes as read. Body: exactly one of
 //   {"id": "<note id>"}  one note: 200 {marked: 1}; 404 if it does not exist (or expired). Reading twice is fine.

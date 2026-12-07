@@ -1,10 +1,10 @@
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { checkImage } from "../lib/image-check";
+import { orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { checkImage } from "../lib/images/image-check";
 import {
   imageLogItem,
   imageRefusal,
@@ -15,10 +15,10 @@ import {
   mediaKey,
   setImageUpdate,
   targetIds,
-} from "../lib/image-upload";
-import { mediaUrl } from "../lib/media-url";
-import { requireOrgAccess } from "../lib/org-access";
-import { deleteQuietly, isMissingObject, MEDIA_BUCKET, s3 } from "../lib/s3";
+} from "../lib/images/image-upload";
+import { mediaUrl } from "../lib/images/media-url";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { deleteQuietly, isMissingObject, MEDIA_BUCKET, s3 } from "../lib/core/s3";
 
 // Step 3 of an image upload: checks the posted file and makes it the image.
 // POST /orgs/{orgId}/logo and POST /orgs/{orgId}/events/{eventId}/cover  {uploadId}

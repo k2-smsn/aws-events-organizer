@@ -1,12 +1,12 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/checkout-session";
-import { prepareCheckout } from "../lib/checkout-prepare";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { eventMetaKey, paymentKey, ticketKey } from "../lib/keys";
-import { planCheckout, returnOrigin, returnUrls } from "../lib/payment-rules";
-import { startPaymentItems } from "../lib/payment-items";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/payments/checkout-session";
+import { prepareCheckout } from "../lib/payments/checkout-prepare";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { eventMetaKey, paymentKey, ticketKey } from "../lib/core/keys";
+import { planCheckout, returnOrigin, returnUrls } from "../lib/payments/payment-rules";
+import { startPaymentItems } from "../lib/payments/payment-items";
 
 type Item = Record<string, unknown>;
 

@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, logValue, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/draft-event";
-import { tierSummary } from "../lib/event-model";
-import { json } from "../lib/http";
-import { tierKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { checkTierPrices, MAX_TIERS, nameTaken } from "../lib/tier-rules";
-import { tierBodySchema } from "../lib/tier-schemas";
-import { parseBody } from "../lib/validate";
+import { logItem, logValue, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/events/draft-event";
+import { tierSummary } from "../lib/events/event-model";
+import { json } from "../lib/core/http";
+import { tierKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { checkTierPrices, MAX_TIERS, nameTaken } from "../lib/events/tier-rules";
+import { tierBodySchema } from "../lib/events/tier-schemas";
+import { parseBody } from "../lib/core/validate";
 
 // Add a tier to a DRAFT event. Needs events.manage in the event's org.
 // One transaction writes the new tier item AND the event item (tierSummary copy + updatedAt, conditional on the

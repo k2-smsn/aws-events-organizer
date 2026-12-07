@@ -1,5 +1,5 @@
-import { releaseExpiredByTtl } from "../lib/ttl-release";
-import { parseExpiredHold, type StreamRecord } from "../lib/ttl-hold";
+import { releaseExpiredByTtl } from "../lib/tickets/ttl-release";
+import { parseExpiredHold, type StreamRecord } from "../lib/tickets/ttl-hold";
 
 // Triggered by the table's DynamoDB stream through an event source mapping (no API route). The mapping already filters
 // for TTL deletions of held tickets; this handler checks again and gives each deleted hold's slot back (tier taken - 1).

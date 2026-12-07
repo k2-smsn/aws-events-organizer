@@ -1,12 +1,12 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { CHECK_IN_MESSAGES, checkInItems, parseCheckInBody, planCheckIn } from "../lib/check-in";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { eventMetaKey, ticketKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { verifyTicketCode, type TicketCodeParts } from "../lib/qr-code";
-import { getSecret } from "../lib/secrets";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { CHECK_IN_MESSAGES, checkInItems, parseCheckInBody, planCheckIn } from "../lib/tickets/check-in";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { eventMetaKey, ticketKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { verifyTicketCode, type TicketCodeParts } from "../lib/tickets/qr-code";
+import { getSecret } from "../lib/core/secrets";
 
 // A transaction that fails only because another one touches the same ticket at that instant (a second scanner) is
 // read and decided again: the next round says "already used" if the other scan won.

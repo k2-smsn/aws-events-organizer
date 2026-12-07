@@ -1,13 +1,13 @@
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { badCursorResponse, isBadCursor } from "../lib/event-view";
-import { json } from "../lib/http";
-import { moneyTotalsKey } from "../lib/keys";
-import { moneyLinesQuery, toMoneyLine, toTotals } from "../lib/money-ledger";
-import { requireOrgAccess } from "../lib/org-access";
-import { encodeCursor, parseListQuery } from "../lib/paging";
-import { PERMISSIONS } from "../lib/permissions";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { badCursorResponse, isBadCursor } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { moneyTotalsKey } from "../lib/core/keys";
+import { moneyLinesQuery, toMoneyLine, toTotals } from "../lib/payments/money-ledger";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { encodeCursor, parseListQuery } from "../lib/core/paging";
+import { PERMISSIONS } from "../lib/orgs/permissions";
 
 // A cursor holds the table key of the last line read.
 const CURSOR_ATTRS = ["PK", "SK"];

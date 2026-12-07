@@ -1,11 +1,11 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { MEMBER_PREFIX, ROLE_PREFIX, orgPk } from "../lib/keys";
-import { paidUntil } from "../lib/membership";
-import { getOrgAccess } from "../lib/org-access";
-import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE } from "../lib/permissions";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { MEMBER_PREFIX, ROLE_PREFIX, orgPk } from "../lib/core/keys";
+import { paidUntil } from "../lib/membership/membership";
+import { getOrgAccess } from "../lib/orgs/org-access";
+import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE } from "../lib/orgs/permissions";
 
 const STATUSES = ["pending", "approved", "rejected", "removed"];
 

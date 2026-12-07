@@ -1,16 +1,16 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ACCOUNT_DELETED, notDeletedCheck } from "../lib/account-guard";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import type { RefundPolicy } from "../lib/event-model";
-import { releaseExpiredHolds, releaseHold } from "../lib/hold-release";
-import { json } from "../lib/http";
-import { eventMetaKey, memberKey, orgMetaKey, ticketKey, tierKey } from "../lib/keys";
-import { isActiveMember } from "../lib/membership";
-import { effectivePrice } from "../lib/pricing";
-import { syncSoldOut } from "../lib/sold-out";
-import { claimItems } from "../lib/ticket-claim";
-import { claimFailure, holdWindow, parseClaimBody, refundableUntil } from "../lib/ticket-rules";
+import { ACCOUNT_DELETED, notDeletedCheck } from "../lib/account/account-guard";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import type { RefundPolicy } from "../lib/events/event-model";
+import { releaseExpiredHolds, releaseHold } from "../lib/tickets/hold-release";
+import { json } from "../lib/core/http";
+import { eventMetaKey, memberKey, orgMetaKey, ticketKey, tierKey } from "../lib/core/keys";
+import { isActiveMember } from "../lib/membership/membership";
+import { effectivePrice } from "../lib/events/pricing";
+import { syncSoldOut } from "../lib/events/sold-out";
+import { claimItems } from "../lib/tickets/ticket-claim";
+import { claimFailure, holdWindow, parseClaimBody, refundableUntil } from "../lib/tickets/ticket-rules";
 
 // A transaction that fails only because another one touches the same item at that instant is retried.
 // The same budget covers the retries that follow a release of expired holds.

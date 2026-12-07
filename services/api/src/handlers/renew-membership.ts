@@ -1,10 +1,10 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { memberKey, orgMetaKey } from "../lib/keys";
-import { renewRefusal } from "../lib/membership";
-import { renewItems } from "../lib/membership-items";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { memberKey, orgMetaKey } from "../lib/core/keys";
+import { renewRefusal } from "../lib/membership/membership";
+import { renewItems } from "../lib/membership/membership-items";
 
 // POST /orgs/{orgId}/membership/renew: the caller rejoins the org's new FREE term (12a). Nobody is carried into a new term, so a
 // member of the last one clicks Renew; in a term with a fee, paying does the same (start-membership-checkout). No body.

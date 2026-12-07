@@ -1,10 +1,10 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { badCursorResponse, collectEvents, FAR_FUTURE, FAR_PAST, getViewer, isBadCursor, toCard } from "../lib/event-view";
-import { json } from "../lib/http";
-import { eventGsi1Sk, orgMetaKey, orgPk } from "../lib/keys";
-import { encodeCursor, parseListQuery } from "../lib/paging";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { badCursorResponse, collectEvents, FAR_FUTURE, FAR_PAST, getViewer, isBadCursor, toCard } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { eventGsi1Sk, orgMetaKey, orgPk } from "../lib/core/keys";
+import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
 const CURSOR_ATTRS = ["PK", "SK", "GSI1PK", "GSI1SK"];
 

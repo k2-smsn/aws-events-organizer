@@ -1,4 +1,4 @@
-import { runMembershipExpiry } from "../lib/membership-expiry-run";
+import { runMembershipExpiry } from "../lib/membership/membership-expiry-run";
 
 // Runs every hour (EventBridge Scheduler). Writes a "membership ended" note into the inbox of every member whose membership
 // ended with the org's term (free or paid), once per term. The counts are logged, and returned so a test can call the Lambda

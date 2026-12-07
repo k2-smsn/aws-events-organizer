@@ -1,9 +1,9 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
-import { json } from "../lib/http";
-import { processPaidEvent, processRefundEvent } from "../lib/payment-webhook";
-import { describeShape, parsePaidEvent, parseRefundEvent, peekEventNames } from "../lib/paymongo-events";
-import { verifyWebhookSignature, type SignatureMode } from "../lib/paymongo-signature";
-import { getSecret } from "../lib/secrets";
+import { json } from "../lib/core/http";
+import { processPaidEvent, processRefundEvent } from "../lib/payments/payment-webhook";
+import { describeShape, parsePaidEvent, parseRefundEvent, peekEventNames } from "../lib/payments/paymongo-events";
+import { verifyWebhookSignature, type SignatureMode } from "../lib/payments/paymongo-signature";
+import { getSecret } from "../lib/core/secrets";
 
 // POST /webhooks/paymongo: PayMongo tells us a payment happened. This route has NO Cognito login (PayMongo has none), so
 // the signature check is the only door: anything that does not carry a valid Paymongo-Signature is refused (400) before

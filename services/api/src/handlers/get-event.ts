@@ -1,14 +1,14 @@
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { canOpenEvent } from "../lib/event-access";
-import { getViewer } from "../lib/event-view";
-import { json } from "../lib/http";
-import { mediaUrl } from "../lib/media-url";
-import { toMyTicket } from "../lib/my-ticket";
-import { eventMetaKey, eventPk, holdPk, orgMetaKey, recallJobKey, ticketKey, TIER_PREFIX } from "../lib/keys";
-import { availableTickets, effectivePrice } from "../lib/pricing";
-import type { TierSummaryItem } from "../lib/tier-rules";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { canOpenEvent } from "../lib/events/event-access";
+import { getViewer } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { mediaUrl } from "../lib/images/media-url";
+import { toMyTicket } from "../lib/tickets/my-ticket";
+import { eventMetaKey, eventPk, holdPk, orgMetaKey, recallJobKey, ticketKey, TIER_PREFIX } from "../lib/core/keys";
+import { availableTickets, effectivePrice } from "../lib/events/pricing";
+import type { TierSummaryItem } from "../lib/events/tier-rules";
 
 type Item = Record<string, unknown>;
 

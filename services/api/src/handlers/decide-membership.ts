@@ -1,15 +1,15 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, TABLE, isTransactionCanceled } from "../lib/db";
-import { json } from "../lib/http";
-import { memberKey, orgMetaKey } from "../lib/keys";
-import { feeOf, termToJoin } from "../lib/membership";
-import { DECIDE_ITEM, decideMembershipItems } from "../lib/membership-items";
-import { readOrgName } from "../lib/org-name";
-import { requireOrgAccess } from "../lib/org-access";
-import { parseBody } from "../lib/validate";
+import { logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { memberKey, orgMetaKey } from "../lib/core/keys";
+import { feeOf, termToJoin } from "../lib/membership/membership";
+import { DECIDE_ITEM, decideMembershipItems } from "../lib/membership/membership-items";
+import { readOrgName } from "../lib/orgs/org-name";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { parseBody } from "../lib/core/validate";
 
 const bodySchema = z.object({
   status: z.enum(["approved", "rejected"], { message: "must be 'approved' or 'rejected'" }),

@@ -1,11 +1,11 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { eventMetaKey, ticketKey } from "../lib/keys";
-import { signTicketCode } from "../lib/qr-code";
-import { getSecret } from "../lib/secrets";
-import { planTicketQr } from "../lib/ticket-qr";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { eventMetaKey, ticketKey } from "../lib/core/keys";
+import { signTicketCode } from "../lib/tickets/qr-code";
+import { getSecret } from "../lib/core/secrets";
+import { planTicketQr } from "../lib/tickets/ticket-qr";
 
 // GET /events/{eventId}/tickets/qr: the QR code of the CALLER'S OWN ticket for this event (one ticket per student per event,
 // so no ticket id is needed and nobody can ask for another student's code). The code is signed here, with a key that never

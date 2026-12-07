@@ -1,11 +1,11 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb } from "../lib/db";
-import { badCursorResponse, isBadCursor } from "../lib/event-view";
-import { json } from "../lib/http";
-import { notificationsQuery } from "../lib/notification-items";
-import { toNotificationRow } from "../lib/notification-rules";
-import { encodeCursor, parseListQuery } from "../lib/paging";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb } from "../lib/core/db";
+import { badCursorResponse, isBadCursor } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { notificationsQuery } from "../lib/notifications/notification-items";
+import { toNotificationRow } from "../lib/notifications/notification-rules";
+import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
 // A cursor holds the table key of the last note read.
 const CURSOR_ATTRS = ["PK", "SK"];

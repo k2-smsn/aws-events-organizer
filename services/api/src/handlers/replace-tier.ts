@@ -1,15 +1,15 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { allFieldChanges, logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/draft-event";
-import { tierSummary } from "../lib/event-model";
-import { json } from "../lib/http";
-import { tierKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { checkTierPrices, nameTaken } from "../lib/tier-rules";
-import { tierBodySchema } from "../lib/tier-schemas";
-import { parseBody } from "../lib/validate";
+import { allFieldChanges, logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/events/draft-event";
+import { tierSummary } from "../lib/events/event-model";
+import { json } from "../lib/core/http";
+import { tierKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { checkTierPrices, nameTaken } from "../lib/events/tier-rules";
+import { tierBodySchema } from "../lib/events/tier-schemas";
+import { parseBody } from "../lib/core/validate";
 
 // Replace one tier of a DRAFT event (name, capacity, prices, early bird: the whole body replaces the old values;
 // an absent price field or earlyBird is removed). Needs events.manage in the event's org.

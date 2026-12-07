@@ -1,7 +1,7 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb, isConditionFailed } from "../lib/db";
-import { parseRecallJob, jobDoneUpdate, type RecallRecord } from "../lib/recall-rules";
-import { processRecall } from "../lib/recall-run";
+import { ddb, isConditionFailed } from "../lib/core/db";
+import { parseRecallJob, jobDoneUpdate, type RecallRecord } from "../lib/events/recall-rules";
+import { processRecall } from "../lib/events/recall-run";
 
 // Triggered by the table's DynamoDB stream through an event source mapping (no API route): the insertion of a recall job
 // item (RECALL#<eventId> / JOB, written by recall-event in the same transaction as the recall) starts the processing of

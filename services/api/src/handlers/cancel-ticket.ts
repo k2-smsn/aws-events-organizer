@@ -1,13 +1,13 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { releaseHold } from "../lib/hold-release";
-import { json } from "../lib/http";
-import { eventMetaKey, ticketKey } from "../lib/keys";
-import { enqueueRefunds } from "../lib/refund-queue";
-import { studentRefundItems } from "../lib/refund-items";
-import { syncSoldOut } from "../lib/sold-out";
-import { CANCEL_ITEM, cancelFreeItems, planCancel } from "../lib/ticket-cancel";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { releaseHold } from "../lib/tickets/hold-release";
+import { json } from "../lib/core/http";
+import { eventMetaKey, ticketKey } from "../lib/core/keys";
+import { enqueueRefunds } from "../lib/payments/refund-queue";
+import { studentRefundItems } from "../lib/payments/refund-items";
+import { syncSoldOut } from "../lib/events/sold-out";
+import { CANCEL_ITEM, cancelFreeItems, planCancel } from "../lib/tickets/ticket-cancel";
 
 // A transaction that fails only because another one touches the same item at that instant is retried.
 const MAX_ATTEMPTS = 8;
