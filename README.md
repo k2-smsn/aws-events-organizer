@@ -1,5 +1,7 @@
 # Org Events
 
+[![CI](https://github.com/k2-smsn/aws-events-organizer/actions/workflows/ci.yml/badge.svg)](https://github.com/k2-smsn/aws-events-organizer/actions/workflows/ci.yml)
+
 A student org events and membership manager on AWS: orgs with Directors and custom roles, memberships with fees, events with
 ticket tiers and a capacity, PayMongo payments and refunds, QR tickets checked in at the door, and an activity log.
 
