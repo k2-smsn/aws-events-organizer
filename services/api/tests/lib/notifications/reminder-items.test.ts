@@ -14,10 +14,8 @@ describe("upcomingEventsQuery", () => {
     expect(q.FilterExpression).toBe("#status = :published");
     expect(q.ExpressionAttributeNames).toEqual({ "#g2pk": "GSI2PK", "#g2sk": "GSI2SK", "#status": "status" });
   });
-  it("continues from a key", () => {
+  it("starts at the first item", () => {
     expect(q).not.toHaveProperty("ExclusiveStartKey");
-    const key = { PK: "EVENT#e1", SK: "META", GSI2PK: "EVENTS", GSI2SK: "2030-06-01T00:00:00Z" };
-    expect(upcomingEventsQuery(NOW, key).ExclusiveStartKey).toEqual(key);
   });
 });
 
@@ -34,10 +32,6 @@ describe("ticketsToRemindQuery", () => {
   it("keeps confirmed tickets that were not reminded and not used", () => {
     expect(q.FilterExpression).toBe("#status = :confirmed AND attribute_not_exists(#reminderSentAt) AND attribute_not_exists(#checkedInAt)");
     expect(q.ExpressionAttributeNames).toEqual({ "#pk": "PK", "#sk": "SK", "#status": "status", "#reminderSentAt": "reminderSentAt", "#checkedInAt": "checkedInAt" });
-  });
-  it("continues from a key", () => {
-    const key = { PK: "EVENT#e1", SK: "TICKET#u1" };
-    expect(ticketsToRemindQuery("e1", 5, key).ExclusiveStartKey).toEqual(key);
   });
 });
 

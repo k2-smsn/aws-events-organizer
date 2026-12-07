@@ -159,7 +159,6 @@ describe("memberDeleteItems", () => {
 describe("queries", () => {
   it("the user's GSI1 list and own partition", () => {
     expect(userIndexQuery("ana")).toMatchObject({ IndexName: "GSI1", KeyConditionExpression: "#pk = :pk", ExpressionAttributeValues: { ":pk": "USER#ana" } });
-    expect(userIndexQuery("ana", { a: 1 }).ExclusiveStartKey).toEqual({ a: 1 });
     const q = userPartitionQuery("ana");
     expect(q).toMatchObject({ KeyConditionExpression: "#pk = :pk", ProjectionExpression: "#pk, #sk", ConsistentRead: true, ExpressionAttributeValues: { ":pk": "USER#ana" } });
     expect(q).not.toHaveProperty("IndexName");

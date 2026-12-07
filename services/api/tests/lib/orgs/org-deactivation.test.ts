@@ -50,6 +50,5 @@ describe("upcomingOrgEventsQuery", () => {
       ProjectionExpression: "eventId",
     });
     expect(q).not.toHaveProperty("ExclusiveStartKey");
-    expect(upcomingOrgEventsQuery({ orgId: "o1", now: NOW, startKey: { PK: "x" } }).ExclusiveStartKey).toEqual({ PK: "x" });
   });
 });

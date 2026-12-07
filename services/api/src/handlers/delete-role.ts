@@ -1,9 +1,10 @@
-import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { logItem, logValue, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
 import { MEMBER_PREFIX, orgPk, roleKey, titleKey } from "../lib/core/keys";
+import { queryAll } from "../lib/core/query-pages";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 
 // Director deletes a custom role, but only if no member currently holds it.
@@ -21,21 +22,13 @@ export const handler = async (event: ApiEvent) => {
   if (!role.Item) return json(404, { error: "Role not found" });
 
   // Count the members holding this role (all MEMBER# items, paginated, checked in code).
-  let holders = 0;
-  let startKey: Record<string, any> | undefined;
-  do {
-    const page = await ddb.send(
-      new QueryCommand({
-        TableName: TABLE,
-        KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-        ExpressionAttributeValues: { ":pk": orgPk(orgId), ":prefix": MEMBER_PREFIX },
-        ExclusiveStartKey: startKey,
-        ConsistentRead: true,
-      })
-    );
-    holders += (page.Items ?? []).filter((m) => m.roleId === roleId).length;
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
+  const members = await queryAll({
+    TableName: TABLE,
+    KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+    ExpressionAttributeValues: { ":pk": orgPk(orgId), ":prefix": MEMBER_PREFIX },
+    ConsistentRead: true,
+  });
+  const holders = members.filter((m) => m.roleId === roleId).length;
 
   if (holders > 0) {
     return json(409, { error: "Role is still assigned to members; demote them first", memberCount: holders });

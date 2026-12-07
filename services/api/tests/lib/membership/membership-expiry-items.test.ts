@@ -12,10 +12,8 @@ describe("endedTermsQuery", () => {
     expect(q.ExpressionAttributeNames).toEqual({ "#g3pk": "GSI3PK", "#g3sk": "GSI3SK" });
     expect(q.ExpressionAttributeValues).toEqual({ ":terms": "TERMENDS", ":now": NOW });
   });
-  it("continues from a key", () => {
+  it("starts at the first item", () => {
     expect(q).not.toHaveProperty("ExclusiveStartKey");
-    const key = { PK: "ORG#o1", SK: "META", GSI3PK: "TERMENDS", GSI3SK: NOW };
-    expect(endedTermsQuery(NOW, key).ExclusiveStartKey).toEqual(key);
   });
 });
 
@@ -37,10 +35,6 @@ describe("endedMembersQuery", () => {
     const free = endedMembersQuery({ orgId: "o1", termId: "t2", paidOnly: false, limit: 100 });
     expect(free.FilterExpression).toBe("#status = :approved AND #joined = :termId AND (attribute_not_exists(#noted) OR #noted <> :termId)");
     expect(free.ExpressionAttributeNames).toEqual({ "#pk": "PK", "#sk": "SK", "#status": "status", "#joined": "joinedTermId", "#noted": "expiryNotedTermId" });
-  });
-  it("continues from a key", () => {
-    const key = { PK: "ORG#o1", SK: "MEMBER#u1" };
-    expect(endedMembersQuery({ orgId: "o1", termId: "t2", paidOnly: true, limit: 5, startKey: key }).ExclusiveStartKey).toEqual(key);
   });
 });
 

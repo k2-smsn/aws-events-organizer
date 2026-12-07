@@ -1,8 +1,9 @@
-import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { cancellationCodes, ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../core/db";
 import { readEventTitle } from "./event-title";
 import { releaseHold } from "../tickets/hold-release";
 import { ticketKey } from "../core/keys";
+import { queryPages } from "../core/query-pages";
 import { noteItem } from "../notifications/notification-items";
 import { eventRecalledText } from "../notifications/notification-rules";
 import { RECALL_REFUND_ITEM, recallRefundItems } from "../payments/refund-items";
@@ -89,11 +90,8 @@ const processTicket = async (eventId: string, first: Record<string, unknown>, no
 export const processRecall = async (eventId: string, now: string): Promise<RecallCounts> => {
   const counts = emptyCounts();
   const eventTitle = await readEventTitle(eventId);
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(ticketsQuery(eventId, startKey)));
-    for (const ticket of page.Items ?? []) await processTicket(eventId, ticket, now, counts, eventTitle);
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
+  for await (const page of queryPages(ticketsQuery(eventId))) {
+    for (const ticket of page) await processTicket(eventId, ticket, now, counts, eventTitle);
+  }
   return counts;
 };

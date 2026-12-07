@@ -9,9 +9,7 @@ import {
   DeleteCommand,
   GetCommand,
   PutCommand,
-  QueryCommand,
   TransactWriteCommand,
-  type QueryCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import {
   DEMO_ACCOUNT_REASON,
@@ -27,6 +25,7 @@ import {
   userPartitionQuery,
 } from "../lib/account/account-deletion";
 import { isDeletedProfile } from "../lib/account/account-guard";
+import { queryAll } from "../lib/core/query-pages";
 import type { LogActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../lib/core/db";
@@ -54,18 +53,6 @@ type Target = { userId: string; username: string; isAdmin: boolean; email?: stri
 
 const isNotFound = (err: unknown) => err instanceof Error && err.name === "UserNotFoundException";
 
-// Every page of a query.
-const readAll = async (make: (startKey?: Record<string, unknown>) => QueryCommandInput): Promise<Item[]> => {
-  const items: Item[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(new QueryCommand(make(startKey)));
-    items.push(...((page.Items ?? []) as Item[]));
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
-  return items;
-};
-
 const getItem = async (Key: Record<string, string>) => (await ddb.send(new GetCommand({ TableName: TABLE, Key, ConsistentRead: true }))).Item;
 
 // The admin's route: the user behind an email, and whether they are an admin.
@@ -84,7 +71,7 @@ const findUser = async (email: string): Promise<Target | null> => {
 
 // Deletes every key of the user's own partition except the profile (already a tombstone), 25 per call.
 const deletePartition = async (userId: string): Promise<number> => {
-  const keys = (await readAll((k) => userPartitionQuery(userId, k)))
+  const keys = (await queryAll(userPartitionQuery(userId)))
     .filter((i) => i.SK !== "PROFILE")
     .map((i) => ({ PK: i.PK as string, SK: i.SK as string }));
   for (let start = 0; start < keys.length; start += 25) {
@@ -107,8 +94,8 @@ const deleteAccount = async (target: Target, actor: (profile: Item | undefined) 
   // 1. What the user has. The index lists are only a guide: each ticket and membership is read again from the table.
   const [profile, listed, payments] = await Promise.all([
     getItem(userProfileKey(userId)),
-    readAll((k) => userIndexQuery(userId, k)),
-    readAll((k) => myPaymentsQuery({ userId, limit: 100, ...(k && { startKey: k as Record<string, string> }) })),
+    queryAll(userIndexQuery(userId)),
+    queryAll(myPaymentsQuery({ userId, limit: 100 })),
   ]);
   const ticketRefs = listed.filter((i) => String(i.SK).startsWith(TICKET_PREFIX));
   const memberRefs = listed.filter((i) => String(i.SK).startsWith(MEMBER_PREFIX));
