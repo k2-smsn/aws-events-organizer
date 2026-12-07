@@ -86,7 +86,7 @@ const deletePartition = async (userId: string): Promise<number> => {
   return keys.length;
 };
 
-// The deletion itself, the same for both routes. Every step can run again: a call that stopped halfway is finished by the next.
+// The deletion itself, the same for both routes. Every part can run again, so a call that stopped halfway is finished by the next.
 const deleteAccount = async (target: Target, actor: (profile: Item | undefined) => Promise<LogActor>) => {
   const { userId } = target;
   const now = new Date().toISOString();
@@ -128,7 +128,7 @@ const deleteAccount = async (target: Target, actor: (profile: Item | undefined) 
   }
   if (reasons.length > 0) return json(409, { error: reasons[0], reasons });
 
-  // 3. The tombstone first: from now on the guard (lib/account-guard.ts) refuses new claims and applications.
+  // 3. The tombstone first: from now on the guard (lib/account/account-guard.ts) refuses new claims and applications.
   const logActor = await actor(isDeletedProfile(profile) ? undefined : profile);
   try {
     await ddb.send(new PutCommand(tombstonePut({ userId, by: logActor.id, now })));
@@ -198,7 +198,7 @@ const deleteAccount = async (target: Target, actor: (profile: Item | undefined) 
 };
 
 // DELETE /me: the caller deletes their own account. DELETE /users/{email}: the admin deletes someone's. One Lambda, decided by
-// the route key. An admin account is never deleted (the 12j reset rebuilds the admin persona).
+// the route key. An admin account is never deleted, because the demo reset rebuilds the admin persona.
 export const handler = async (event: ApiEvent) => {
   const caller = getCaller(event);
 

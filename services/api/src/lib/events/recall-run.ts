@@ -9,11 +9,11 @@ import { eventRecalledText } from "../notifications/notification-rules";
 import { RECALL_REFUND_ITEM, recallRefundItems } from "../payments/refund-items";
 import { emptyCounts, planRecallTicket, RECALL_CANCEL_ITEM, recallCancelItems, refundPendingUpdate, ticketsQuery, type RecallCounts } from "./recall-rules";
 
-// A ticket that keeps changing under us (a payment confirming, another run) is re-read and decided again, this many times.
+// A ticket that keeps changing during the run, by a payment confirming or another run, is read and decided again, this many times.
 const MAX_ROUNDS = 6;
 
 // Handles ONE ticket of a recalled event. Every change is conditional on the ticket's current status, so this is safe to
-// repeat: a ticket that is already dealt with is skipped, and one that changed since we read it is read again.
+// repeat. A ticket that is already dealt with is skipped, and one that changed since the read is read again.
 const processTicket = async (eventId: string, first: Record<string, unknown>, now: string, counts: RecallCounts, eventTitle: string | undefined): Promise<void> => {
   const userId = first.userId as string;
   let ticket: Record<string, unknown> | undefined = first;

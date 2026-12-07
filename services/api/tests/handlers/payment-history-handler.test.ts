@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// 12e: GET /me/payments, called as API Gateway would call it. DynamoDB is replaced (the query and the two name batches).
+// GET /me/payments, called as API Gateway would call it. DynamoDB is replaced, for the query and the two name batches.
 const send = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/core/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/core/db")>()),

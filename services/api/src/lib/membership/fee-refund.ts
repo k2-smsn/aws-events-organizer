@@ -1,12 +1,12 @@
-// The refund window of a membership fee (12e). Pure rules: no imports, so any handler can use them without pulling in more code.
+// The refund window of a membership fee. Pure rules with no imports, so any handler can use them without pulling in more code.
 //
 // A student may take their membership fee back, in full and without asking anyone, for FEE_REFUND_DAYS days after paying,
 // but never after the term they paid for has ended. The end of that window is fixed when the money arrives and stored on the
-// payment (refundableUntil). An officer who removes the member inside the window refunds the fee as part of the removal; after
-// the window nobody does (there is no officer refund and no refund when an org is deactivated). Fees paid before 12e have no
-// window, so they cannot be refunded.
-//   Example: Ana pays PHP 250.00 on 1 Dec for a term that ends 31 May. She can refund it until 29 Dec. Ben pays on 20 May: his
-//   window ends with the term, on 31 May.
+// payment as refundableUntil. An officer who removes the member inside the window refunds the fee as part of the removal.
+// After the window nobody does: there is no officer refund and no refund when an org is deactivated. Fees paid before the
+// window existed have none, so they cannot be refunded.
+// Example: Ana pays PHP 250.00 on 1 Dec for a term that ends 31 May. She can refund it until 29 Dec. Ben pays on 20 May, so
+// his window ends with the term, on 31 May.
 
 type Item = Record<string, unknown>;
 
@@ -27,8 +27,8 @@ export const feeRefundOpen = (payment: Item | undefined, now: string): boolean =
 const refundableFeeOf = (member: Item, payment: Item | undefined, now: string): boolean =>
   typeof member.lastPaymentId === "string" && payment?.paymentId === member.lastPaymentId && !member.refundRequestedAt && feeRefundOpen(payment, now);
 
-// May the member refund their own fee now (POST /orgs/{orgId}/membership/refund)? null = yes, else why not with the status the
-// API answers. `payment` is the member's last fee payment (read by the handler), absent when there is none.
+// Whether the member may refund their own fee now with POST /orgs/{orgId}/membership/refund: null for yes, else why not,
+// with the status the API answers. `payment` is the member's last fee payment, read by the handler, absent when there is none.
 export const selfRefundRefusal = (member: Item | undefined, payment: Item | undefined, now: string): { status: 404 | 409; error: string } | null => {
   if (!member) return { status: 404, error: "You are not a member of this org" };
   if (member.status !== "approved") return { status: 409, error: "Only a current member can refund the membership fee" };

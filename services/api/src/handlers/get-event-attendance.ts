@@ -33,10 +33,10 @@ const readNames = async (userIds: string[]): Promise<Map<string, string>> => {
   return names;
 };
 
-// GET /orgs/{orgId}/events/{eventId}/attendance: the attendance dashboard (Step 15) for officers with dashboard.view (the
-// Director has every permission). A read, so allowed while the org is inactive. The event must belong to the org in the path.
-// Answers the counts per tier and in total (from the tier counters) and one page of ticket holders, names A to Z within the
-// page. ?all=true also lists cancelled and refunded tickets; ?cursor (the nextCursor of the previous page) continues.
+// GET /orgs/{orgId}/events/{eventId}/attendance: the attendance dashboard for officers with dashboard.view. The Director has
+// every permission. A read, so allowed while the org is inactive. The event must belong to the org in the path.
+// Answers the counts per tier and in total, from the tier counters, and one page of ticket holders, names A to Z within the
+// page. all=true also lists cancelled and refunded tickets. cursor, the nextCursor of the previous page, continues.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;

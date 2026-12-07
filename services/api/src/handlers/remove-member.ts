@@ -11,12 +11,12 @@ import { requireOrgAccess } from "../lib/orgs/org-access";
 import { DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
 import { enqueueRefunds } from "../lib/payments/refund-queue";
 
-// DELETE /orgs/{orgId}/members/{userId} (12c): an officer removes an approved member.
-//   - members.review removes a plain member; a member who holds a custom role only the Director; the Director never.
-//   - The item stays as the record: status removed, removedAt, removedBy; the role is taken away. The student may apply again.
-//   - Removed inside the 28-day refund window of their last fee (lib/fee-refund.ts), the member gets the fee back in full, in
-//     the same transaction (12e); after the window there is no refund. Tickets are kept.
-//   - The student's note and the activity log entry are written in the same transaction as the removal.
+// DELETE /orgs/{orgId}/members/{userId}: an officer removes an approved member.
+// members.review removes a plain member. Only the Director removes a member who holds a custom role. Nobody removes the Director.
+// The item stays as the record, with status removed, removedAt and removedBy, and the role taken away. The student may apply again.
+// A member removed inside the 28 day refund window of their last fee, see lib/membership/fee-refund.ts, gets the fee back in
+// full in the same transaction. After the window there is no refund. Tickets are kept.
+// The student's note and the activity log entry are written in the same transaction as the removal.
 // The global admin group gets no access here.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);

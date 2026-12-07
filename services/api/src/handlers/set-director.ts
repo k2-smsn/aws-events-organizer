@@ -43,8 +43,8 @@ export const handler = async (event: ApiEvent) => {
   if (!org.Item) return json(404, { error: "Org not found" });
   const currentDirectorId: string | null = org.Item.directorId ?? null;
 
-  // 2. Look the user up in Cognito by email (the pool uses email as the username).
-  //    The "sub" attribute is the same id we use in USER#<id> keys.
+  // Look the user up in Cognito by email, because the pool uses the email as the username.
+  // The sub attribute is the same id the USER#<id> keys use.
   let targetId: string | undefined;
   try {
     const user = await cognito.send(new AdminGetUserCommand({ UserPoolId: USER_POOL_ID, Username: email }));
@@ -142,7 +142,7 @@ export const handler = async (event: ApiEvent) => {
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: items }));
   } catch (err) {
-    // A condition failed, so nothing was written (e.g. another admin changed the Director first).
+    // A condition failed, so nothing was written, for example because another admin changed the Director first.
     if (isTransactionCanceled(err)) return json(409, { error: "The Director changed while updating; please try again" });
     throw err;
   }

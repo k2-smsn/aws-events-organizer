@@ -12,11 +12,12 @@ import { PERMISSIONS } from "../lib/orgs/permissions";
 // A cursor holds the table key of the last line read.
 const CURSOR_ATTRS = ["PK", "SK"];
 
-// GET /orgs/{orgId}/money: the org's money ledger (12k): the totals (in, out, net) and the lines, newest first: each ticket sale
-// or membership fee that came in, each refund that went out, with the cause. For OFFICERS only: the Director or anyone holding
-// a role with at least one permission (asking for "any of them" is exactly that). The global admin gets no shortcut, like the
-// activity log. A read, so allowed while the org is inactive.
-// ?limit (1-50, default 20) and ?cursor (the nextCursor of the previous page) page through the lines; the totals come every time.
+// GET /orgs/{orgId}/money: the org's money ledger. The totals in, out and net, and the lines, newest first: each ticket sale
+// or membership fee that came in and each refund that went out, with the cause. For OFFICERS only: the Director or anyone
+// holding a role with at least one permission, which is exactly what asking for any of them means. The global admin gets no
+// shortcut, like the activity log. A read, so allowed while the org is inactive.
+// limit, 1 to 50 with 20 as the default, and cursor, the nextCursor of the previous page, page through the lines. The totals
+// come every time.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;

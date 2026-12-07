@@ -11,10 +11,10 @@ import { checkTierPrices, nameTaken } from "../lib/events/tier-rules";
 import { tierBodySchema } from "../lib/events/tier-schemas";
 import { parseBody } from "../lib/core/validate";
 
-// Replace one tier of a DRAFT event (name, capacity, prices, early bird: the whole body replaces the old values;
-// an absent price field or earlyBird is removed). Needs events.manage in the event's org.
-// A draft never has taken tickets (unpublish requires taken = 0), so capacity may change freely.
-// The tier item and the event item (tierSummary + updatedAt, optimistic lock) change in ONE transaction.
+// Replaces one tier of a DRAFT event: name, capacity, prices and early bird. The whole body replaces the old values, so an
+// absent price field or earlyBird is removed. Needs events.manage in the event's org.
+// A draft never has taken tickets, because unpublishing needs taken to be 0, so the capacity may change freely.
+// The tier item and the event item, its tierSummary and updatedAt as an optimistic lock, change in ONE transaction.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId, tierId } = event.pathParameters ?? {};
@@ -35,7 +35,7 @@ export const handler = async (event: ApiEvent) => {
 
   const problem = checkTierPrices(draft.visibility, draft.startsAt, tier);
   if (problem) return json(400, { error: problem });
-  // The tier may keep its own name (e.g. only the price changes).
+  // The tier may keep its own name, for example when only the price changes.
   if (nameTaken(draft.tiers, tier.name, tierId)) return json(409, { error: "Another tier of this event already has this name" });
 
   // The tier as stored, for the activity log (its capacity is not in the event's summary copy).

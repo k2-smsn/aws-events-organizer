@@ -35,7 +35,7 @@ export const checkoutBody = (p: CheckoutInput) => ({
 });
 
 export class PayMongoError extends Error {
-  // code = the first error code PayMongo gave (for example "refund_amount_exceeds_payment"), when it gave one.
+  // code is the first error code PayMongo gave, for example refund_amount_exceeds_payment, when it gave one.
   constructor(
     message: string,
     public code?: string
@@ -58,7 +58,7 @@ const request = (secretKey: string, fetchImpl: typeof fetch, path: string, body?
 
 const firstCode = (payload: unknown): string | undefined => (payload as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
 
-// Short text of a PayMongo error answer ({ errors: [{ code, detail }] }). Never includes the request or any key.
+// Short text of a PayMongo error answer, which holds a list of errors with a code and a detail. Never includes the request or any key.
 export const errorSummary = (payload: unknown): string => {
   const errors = (payload as { errors?: { code?: string; detail?: string }[] } | null)?.errors;
   if (!Array.isArray(errors) || errors.length === 0) return "no details";
@@ -80,12 +80,12 @@ export const createCheckoutSession = async (
   return { sessionId, checkoutUrl };
 };
 
-// ---- Refunds ----
+// REFUNDS
 
-// A refund is ALWAYS for the full amount of the payment. PayMongo documents no idempotency key for refunds, so retries are
-// made safe by the worker (12h): before creating a refund it asks PayMongo for the payment's refunds (listRefunds) and records
-// one that already exists instead of making a second. PayMongo also refuses a second full refund; that refusal only makes the
-// worker ask again (isRefundRefused), it is never taken as proof on its own.
+// A refund is ALWAYS for the full amount of the payment. PayMongo documents no idempotency key for refunds, so the worker
+// makes retries safe. Before creating a refund it asks PayMongo for the payment's refunds with listRefunds and records one
+// that already exists instead of making a second. PayMongo also refuses a second full refund. That refusal only makes the
+// worker ask again, see isRefundRefused, and is never taken as proof on its own.
 export const refundBody = (p: { paymongoPaymentId: string; amountCents: number; note: string }) => ({
   data: { attributes: { amount: p.amountCents, payment_id: p.paymongoPaymentId, reason: "others", notes: p.note } },
 });
@@ -101,11 +101,11 @@ export const isUnknownPayment = (err: unknown): boolean => err instanceof PayMon
 // A refund PayMongo already has for a payment, as the list gives it.
 export type ExistingRefund = { refundId: string; status: string };
 
-// The refunds PayMongo has for one payment (GET /v1/refunds?payment_id=...; the default page of 10 is plenty for full
-// refunds). The docs name the filter data.attributes.payment_id, but the real API refuses that ("data attribute is not
-// allowed to be used as a filter", Dec 6) and accepts plain payment_id. Only items for THIS payment with an id and a status
-// are kept, so a filter PayMongo ignored could never make another payment's refund count. The outline of the answer (key
-// names and types only) is logged.
+// The refunds PayMongo has for one payment, from GET /v1/refunds with a payment_id parameter. The default page of 10 is
+// plenty for full refunds. The docs name the filter data.attributes.payment_id, but the real API refuses that with the
+// message that a data attribute is not allowed as a filter, and accepts plain payment_id. Only items for THIS payment with
+// an id and a status are kept, so a filter PayMongo ignored could never make another payment's refund count. The outline
+// of the answer, key names and types only, is logged.
 export const listRefunds = async (secretKey: string, paymongoPaymentId: string, fetchImpl: typeof fetch = fetch): Promise<ExistingRefund[]> => {
   const res = await request(secretKey, fetchImpl, `/v1/refunds?payment_id=${encodeURIComponent(paymongoPaymentId)}`);
   const payload = await readJson(res);

@@ -9,9 +9,9 @@ import { applyPut, REAPPLY_STATUSES } from "../lib/membership/membership-items";
 
 const ALREADY_MEMBER = "You already have a pending or approved membership for this org";
 
-// A signed-in user applies to join an org. Creates a "pending" membership.
-// Allowed again after a rejection or a removal (12c), and only inside the org's application window. A new application keeps the
-// link to the last fee paid (lib/membership-items.ts applyPut), so that fee can still be refunded.
+// A signed-in user applies to join an org, which creates a pending membership.
+// Allowed again after a rejection or a removal, and only inside the org's application window. A new application keeps the
+// link to the last fee paid (applyPut in lib/membership/membership-items.ts), so that fee can still be refunded.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId; // filled in by API Gateway from {orgId}
@@ -37,7 +37,7 @@ export const handler = async (event: ApiEvent) => {
   if (!profile.Item) {
     return json(400, { error: "Profile not found" });
   }
-  // A deleted account (12i) whose old token still works cannot apply (the profile is read anyway, so no transaction is needed).
+  // A deleted account whose old token still works cannot apply. The profile is read anyway, so no transaction is needed.
   if (isDeletedProfile(profile.Item)) return json(403, { error: ACCOUNT_DELETED });
   if (windowState === "closed") {
     return json(403, { error: "Applications are closed" });

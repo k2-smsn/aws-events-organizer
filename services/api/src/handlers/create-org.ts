@@ -24,7 +24,7 @@ const bodySchema = z.object({
 export const handler = async (event: ApiEvent) => {
   const { userId, groups } = getCaller(event);
 
-  // The authorizer only proves the token is valid. Role checks are ours.
+  // The authorizer only proves the token is valid. Role checks happen here.
   if (!groups.includes("admin")) {
     return json(403, { error: "Admin only" });
   }
@@ -33,7 +33,7 @@ export const handler = async (event: ApiEvent) => {
   if (!parsed.ok) return json(400, { error: parsed.error });
   const { name, description } = parsed.data;
 
-  // Optional application window. Missing side = unbounded.
+  // Optional application window. A missing side has no bound.
   const opensAt = parseDate(parsed.data.applicationsOpenAt);
   const closesAt = parseDate(parsed.data.applicationsCloseAt);
   if (opensAt === undefined || closesAt === undefined) {

@@ -6,8 +6,8 @@ import { memberKey, orgMetaKey } from "../lib/core/keys";
 import { renewRefusal } from "../lib/membership/membership";
 import { renewItems } from "../lib/membership/membership-items";
 
-// POST /orgs/{orgId}/membership/renew: the caller rejoins the org's new FREE term (12a). Nobody is carried into a new term, so a
-// member of the last one clicks Renew; in a term with a fee, paying does the same (start-membership-checkout). No body.
+// POST /orgs/{orgId}/membership/renew: the caller rejoins the org's new FREE term. Nobody is carried into a new term, so a
+// member of the last one clicks Renew. In a term with a fee, paying does the same, see start-membership-checkout. No body.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;

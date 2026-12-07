@@ -9,17 +9,17 @@ import { formatPhp } from "../notifications/notification-rules";
 import { DIRECTOR_ROLE_ID } from "../orgs/permissions";
 import { planCancel } from "../tickets/ticket-cancel";
 
-// Deleting an account (12i): the rules and item builders of DELETE /me and the admin's DELETE /users/{email}. One path for
-// both; 12j's demo reset will reuse the deletion part without the refusals.
-//   Refused while money can still move (a refund on its way, money the user could still get back, a recall still running),
-//   for a Director, for an admin account and (13d) for the five shared demo accounts.
-//   Otherwise: the profile becomes a TOMBSTONE first (lib/account-guard.ts stops new claims and applications at once), then
-//   holds are released, upcoming free tickets cancelled, every other ticket deleted, every membership deleted (each with a
-//   member.account_deleted log entry in the org), the rest of the user's partition deleted, and the Cognito user last.
-//   Payments and log entries are KEPT: they keep the user id, which now reads "Deleted user".
-//   Example: Ana has a free ticket to Chess Night, a paid no-refund ticket to Gala Night and is an approved member of Chess
-//   Club. Deleting her account gives the Chess Night spot back, deletes the Gala ticket (its spot stays sold: she paid under a
-//   no-refund policy), deletes her membership with one log entry in Chess Club, and deletes her notes and her Cognito user.
+// Deleting an account: the rules and item builders of DELETE /me and the admin's DELETE /users/{email}, one path for both.
+// Refused while money can still move, which means a refund on its way, money the user could still get back or a recall still
+// running, and refused for a Director, an admin account and the five shared demo accounts.
+// Otherwise the profile becomes a TOMBSTONE first, and lib/account/account-guard.ts stops new claims and applications at once.
+// Then holds are released, upcoming free tickets cancelled, every other ticket deleted, every membership deleted with a
+// member.account_deleted log entry in its org, the rest of the user's partition deleted, and the Cognito user last.
+// Payments and log entries are KEPT. They keep the user id, which now reads Deleted user.
+// Example: Ana has a free ticket to Chess Night, a paid no refund ticket to Gala Night, and is an approved member of Chess
+// Club. Deleting her account gives the Chess Night place back, deletes the Gala ticket, whose place stays sold because she
+// paid under a no refund policy, deletes her membership with one log entry in Chess Club, and deletes her notes and her
+// Cognito user.
 
 type Item = Record<string, unknown>;
 
@@ -39,22 +39,24 @@ export const parseEmailParam = (raw: string | undefined): string | null => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 };
 
-// The five public demo accounts (lib/demo-personas.ts) are never deleted: the demo-reset guard would notice one missing
-// and reset the whole demo for every visitor. The reason joins the others, so a visitor still sees the account's real reasons.
-//   Example: a visitor signed in as Dan presses Delete account -> refused with this line (and any other reason Dan has).
+// The five public demo accounts, see lib/account/demo-personas.ts, are never deleted, because the demo reset guard would
+// notice one missing and reset the whole demo for every visitor. The reason joins the others, so a visitor still sees the
+// account's real reasons.
+// Example: a visitor signed in as Dan presses Delete account and is refused with this line and any other reason Dan has.
 export const DEMO_ACCOUNT_REASON = "This is a shared demo account, so it cannot be deleted.";
 
 export const isDemoAccount = (email: unknown): boolean =>
   typeof email === "string" && PERSONAS.some((p) => p.email === email.trim().toLowerCase());
 
-// ---- What happens to each ticket ----
+// WHAT HAPPENS TO EACH TICKET
 
-// release = an unpaid hold: deleted and its slot given back (lib/hold-release.ts); money that arrives later is refunded by the
-//           webhook, as for any hold that ended
-// cancel  = a confirmed FREE ticket of an upcoming event: cancelled, its spot back on sale (lib/ticket-cancel.ts)
-// delete  = anything else that holds no money that can move (past, used, cancelled, refunded, or paid with no refund left:
-//           that spot stays sold)
-// refuse  = money can still move: the reason, for the answer
+// release: an unpaid hold is deleted and its place given back, see lib/tickets/hold-release.ts. Money that arrives later is
+// refunded by the webhook, as for any hold that ended.
+// cancel: a confirmed FREE ticket of an upcoming event is cancelled and its place goes back on sale, see
+// lib/tickets/ticket-cancel.ts.
+// delete: anything else that holds no money that can move, a past, used, cancelled or refunded ticket, or a paid one with no
+// refund left, whose place stays sold.
+// refuse: money can still move. Gives the reason for the answer.
 export type TicketStep = { action: "release" } | { action: "cancel" } | { action: "delete" } | { action: "refuse"; reason: string };
 
 export const ticketStep = (ticket: Item, event: Item | undefined, now: string): TicketStep => {
@@ -72,10 +74,10 @@ export const ticketStep = (ticket: Item, event: Item | undefined, now: string): 
   return { action: "delete" };
 };
 
-// ---- Memberships and payments ----
+// MEMBERSHIPS AND PAYMENTS
 
-// Does this membership stop the deletion? null = no; otherwise the reason, worded once the org's name is known (the handler
-// reads the name only for a refusal). feePayment = the member's last fee payment (lastPaymentId), if any.
+// Whether this membership stops the deletion: null for no, otherwise the reason, worded once the org's name is known, because
+// the handler reads the name only for a refusal. feePayment is the member's last fee payment, lastPaymentId, if any.
 export const membershipRefusal = (member: Item, feePayment: Item | undefined, now: string): ((orgName: string) => string) | null => {
   if (member.status !== "approved") return null;
   if (member.roleId === DIRECTOR_ROLE_ID) return (orgName) => `The account is the Director of ${orgName}. The admin must set another Director first.`;
@@ -91,7 +93,7 @@ export const membershipRefusal = (member: Item, feePayment: Item | undefined, no
 export const paymentRefusal = (payment: Item): string | null =>
   payment.status === "paid" || payment.status === "refunded" ? null : `A refund of ${formatPhp(payment.amountCents as number)} is still on its way. Try again once it has arrived.`;
 
-// ---- Writes ----
+// WRITES
 
 // The tombstone REPLACES the profile (name and email go). Written once: a retry keeps the first deletedAt.
 export const tombstonePut = (p: { userId: string; by: string; now: string }): PutCommandInput => ({
@@ -143,7 +145,7 @@ export const memberDeleteItems = (p: { member: Item; actor: LogActor; now: strin
   ];
 };
 
-// ---- Reads ----
+// READS
 
 // Everything GSI1 lists for the user: memberships (SK MEMBER#orgId) and tickets (SK TICKET#userId). Eventually consistent:
 // the handler re-reads each item from the table before deciding.

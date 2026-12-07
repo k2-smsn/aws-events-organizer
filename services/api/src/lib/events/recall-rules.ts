@@ -7,9 +7,9 @@ import { eventRecalledText } from "../notifications/notification-rules";
 type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[number];
 type Item = Record<string, unknown>;
 
-// ---- Which stream record starts the processing ----
+// WHICH STREAM RECORD STARTS THE PROCESSING
 
-// The part of a DynamoDB stream record we read. Keys are always present, whatever the stream view type.
+// The part of a DynamoDB stream record that is read. Keys are always present, whatever the stream view type.
 export type RecallRecord = {
   eventName?: string;
   dynamodb?: { SequenceNumber?: string; Keys?: Record<string, { S?: string } | undefined> };
@@ -26,12 +26,12 @@ export const parseRecallJob = (record: RecallRecord): { eventId: string } | null
   return eventId ? { eventId } : null;
 };
 
-// ---- What happens to each ticket of a recalled event ----
+// WHAT HAPPENS TO EACH TICKET OF A RECALLED EVENT
 
-//   release = an unpaid HOLD: delete it and give its capacity back
-//   cancel  = a confirmed FREE ticket: mark it cancelled and give its capacity back
-//   refund  = a confirmed PAID ticket: mark it refund_pending and flag its payment for a refund (recallRefundItems)
-//   skip    = already cancelled, refunded or in a refund: nothing to do
+// release: an unpaid HOLD is deleted and its place given back.
+// cancel: a confirmed FREE ticket is marked cancelled and its place given back.
+// refund: a confirmed PAID ticket is marked refund_pending and its payment flagged for a refund, see recallRefundItems.
+// skip: already cancelled, refunded or in a refund, so nothing to do.
 export type RecallAction = "release" | "cancel" | "refund" | "skip";
 
 export const planRecallTicket = (ticket: Item): RecallAction => {
@@ -44,7 +44,8 @@ export const planRecallTicket = (ticket: Item): RecallAction => {
 export type RecallCounts = { released: number; cancelled: number; refundPending: number; skipped: number; failed: number };
 export const emptyCounts = (): RecallCounts => ({ released: 0, cancelled: 0, refundPending: 0, skipped: 0, failed: 0 });
 
-// ---- DynamoDB expressions (every attribute name aliased: status and ttl are reserved words) ----
+// DYNAMODB EXPRESSIONS
+// Every attribute name is aliased, because status and ttl are reserved words.
 
 // All the tickets of one event, read consistently, only the fields the processor needs.
 export const ticketsQuery = (eventId: string): QueryCommandInput => ({
@@ -68,11 +69,11 @@ export const ticketsQuery = (eventId: string): QueryCommandInput => ({
 // Positions of the items in the cancel transaction.
 export const RECALL_CANCEL_ITEM = { ticket: 0, tier: 1, note: 2 } as const;
 
-// A recalled event's confirmed FREE ticket is cancelled. Like a student's own cancellation (ticket-cancel.ts) but there is
-// no "event is still published" check: the event is recalled, that is the whole point.
-//   0 ticket: confirmed AND free -> cancelled, with the reason "recalled"
-//   1 tier:   taken - 1 and sold - 1, never below zero (keeps the counts equal to the real tickets, for reports)
-//   2 note:   the student's "event recalled, ticket cancelled" note
+// A recalled event's confirmed FREE ticket is cancelled. Like a student's own cancellation, see ticket-cancel.ts, but with no
+// check that the event is still published, because the event is recalled, which is the whole point.
+// Item 0, the ticket: confirmed AND free becomes cancelled, with the reason recalled.
+// Item 1, the tier: taken and sold each go down by 1, never below zero, so the counts match the real tickets for reports.
+// Item 2, the note: the student's note that the event was recalled and the ticket cancelled.
 export const recallCancelItems = (p: { eventId: string; userId: string; tierId: string; eventTitle?: string; now: string }): TransactItem[] => [
   {
     Update: {

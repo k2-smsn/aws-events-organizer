@@ -4,12 +4,12 @@ import { enqueueRefunds } from "../lib/payments/refund-queue";
 import type { UpdateInput } from "../lib/core/ddb-types";
 import { needsRefundQuery, QUEUE_RETRY_MS, queuedUpdate, requeueClaimUpdate, RETRY_CLAIM_MS, staleClaimsQuery } from "../lib/payments/refund-items";
 
-// Runs every 2 minutes (EventBridge Scheduler; no API route). The safety net of the refund pipeline: it puts every payment
-// that is waiting for a refund on the refund queue, so a refund is never lost because a message could not be sent when the
-// payment was flagged (a recalled event, an orphan payment, a student's cancel whose fast-path send failed).
-// A payment is queued at most once per QUEUE_RETRY_MS (queuedAt); the worker then moves it to the refunding list by claiming it.
-// It is also the retry clock of the worker (12h): a claim older than RETRY_CLAIM_MS (a try that failed, or a worker that died)
-// is queued again, until the worker's last try marks the refund failed.
+// Runs every 2 minutes from EventBridge Scheduler, with no API route. The safety net of the refund pipeline: it puts every
+// payment that waits for a refund on the refund queue, so a refund is never lost because a message could not be sent when
+// the payment was flagged, for a recalled event, an orphan payment, or a student's cancel whose fast send failed.
+// A payment is queued at most once per QUEUE_RETRY_MS, kept in queuedAt. The worker then moves it to the refunding list by
+// claiming it. It is also the retry clock of the worker: a claim older than RETRY_CLAIM_MS, a try that failed or a worker
+// that died, is queued again, until the worker's last try marks the refund failed.
 export const handler = async () => {
   const queueUrl = process.env.REFUND_QUEUE_URL as string;
   const now = new Date();

@@ -12,8 +12,8 @@ import { moneyItems, type MoneyNames } from "./money-ledger";
 import { syncSoldOut } from "../events/sold-out";
 import { readUserName } from "../account/user-name";
 
-// What happened to a verified "paid" webhook. Every outcome except a thrown error is answered with 200 (PayMongo must not
-// retry it); a thrown error becomes a 500 so PayMongo retries later.
+// What happened to a verified paid webhook. Every outcome except a thrown error is answered with 200, so PayMongo does not
+// retry it. A thrown error becomes a 500, so PayMongo retries later.
 export type PaidOutcome =
   | { outcome: "confirmed" }
   | { outcome: "duplicate" }
@@ -27,8 +27,8 @@ type Item = Record<string, unknown>;
 const readPayment = async (paymentId: string): Promise<Item | undefined> =>
   (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(paymentId), ConsistentRead: true }))).Item;
 
-// A payment that was already settled may be reported again: the same pay_ id (a plain duplicate delivery) is nothing to do.
-// A DIFFERENT pay_ id means a second charge, which is recorded for the refund step.
+// A payment that was already settled may be reported again. The same pay_ id, a plain duplicate delivery, needs nothing done.
+// A DIFFERENT pay_ id means a second charge, which is recorded for the refund.
 const noteDuplicate = async (payment: Item, paid: PaidEvent, now: string): Promise<void> => {
   const known = payment.paymongoPaymentId as string | undefined;
   if (!paid.paymongoPaymentId || !known || known === paid.paymongoPaymentId) return;
@@ -36,7 +36,7 @@ const noteDuplicate = async (payment: Item, paid: PaidEvent, now: string): Promi
   await ddb.send(new UpdateCommand(extraPaymentUpdate({ paymentId: paid.paymentRef, paymongoPaymentId: paid.paymongoPaymentId, now })));
 };
 
-// The names on the org's ledger line (12k), and the event's title for the student's note: best effort, read together.
+// The names on the org's ledger line and the event's title for the student's note, best effort and read together.
 const readNames = async (payment: Item): Promise<MoneyNames> => {
   const [eventTitle, userName] = await Promise.all([
     purposeOf(payment) === "membership" ? Promise.resolve(undefined) : readEventTitle(payment.eventId as string),
@@ -50,7 +50,7 @@ const readNames = async (payment: Item): Promise<MoneyNames> => {
 const flagForRefund = async (payment: Item, paid: PaidEvent, reason: RefundReason, names: MoneyNames, now: string): Promise<PaidOutcome> => {
   const flag = { paymentId: paid.paymentRef, userId: payment.userId as string, reason, paymongoPaymentId: paid.paymongoPaymentId, checkoutSessionId: paid.checkoutSessionId, now };
   const { eventTitle } = names;
-  // The money did arrive: the org's ledger counts it in (with the reason), and its refund will count it out (12k).
+  // The money did arrive, so the org's ledger counts it in with the reason, and its refund will count it out.
   const money = moneyItems(payment, { flow: "in", now, reason, names });
   try {
     const items =
@@ -114,8 +114,8 @@ const membershipFlow = (payment: Item, paid: PaidEvent, now: string): Flow => ({
   afterConfirmed: async () => undefined,
 });
 
-// Turns a verified "paid" webhook into what the payment was for: a confirmed ticket or a paid-up membership. Safe to run any
-// number of times for the same payment: the payment's own pending -> paid condition lets exactly one run win.
+// Turns a verified paid webhook into what the payment was for, a confirmed ticket or a paid up membership. Safe to run any
+// number of times for the same payment, because the payment's own condition from pending to paid lets exactly one run win.
 export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<PaidOutcome> => {
   const payment = await readPayment(paid.paymentRef);
   if (!payment) return { outcome: "unknown_payment" };
@@ -129,7 +129,7 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
   if (!amountMatches(paid, payment)) return flagForRefund(payment, paid, "amount_mismatch", names, now);
 
   const flow = isMembership ? membershipFlow(payment, paid, now) : ticketFlow(payment, paid, now, eventTitle);
-  // The org's ledger: the money came in (12k). Appended after the purpose's own items, so their positions stay the same.
+  // The org's ledger: the money came in. Appended after the purpose's own items, so their positions stay the same.
   const items = [...flow.items, ...moneyItems(payment, { flow: "in", now, names })];
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -159,8 +159,8 @@ export const processPaidEvent = async (paid: PaidEvent, now: string): Promise<Pa
 // What happened to a refund update from PayMongo.
 export type RefundUpdateOutcome = "recorded" | "unknown_payment" | "ignored";
 
-// PayMongo says the status of a refund changed. The payment is found by PayMongo's pay_ id (GSI2 lookup) and only a payment
-// we already settled (refunded / refund_failed) is touched. One still being refunded keeps the worker's own answer.
+// PayMongo says the status of a refund changed. The payment is found by PayMongo's pay_ id through the GSI2 lookup, and only
+// a payment already settled, refunded or refund_failed, is touched. One still being refunded keeps the worker's own answer.
 export const processRefundEvent = async (refund: RefundEvent, now: string): Promise<RefundUpdateOutcome> => {
   const lookup = payIdGsi2(refund.paymongoPaymentId);
   const found = await ddb.send(
@@ -175,8 +175,8 @@ export const processRefundEvent = async (refund: RefundEvent, now: string): Prom
   );
   const payment = found.Items?.[0];
   if (!payment) return "unknown_payment";
-  // A refund we recorded as sent that PayMongo now reports FAILED: the money stayed, so the org's ledger takes it back off the
-  // refunds (12k), in the same transaction as the status change (refunded -> refund_failed happens once).
+  // A refund recorded as sent that PayMongo now reports FAILED. The money stayed, so the org's ledger takes it back off the
+  // refunds, in the same transaction as the status change, which happens once.
   const update = { Update: refundStatusUpdate({ paymentId: payment.paymentId as string, refundStatus: refund.status, now }) };
   const money =
     refund.status === "failed"

@@ -9,11 +9,11 @@ import { requireOrgAccess } from "../lib/orgs/org-access";
 import { MEDIA_BUCKET, runtimeCredentials, runtimeRegion } from "../lib/core/s3";
 import { presignedPost } from "../lib/images/s3-post-policy";
 
-// Step 1 of an image upload: hands the browser a signed form for ONE file at incoming/<new id>, valid 5 minutes.
+// The first part of an image upload: hands the browser a signed form for ONE file at incoming/<new id>, valid 5 minutes.
 // POST /orgs/{orgId}/logo/upload-url and POST /orgs/{orgId}/events/{eventId}/cover/upload-url
-//   {contentType: "image/png" | "image/jpeg" | "image/webp"}
-// The item is read first, so no form is handed out for an image that could never be saved (a missing event, another
-// org's event, a recalled event). Nothing is written: an unused form expires, a posted but unfinished file after 1 day.
+// The body names the contentType: image/png, image/jpeg or image/webp.
+// The item is read first, so no form is handed out for an image that could never be saved: a missing event, another org's
+// event, a recalled event. Nothing is written. An unused form expires, and a posted but unfinished file is removed after 1 day.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const target = imageTargetOf(event.routeKey, event.pathParameters);

@@ -96,13 +96,13 @@ describe("processPaidEvent", () => {
       send.mockResolvedValueOnce({ Item: fee }).mockResolvedValueOnce({});
       expect(await processPaidEvent(feePaid, NOW)).toEqual({ outcome: "confirmed" });
       const items = send.mock.calls[1]![0].input.TransactItems;
-      expect(items).toHaveLength(5); // payment, member, org check + the ledger line and totals (12k)
+      expect(items).toHaveLength(5); // payment, member, org check, then the ledger line and totals
       expect(items[3].Put.Item).toMatchObject({ PK: "ORGMONEY#o1", flow: "in", amountCents: 25000, purpose: "membership", userName: "Dan Santos" });
       expect(items[3].Put.Item.eventTitle).toBeUndefined();
       expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
       expect(items[1].Update.ExpressionAttributeValues[":termId"]).toBe("t2"); // the term the payment charged
       expect(items[2].ConditionCheck.ExpressionAttributeValues[":termId"]).toBe("t2");
-      // 12e: the fee's refund window (28 days, capped at the term end) and the student's history key
+      // The fee's refund window, 28 days and at most until the term end, and the student's history key
       expect(items[0].Update.ExpressionAttributeValues).toMatchObject({ ":until": "2030-01-29T00:10:00.000Z", ":gsi3pk": "MYPAY#u1" });
       expect(syncSoldOut).not.toHaveBeenCalled();
       expect(readEventTitle).not.toHaveBeenCalled(); // no note for a membership payment yet
@@ -160,7 +160,7 @@ describe("processPaidEvent", () => {
     send.mockResolvedValueOnce({ Item: pending }).mockRejectedValueOnce(canceled("None", F, "None", "None")).mockResolvedValueOnce({});
     await processPaidEvent(paid, NOW);
     const items = send.mock.calls[2]![0].input.TransactItems;
-    expect(items).toHaveLength(4); // + the org's ledger line and totals (12k): the money did arrive
+    expect(items).toHaveLength(4); // and the org's ledger line and totals, because the money did arrive
     expect(items[2].Put.Item).toMatchObject({ PK: "ORGMONEY#o1", flow: "in", amountCents: 15000, reason: "no_hold" });
     expect(items[0].Update.Key).toEqual({ PK: "PAYMENT#p1", SK: "META" });
     expect(items[0].Update.ExpressionAttributeValues).toMatchObject({ ":kind": "orphan", ":reason": "no_hold", ":pending": "pending" });
@@ -253,7 +253,7 @@ describe("processRefundEvent", () => {
     expect(await processRefundEvent({ ...refund, status: "failed" }, NOW)).toBe("recorded");
     const items = send.mock.calls[1]![0].input.TransactItems;
     expect(items).toHaveLength(3);
-    expect(items[0].Update.ConditionExpression).toBe("#status = :refunded"); // only a refund we recorded as sent, once
+    expect(items[0].Update.ConditionExpression).toBe("#status = :refunded"); // only a refund recorded as sent, once
     expect(items[1].Put.Item).toMatchObject({ PK: "ORGMONEY#o1", flow: "reversed", amountCents: 15000, reason: "student_cancel", userName: "Dan Santos", eventTitle: "Intramurals Night" });
     expect(items[2].Update.ExpressionAttributeNames["#sum"]).toBe("outCents");
     expect(items[2].Update.ExpressionAttributeValues[":amount"]).toBe(-15000);

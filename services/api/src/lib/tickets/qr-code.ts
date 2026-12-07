@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// A ticket's QR code is a short text:  v1.<eventId>.<userId>.<createdAt in ms, base36>.<signature>
-//   - eventId and userId are random ids (no name, no e-mail: the code holds no personal data).
-//   - createdAt is when THIS purchase was made. A re-bought ticket (after a cancel or refund) gets a new createdAt,
-//     so its code is new and the old one stops matching.
-//   - signature = the first 16 bytes of HMAC-SHA256 over everything before it, written in base64url (22 characters).
-// Only the server holds the key (an SSM SecureString), so nobody can make a code for a ticket they do not hold.
-// This file only does the maths: it reads no secret and no table (the handlers do), so it is cheap to import.
+// A ticket's QR code is a short text: v1.<eventId>.<userId>.<createdAt in ms, base36>.<signature>
+// eventId and userId are random ids, with no name and no email, so the code holds no personal data.
+// createdAt is when THIS purchase was made. A ticket bought again after a cancel or refund gets a new createdAt, so its
+// code is new and the old one stops matching.
+// The signature is the first 16 bytes of an HMAC-SHA256 over everything before it, written in base64url, 22 characters.
+// Only the server holds the key, an SSM SecureString, so nobody can make a code for a ticket they do not hold.
+// This file only does the maths. It reads no secret and no table, the handlers do, so it is cheap to import.
 
 const VERSION = "v1";
 const MAC_BYTES = 16;
@@ -34,7 +34,7 @@ export const signTicketCode = (key: string, parts: TicketCodeParts): string => {
   return `${body}.${macOf(key, body)}`;
 };
 
-// Reads a scanned code. Returns what it holds if (and only if) the signature is ours, otherwise null.
+// Reads a scanned code. Returns what it holds if, and only if, the signature was made with this system's key, otherwise null.
 // The shape is checked first, then the signature is compared in constant time.
 export const verifyTicketCode = (key: string, code: unknown): TicketCodeParts | null => {
   assertKey(key);

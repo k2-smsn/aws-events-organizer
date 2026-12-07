@@ -15,19 +15,19 @@ import { PERSONAS, type Persona, type PersonaIds } from "./demo-seed";
 import { demoLockKey, userProfileKey } from "../core/keys";
 import { s3 } from "../core/s3";
 
-// The demo reset's work (12j), step by step. The handler (demo-reset) decides which steps run: the twice-daily RESET wipes the
-// table and the media files and writes the seed; the 15-minute GUARD only checks that every demo account is still whole and
-// puts the shared password back, and runs a full reset when one is not.
+// The parts of the demo reset. The handler, demo-reset, decides which parts run. The twice daily RESET wipes the table and
+// the media files and writes the seed. The 15 minute GUARD only checks that every demo account is still whole and puts the
+// shared password back, and runs a full reset when one is not.
 
 const cognito = new CognitoIdentityProviderClient({});
 
 type Item = Record<string, unknown>;
 type Key = { PK: string; SK: string };
 
-// ---- The lock ----
+// THE LOCK
 
-// A run holds the lock for at most 5 minutes (longer than the Lambda's timeout, so a run that died never blocks the next one
-// for long). The item's ttl lets DynamoDB remove a leftover later.
+// A run holds the lock for at most 5 minutes, longer than the Lambda's timeout, so a run that died never blocks the next
+// one for long. The item's ttl lets DynamoDB remove a leftover later.
 export const lockPut = (now: string) => {
   const nowMs = Date.parse(now);
   return {
@@ -54,7 +54,7 @@ export const releaseLock = async (): Promise<void> => {
   await ddb.send(new DeleteCommand({ TableName: TABLE, Key: demoLockKey() }));
 };
 
-// ---- Writing many items ----
+// WRITING MANY ITEMS
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -72,7 +72,7 @@ export const batchWrite = async (requests: Item[]): Promise<void> => {
   }
 };
 
-// ---- Wiping ----
+// WIPING
 
 // The keys of every item but the lock, page by page (a consistent read, so nothing written just before is missed).
 export const scanKeysPage = (startKey?: Item) => ({
@@ -122,7 +122,7 @@ export const wipeMedia = async (bucket: string): Promise<number> => {
 // Writes the seed (the table is empty, so no conditions are needed).
 export const writeSeed = (items: Item[]): Promise<void> => batchWrite(items.map((Item) => ({ PutRequest: { Item } })));
 
-// ---- The demo accounts ----
+// THE DEMO ACCOUNTS
 
 const attr = (attrs: AttributeType[] | undefined, name: string) => attrs?.find((a) => a.Name === name)?.Value;
 const isUserNotFound = (err: unknown) => err instanceof Error && err.name === "UserNotFoundException";
@@ -196,7 +196,7 @@ export const deleteOtherUsers = async (poolId: string, keep: readonly string[]):
   return deleted;
 };
 
-// ---- The guard ----
+// THE GUARD
 
 // Why the demo needs a full reset, or null when every demo account is whole: it exists in Cognito with its own email, and its
 // profile is there with that email (a deleted account leaves a tombstone without one, or nothing).

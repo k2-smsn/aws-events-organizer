@@ -50,8 +50,8 @@ export const handler = async (event: ApiEvent) => {
               TableName: TABLE,
               Key: memberKey(orgId, userId),
               UpdateExpression: "SET roleId = :roleId",
-              // Re-check at write time: still an approved member and still not the Director
-              // (an admin could have reassigned the Director since we read). "status" is aliased as #s.
+              // Checked again at write time: still an approved member and still not the Director, because an admin could have
+              // reassigned the Director since the read. status is aliased as #s.
               ConditionExpression:
                 "attribute_exists(PK) AND #s = :approved AND (attribute_not_exists(roleId) OR roleId <> :director)",
               ExpressionAttributeNames: { "#s": "status" },

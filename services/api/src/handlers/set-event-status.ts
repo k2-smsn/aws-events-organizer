@@ -13,10 +13,10 @@ import { parseBody } from "../lib/core/validate";
 const CHANGED = "The event changed while you were editing it. Reload it and try again.";
 const TICKETS_EXIST = "Tickets already exist for this event, so it can no longer be unpublished. Recall it instead.";
 
-// Publish a draft event or move a published event back to draft. Needs events.manage in the event's org.
-//   draft -> published: the event gets the GSI2 attributes, which puts it in the public list.
-//   published -> draft: allowed only while no ticket exists; the GSI2 attributes are removed.
-// Asking for the status the event already has is a no-op (200, changed: false). Recalled events cannot change.
+// Publishes a draft event or moves a published event back to draft. Needs events.manage in the event's org.
+// Publishing gives the event the GSI2 attributes, which puts it in the public list.
+// Back to draft is allowed only while no ticket exists, and removes the GSI2 attributes.
+// Asking for the status the event already has changes nothing, 200 with changed false. Recalled events cannot change.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
@@ -49,15 +49,15 @@ export const handler = async (event: ApiEvent) => {
     target: { eventId, name: stored.title as string },
   });
 
-  // ---- draft -> published ----
+  // PUBLISH
   if (target === "published") {
     if (stored.startsAt <= now) {
       return json(409, { error: "The event start is in the past. Move startsAt to the future before publishing." });
     }
     try {
-      // Valid only if the event is still the draft we just validated (status and updatedAt unchanged),
-      // so an edit that lands between our read and this write cannot be published unchecked. Item 1 holds only while the
-      // org is not inactive (12d): a deactivation at the same moment either sees this event (and recalls it) or refuses it.
+      // Valid only if the event is still the draft that was just checked, with status and updatedAt unchanged, so an edit that
+      // lands between the read and this write cannot be published unchecked. Item 1 holds only while the org is not inactive, so
+      // a deactivation at the same moment either sees this event and recalls it, or refuses it.
       await ddb.send(
         new TransactWriteCommand({
           TransactItems: [
@@ -93,8 +93,8 @@ export const handler = async (event: ApiEvent) => {
     return json(200, { eventId, status: "published", changed: true, updatedAt: now });
   }
 
-  // ---- published -> draft ----
-  // Step 1: any ticket item at all (even a cancelled one) blocks it. Consistent read, one item is enough.
+  // BACK TO DRAFT
+  // First, any ticket item at all, even a cancelled one, blocks it. A consistent read of one item is enough.
   const anyTicket = await ddb.send(
     new QueryCommand({
       TableName: TABLE,
@@ -106,9 +106,9 @@ export const handler = async (event: ApiEvent) => {
   );
   if ((anyTicket.Items?.length ?? 0) > 0) return json(409, { error: TICKETS_EXIST });
 
-  // Step 2: one transaction. Item 0 flips the event; the items after it check that a tier has taken = 0,
-  // and the last one is the activity log entry.
-  // If a ticket claim sneaks in now, it either commits first (a tier check fails) or finds the event no longer published.
+  // Then one transaction. Item 0 flips the event, the items after it check that each tier has nothing taken, and the last
+  // one is the activity log entry.
+  // A ticket claim at this moment either commits first, so a tier check fails, or finds the event no longer published.
   const tierIds: string[] = (stored.tierSummary ?? []).map((t: { tierId: string }) => t.tierId);
   const items: NonNullable<TransactWriteCommandInput["TransactItems"]> = [
     {
@@ -139,7 +139,7 @@ export const handler = async (event: ApiEvent) => {
       const codes = cancellationCodes(err); // same order as the items above
       if (codes[0] === "ConditionalCheckFailed") return json(409, { error: CHANGED });
       if (codes.slice(1, -1).includes("ConditionalCheckFailed")) return json(409, { error: TICKETS_EXIST });
-      return json(409, { error: CHANGED }); // e.g. another transaction touched the same item at that instant
+      return json(409, { error: CHANGED }); // for example another transaction touched the same item at that instant
     }
     throw err;
   }

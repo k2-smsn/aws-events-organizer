@@ -13,13 +13,13 @@ import { getSecret } from "../lib/core/secrets";
 const MAX_ATTEMPTS = 8;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// POST /events/{eventId}/check-in {code}: an officer scans a ticket's QR code. {eventId} is the event the officer picked on
-// the scan screen. Needs events.checkin or events.manage in the event's org (the Director has both; the admin group has none).
-//   200 {result:"ok", checkedInAt}
-//   400 invalid_code   not our code (bad text or bad signature)         403 forbidden   the scanner may not check in for this org
-//   409 wrong_event / not_valid / outside_window / already_used {checkedInAt}       404 no such event
-// Order: who is asking (before anything about the ticket is read), then the code, then the ticket, then ONE transaction
-// (ticket + tier counter + event check) so two scanners can never both succeed.
+// POST /events/{eventId}/check-in with a code: an officer scans a ticket's QR code. eventId is the event the officer picked
+// on the scan screen. Needs events.checkin or events.manage in the event's org. The Director has both, the admin group none.
+// Answers: 200 ok with checkedInAt. 400 invalid_code when the text or signature is not a code of this system. 403 when the
+// scanner may not check in for this org. 404 when there is no such event. 409 wrong_event, not_valid, outside_window, or
+// already_used with checkedInAt.
+// Order: who is asking, before anything about the ticket is read, then the code, then the ticket, then ONE transaction of
+// ticket, tier counter and event check, so two scanners can never both succeed.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
@@ -30,7 +30,7 @@ export const handler = async (event: ApiEvent) => {
   if (!firstLook) return json(404, { error: "Event not found" });
 
   // The scanner must belong to the TICKET'S OWN org: the org comes from the event item, never from the request.
-  // Allowed while the org is inactive (12d): an event already running still works at the door.
+  // Allowed while the org is inactive, so an event already running still works at the door.
   const access = await requireOrgAccess(firstLook.orgId as string, userId, ["events.checkin", "events.manage"], { whileInactive: true });
   if (!access.ok) return json(403, { result: "forbidden", error: CHECK_IN_MESSAGES.forbidden });
 
@@ -48,8 +48,8 @@ export const handler = async (event: ApiEvent) => {
   if (parts.eventId !== eventId) return json(409, { result: "wrong_event", error: CHECK_IN_MESSAGES.wrong_event });
 
   for (let attempt = 1; ; attempt++) {
-    // Consistent reads: the decision depends on the ticket's and the event's current state. The first round reuses the
-    // event read above; a later round (after a cancelled transaction) reads it again, because a recall may have landed.
+    // Consistent reads, because the decision depends on the current state of the ticket and the event. The first round reuses
+    // the event read above. A later round, after a cancelled transaction, reads it again, because a recall may have landed.
     const [ticketRes, ev] = await Promise.all([
       ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, parts.userId), ConsistentRead: true })),
       attempt === 1 ? firstLook : readEvent(),

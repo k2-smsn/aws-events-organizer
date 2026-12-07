@@ -3,9 +3,9 @@ import { feeOf, paidCurrentTerm } from "./membership";
 
 type Item = Record<string, unknown>;
 
-// Membership fees. An org may charge ONE fee (membershipFeeCents, 0 or missing = free) for its current TERM: termId names it
-// and membershipExpiresAt is when it ends (for example the end of the school year). A member who pays stores the term they
-// paid for (paidTermId); lib/membership.ts decides from these who is active.
+// Membership fees. An org may charge ONE fee, membershipFeeCents, where 0 or missing means free, for its current TERM.
+// termId names the term and membershipExpiresAt is when it ends, for example the end of the school year. A member who pays
+// stores the term they paid for, paidTermId, and lib/membership/membership.ts decides from these who is active.
 
 // The settings as a pair: a fee needs an end date that is still ahead, and a fee must be payable online.
 export const feeSettingsError = (feeCents: number, endsAt: string | null, now: string): string | null => {
@@ -17,10 +17,10 @@ export const feeSettingsError = (feeCents: number, endsAt: string | null, now: s
   return null;
 };
 
-// The fee is fixed for a running term (12e): every member of a term pays the same amount, and a fee changed mid-term would
-// leave some members paid at the old price and others suddenly unpaid. Officers change it once the term has ended (or with no
-// term), together with the next end date. null = the change is allowed.
-//   Example: the term runs until 31 May at PHP 250.00. On 1 March an officer tries PHP 300.00: refused. On 2 June it is fine.
+// The fee is fixed for a running term. Every member of a term pays the same amount, and a fee changed in the middle of a term
+// would leave some members paid at the old price and others suddenly unpaid. Officers change it once the term has ended, or
+// when there is no term, together with the next end date. null means the change is allowed.
+// Example: the term runs until 31 May at PHP 250.00. On 1 March an officer tries PHP 300.00 and is refused. On 2 June it is fine.
 export const feeLockError = (org: Item, newFeeCents: number, now: string): string | null => {
   if (newFeeCents === feeOf(org)) return null;
   const endsAt = org.membershipExpiresAt;
@@ -40,8 +40,8 @@ export const termAfterEdit = (org: Item, endsAt: string | null, now: string, new
   return running ? (org.termId as string) : newId();
 };
 
-// Can this member pay the fee now? Either yes (with the member and the org, now known to exist) or why not. Status 404 = nothing
-// to pay for, 409 = not possible right now.
+// Whether this member can pay the fee now: either yes, with the member and the org, now known to exist, or why not. Status
+// 404 means nothing to pay for, and 409 means not possible right now.
 type Payable = { ok: true; member: Item; org: Item } | { ok: false; status: 404 | 409; error: string };
 const checkPayable = (member: Item | undefined, org: Item | undefined, now: string): Payable => {
   const no = (status: 404 | 409, error: string): Payable => ({ ok: false, status, error });

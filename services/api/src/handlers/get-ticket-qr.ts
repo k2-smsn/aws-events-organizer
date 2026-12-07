@@ -7,10 +7,11 @@ import { signTicketCode } from "../lib/tickets/qr-code";
 import { getSecret } from "../lib/core/secrets";
 import { planTicketQr } from "../lib/tickets/ticket-qr";
 
-// GET /events/{eventId}/tickets/qr: the QR code of the CALLER'S OWN ticket for this event (one ticket per student per event,
-// so no ticket id is needed and nobody can ask for another student's code). The code is signed here, with a key that never
-// leaves the server; the browser only draws it. Only a confirmed ticket of a published event gets one (planTicketQr).
-//   200 { code }   404 no ticket / no event   409 the ticket or event is not in a state that has a code   500 the key is unavailable
+// GET /events/{eventId}/tickets/qr: the QR code of the CALLER'S OWN ticket for this event. A student has one ticket per
+// event, so no ticket id is needed and nobody can ask for another student's code. The code is signed here, with a key that
+// never leaves the server, and the browser only draws it. Only a confirmed ticket of a published event gets one, see planTicketQr.
+// Answers: 200 with the code. 404 with no ticket or no event. 409 when the ticket or event is not in a state that has a
+// code. 500 when the key is unavailable.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;

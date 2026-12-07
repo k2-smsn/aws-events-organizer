@@ -5,8 +5,8 @@ import type { PaidEvent } from "./paymongo-events";
 // must be at least this many centavos (checked when an event or tier is saved).
 export const MIN_PAID_PRICE_CENTS = 2000;
 
-// Payment methods offered on the PayMongo page. Only methods whose payments can be refunded through the API:
-// QR Ph and online banking are left out on purpose (the refund step cannot return their money automatically).
+// Payment methods offered on the PayMongo page. Only methods whose payments can be refunded through the API. QR Ph and online
+// banking are left out on purpose, because the refund cannot return their money automatically.
 export const PAYMENT_METHODS = ["card", "gcash", "paymaya", "grab_pay"] as const;
 
 // The browser origin the student is sent back to. Only these are accepted (a client-supplied address is never trusted).
@@ -26,10 +26,10 @@ export const returnUrls = (origin: string, path: string): { successUrl: string; 
 type Item = Record<string, unknown>;
 
 // What POST /events/{eventId}/tickets/checkout should do, decided from the ticket, the event and the ticket's payment.
-//   create  = first click for this hold: write the payment, then ask PayMongo for a checkout page
-//   resume  = the payment exists but PayMongo was never asked (or the answer was lost): ask again, same reference
-//   reuse   = the checkout page already exists: send the student back to it (a double click never makes a second page)
-//   refuse  = nothing to pay; status/error are the HTTP answer
+// create: the first click for this hold. Write the payment, then ask PayMongo for a checkout page.
+// resume: the payment exists but PayMongo was never asked, or the answer was lost. Ask again with the same reference.
+// reuse: the checkout page already exists. Send the student back to it, so a double click never makes a second page.
+// refuse: nothing to pay. status and error are the HTTP answer.
 export type CheckoutPlan =
   | { action: "create" }
   | { action: "resume"; paymentId: string }
@@ -59,18 +59,18 @@ export const planCheckout = (ticket: Item | undefined, event: Item | undefined, 
 // Why a verified "paid" webhook could not turn its hold into a ticket. The payment is then flagged for a refund.
 export type RefundReason = "no_hold" | "event_not_published" | "counters" | "amount_mismatch" | "no_membership";
 
-// Why a payment that DID turn into a ticket or a membership is refunded (a person or an event asked for it).
-// membership_refund = the student took their fee back inside its window; member_removed = an officer removed them inside it (12e).
+// Why a payment that DID turn into a ticket or a membership is refunded, because a person or an event asked for it.
+// membership_refund: the student took their fee back inside its window. member_removed: an officer removed them inside it.
 export type RequestedRefundReason = "student_cancel" | "event_recalled" | "membership_refund" | "member_removed";
 
-// orphan = money with nothing behind it (nothing to give back but the money); sale = a confirmed ticket was sold, so the seat
-// goes back on sale when the refund is accepted; membership = a paid membership term, which ends when the refund is accepted.
-// A payment flagged before refunds existed has no kind: it is an orphan.
+// orphan: money with nothing behind it, so there is nothing to give back but the money. sale: a confirmed ticket was sold,
+// so the place goes back on sale when the refund is accepted. membership: a paid membership term, which ends when the
+// refund is accepted. A payment flagged before refunds existed has no kind, so it is an orphan.
 export type RefundKind = "orphan" | "sale" | "membership";
 
 // What a payment paid for. A payment made before memberships existed has no purpose: it is a ticket.
 export type PaymentPurpose = "ticket" | "membership";
 export const purposeOf = (payment: Record<string, unknown>): PaymentPurpose => (payment.purpose === "membership" ? "membership" : "ticket");
 
-// The amount PayMongo says it took must equal the amount we asked for (null = the event did not say: nothing to compare).
+// The amount PayMongo says it took must equal the amount asked for. null means the event did not say, so there is nothing to compare.
 export const amountMatches = (paid: PaidEvent, payment: Item): boolean => paid.amountCents === null || paid.amountCents === payment.amountCents;

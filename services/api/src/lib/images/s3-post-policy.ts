@@ -1,16 +1,15 @@
 import { createHmac } from "node:crypto";
 
-// A browser upload straight to S3 ("POST Object"), signed by hand with AWS Signature Version 4: no extra package.
-// What happens, in order:
-//   1. We write a POLICY: a small JSON document listing what the upload must look like (the exact key, the exact content
-//      type, a size range, an expiry time, and the credential fields).
-//   2. We base64-encode it. That base64 text is the "string to sign".
-//   3. We derive a SIGNING KEY from the secret access key with a chain of HMACs: date, then region, then "s3", then
-//      "aws4_request". The key is valid for that one day, region and service only.
-//   4. signature = hex(HMAC-SHA256(signing key, base64 policy)).
-// The browser sends the fields, the base64 policy and the signature as a multipart form, with the file LAST. S3 recomputes
-// the signature with the same secret; it stores the file only if the signatures match and every condition holds.
-// Spec and the test vector used in tests/s3-post-policy.test.ts:
+// A browser upload straight to S3, a POST Object, signed by hand with AWS Signature Version 4, so no extra package. In order:
+// Write a POLICY, a small JSON document that lists what the upload must look like: the exact key, the exact content type,
+// a size range, an expiry time and the credential fields.
+// Encode it in base64. That base64 text is the string to sign.
+// Derive a SIGNING KEY from the secret access key with a chain of HMACs over the date, the region, s3 and aws4_request. The
+// key is valid for that one day, region and service only.
+// The signature is the hex HMAC-SHA256 of the base64 policy under the signing key.
+// The browser sends the fields, the base64 policy and the signature as a multipart form, with the file LAST. S3 computes the
+// signature again with the same secret and stores the file only if the signatures match and every condition holds.
+// The specification and the test vector used in tests/lib/images/s3-post-policy.test.ts:
 // https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-post-example.html
 
 export type Credentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
@@ -25,7 +24,7 @@ export const signingKey = (secretAccessKey: string, date: string, region: string
 export const signPolicy = (base64Policy: string, secretAccessKey: string, date: string, region: string): string =>
   createHmac("sha256", signingKey(secretAccessKey, date, region)).update(base64Policy, "utf8").digest("hex");
 
-// 2026-12-05T04:37:09.123Z -> 20261205T043709Z (the format S3 wants in x-amz-date)
+// An ISO time in the basic format S3 wants in x-amz-date, such as 20261205T043709Z.
 export const amzDate = (d: Date): string => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
 export type PresignedPostInput = {

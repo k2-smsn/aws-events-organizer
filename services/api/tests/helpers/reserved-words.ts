@@ -48,8 +48,8 @@ export const RESERVED_WORDS = new Set(WORDS.split(/\s+/).filter(Boolean));
 const LANGUAGE = new Set(["SET", "REMOVE", "ADD", "DELETE", "AND", "OR", "NOT", "IN", "BETWEEN"]);
 const FUNCTIONS = new Set(["attribute_exists", "attribute_not_exists", "attribute_type", "begins_with", "contains", "size", "if_not_exists", "list_append"]);
 
-// Reserved words used as bare attribute names in an expression (placeholders :x and #x are skipped).
-// Anything returned here makes DynamoDB reject the request with a ValidationException (a 500 in our handlers).
+// Reserved words used as bare attribute names in an expression. Placeholders such as :x and #x are skipped.
+// Anything returned here makes DynamoDB reject the request with a ValidationException, which the handlers answer with 500.
 export const unaliasedReserved = (expression: string): string[] => {
   const bare = expression.replace(/[:#][A-Za-z0-9_]+/g, " ");
   const tokens = bare.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];

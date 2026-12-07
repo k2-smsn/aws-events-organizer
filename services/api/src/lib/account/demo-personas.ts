@@ -1,5 +1,5 @@
-// The five public demo accounts (12j). Alone in this file, with no imports, so code that only needs to know who they are
-// (delete-account refuses them, 13d) does not bundle the demo seed.
+// The five public demo accounts. Alone in this file, with no imports, so code that only needs to know who they are, such as
+// delete-account, which refuses them, does not bundle the demo seed.
 
 export type PersonaKey = "admin" | "director" | "officer" | "student" | "student2";
 export type Persona = { key: PersonaKey; email: string; name: string; groups: readonly ("student" | "admin")[] };

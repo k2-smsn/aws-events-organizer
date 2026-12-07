@@ -179,7 +179,7 @@ describe("recording a refund", () => {
     expect(member.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
     expect(member.UpdateExpression).toBe("REMOVE #paidTerm, #last, #requested"); // no paid term: not active, and no "ended" note later
     expect(member.ConditionExpression).toBe("#last = :paymentId");
-    // 12e: the student is told the fee went back
+    // The student is told the fee went back
     expect(items[MEMBERSHIP_FINALIZE_ITEM.note]!.Put!.Item).toMatchObject({
       PK: "USER#u1",
       kind: "fee_refund_sent",

@@ -36,7 +36,7 @@ export const handler = async (event: ApiEvent) => {
     ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true })),
   ]);
   const hasTicket = own.Item !== undefined;
-  // For managers of a recalled event: where the processing of its tickets stands (null: no job item, e.g. a hand-made recall).
+  // For managers of a recalled event: where the processing of its tickets stands, or null with no job item, such as for a recall made by hand.
   let recallJob: { status: unknown; processedAt?: unknown; counts?: unknown } | null = null;
   if (viewer.canManage && ev.status === "recalled") {
     const job = (await ddb.send(new GetCommand({ TableName: TABLE, Key: recallJobKey(eventId), ConsistentRead: true }))).Item;
@@ -59,8 +59,8 @@ export const handler = async (event: ApiEvent) => {
   ]);
   const tierItems = (tierResult.Items ?? []) as Item[];
 
-  // Exact availability: only when some tier looks full (taken >= capacity) can expired holds matter,
-  // so only then one query on the sparse GSI3 lists this event's expired holds (counted per tier).
+  // Exact availability. Expired holds matter only when some tier looks full, with taken at capacity or above, so only then
+  // one query on the sparse GSI3 lists this event's expired holds, counted per tier.
   const expiredByTier = new Map<string, number>();
   if (tierItems.some((t) => (t.taken as number) >= (t.capacity as number))) {
     const holds = await queryAll({

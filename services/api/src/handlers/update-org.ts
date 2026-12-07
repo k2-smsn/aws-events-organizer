@@ -15,14 +15,14 @@ import { orgNameSchema } from "../lib/orgs/org-names";
 import { parseBody } from "../lib/core/validate";
 
 // Every field is optional, but at least one must be sent.
-// For the dates: absent = leave as is, null = clear, string = set (validated below).
+// For the dates: absent leaves it as is, null clears it, and a string sets it, checked below.
 const bodySchema = z
   .object({
     name: orgNameSchema.optional(),
     description: z.string().trim().max(500, "must be at most 500 characters").optional(),
     applicationsOpenAt: z.unknown().optional(),
     applicationsCloseAt: z.unknown().optional(),
-    // The membership fee in centavos (null or 0 = free) and the date every paid membership ends (null clears it).
+    // The membership fee in centavos, where null or 0 means free, and the date every paid membership ends, which null clears.
     membershipFeeCents: z.number().int("must be a whole number of centavos").min(0, "cannot be negative").max(10_000_000, "is too large").nullable().optional(),
     membershipExpiresAt: z.unknown().optional(),
   })
@@ -81,7 +81,7 @@ export const handler = async (event: ApiEvent) => {
     const problem = feeSettingsError(feeCents, endsAt, now);
     if (problem) return json(400, { error: problem });
   }
-  // The fee is fixed while a term runs (12e).
+  // The fee is fixed while a term runs.
   if (sentFee !== undefined) {
     const locked = feeLockError(org.Item, feeCents, now);
     if (locked) return json(409, { error: locked });
@@ -94,7 +94,7 @@ export const handler = async (event: ApiEvent) => {
   const names: Record<string, string> = { "#u": "updatedAt" };
   const values: Record<string, unknown> = { ":now": now };
   if (name !== undefined) {
-    sets.push("#n = :name", "GSI2SK = :sortName"); // GSI2SK keeps the alphabetical org list in step
+    sets.push("#n = :name", "GSI2SK = :sortName"); // GSI2SK keeps the alphabetical org list in name order
     names["#n"] = "name";
     values[":name"] = name;
     values[":sortName"] = name.toLowerCase();
@@ -184,7 +184,7 @@ export const handler = async (event: ApiEvent) => {
       Delete: {
         TableName: TABLE,
         Key: orgNameKey(org.Item.name),
-        // Only release a guard that is ours (or already missing, e.g. orgs made before guards existed).
+        // Only releases a guard this org holds, or one already missing, such as for orgs made before guards existed.
         ConditionExpression: "orgId = :me OR attribute_not_exists(PK)",
         ExpressionAttributeValues: { ":me": orgId },
       },

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamRecord } from "../../src/lib/tickets/ttl-hold";
 
-// The handler is tested with the release step replaced, to check the batch logic on its own.
+// The handler is tested with the release replaced, to check the batch logic on its own.
 const release = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/tickets/ttl-release", () => ({ releaseExpiredByTtl: release }));
 import { handler } from "../../src/handlers/release-expired-holds";

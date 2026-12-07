@@ -22,12 +22,12 @@ import { ticketConfirmedText } from "../notifications/notification-rules";
 import { PERSONAS, type PersonaKey } from "./demo-personas";
 import { DIRECTOR_ROLE_ID, type Permission } from "../orgs/permissions";
 
-// The demo's seed (12j): the five public demo accounts and the data every reset writes after wiping the table, so each role has
-// something to try at once. Items are built with the same key and item builders the API uses, so they look exactly like items
-// the API wrote. Ids are fixed (a link to a demo event keeps working across resets); event times are counted from the reset, so
-// the events are always upcoming. No payments: visitors pay for real with PayMongo's test card.
-//   Example: the reset at 12:00 Philippine time -> the Open Lab runs 13:00 to 24:00 and Dan's ticket can be checked in all
-//   afternoon; the hackathon is 7 days later at 09:00.
+// The demo's seed: the five public demo accounts and the data every reset writes after wiping the table, so each role has
+// something to try at once. Items are built with the same key and item builders the API uses, so they look exactly like
+// items the API wrote. Ids are fixed, so a link to a demo event keeps working across resets. Event times are counted from
+// the reset, so the events are always upcoming. No payments, because visitors pay for real with PayMongo's test card.
+// Example: after the reset at 12:00 Philippine time the Open Lab runs from 13:00 to 24:00, so Dan's ticket can be checked in
+// all afternoon, and the hackathon is 7 days later at 09:00.
 
 export { PERSONAS, type Persona, type PersonaKey } from "./demo-personas";
 
@@ -61,8 +61,8 @@ const fromHour = (now: string, hours: number): string => {
   return new Date(ms - (ms % 3_600_000) + hours * 3_600_000).toISOString();
 };
 
-// A Philippine wall-clock time `days` after the reset's Philippine date (UTC+8, no daylight saving).
-//   Example: reset 2026-12-06T04:00Z (12:00 PH), phTime(now, 7, 9) -> 2026-12-13T01:00:00.000Z (09:00 PH)
+// A Philippine wall clock time `days` after the reset's Philippine date, at UTC+8 with no daylight saving.
+// Example: a reset at 04:00 UTC, which is 12:00 in the Philippines, and 7 days at 09:00 give 01:00 UTC 7 days later.
 export const phTime = (now: string, days: number, hour: number): string => {
   const ph = new Date(Date.parse(now) + 8 * 3_600_000);
   return new Date(Date.UTC(ph.getUTCFullYear(), ph.getUTCMonth(), ph.getUTCDate() + days, hour - 8)).toISOString();

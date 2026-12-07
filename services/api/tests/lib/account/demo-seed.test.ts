@@ -7,7 +7,7 @@ import { isActiveMember } from "../../../src/lib/membership/membership";
 import { feeSettingsError } from "../../../src/lib/membership/membership-fee";
 import { orgNameKey } from "../../../src/lib/core/keys";
 
-// Step 12j: the demo's seed. It must look exactly like what the API writes, so the real rules are run over it here.
+// The demo's seed. It must look exactly like what the API writes, so the real rules are run over it here.
 const NOW = "2026-12-06T04:00:00.000Z"; // 12:00 Philippine time, a reset time
 const IDS: PersonaIds = { admin: "u-admin", director: "u-ben", officer: "u-carla", student: "u-dan", student2: "u-ella" };
 const HOUR = 3_600_000;

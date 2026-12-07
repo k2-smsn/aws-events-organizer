@@ -20,16 +20,17 @@ export type ClaimParams = {
   hold?: { expiresAt: string; ttl: number; refundableUntil: string | null };
 };
 
-// The claim transaction. Order matters: CLAIM_ITEM in ticket-rules.ts names these positions.
-//   0 tier:   only while taken < capacity (the last-ticket guard). A free claim adds 1 to taken AND sold (confirmed
-//             at once); a paid claim (p.hold) adds 1 to taken only: the slot is reserved, nothing is sold yet.
-//   1 ticket: create the student's ticket (confirmed, or held with its expiry); allowed only if none exists, or the
-//             old one was cancelled/refunded (a re-buy replaces it; confirmed, held and refund_pending tickets block)
-//   2 event:  ConditionCheck that the event is still published and has not started (nothing is written)
-//   3 note:   FREE claims only (the ticket is confirmed at once): the student's inbox note "ticket confirmed". A paid claim
-//             writes no note: its ticket is only held, and the note comes when the payment confirms it (payment-items.ts).
-// DynamoDB applies all of them or none, so two students can never both take the last ticket, a claim
-// racing an unpublish or recall cannot slip through, and a confirmed ticket always has its note.
+// The claim transaction. Order matters, because CLAIM_ITEM in ticket-rules.ts names these positions.
+// Item 0, the tier: only while taken is below capacity, the last ticket guard. A free claim adds 1 to taken AND sold,
+// because it is confirmed at once. A paid claim, p.hold, adds 1 to taken only, because the place is reserved and nothing is
+// sold yet.
+// Item 1, the ticket: creates the student's ticket, confirmed, or held with its expiry. Allowed only if none exists or the
+// old one was cancelled or refunded, which buying again replaces. Confirmed, held and refund_pending tickets block it.
+// Item 2, the event: a ConditionCheck that the event is still published and has not started. Nothing is written.
+// Item 3, the note, for FREE claims only, because that ticket is confirmed at once: the student's ticket confirmed note. A
+// paid claim writes no note. Its ticket is only held, and the note comes when the payment confirms it, see payment-items.ts.
+// DynamoDB applies all of them or none, so two students can never both take the last ticket, a claim racing an unpublish
+// or recall cannot slip through, and a confirmed ticket always has its note.
 export const claimItems = (p: ClaimParams): TransactItem[] => {
   const base = {
     ...ticketKey(p.eventId, p.userId),
@@ -38,7 +39,7 @@ export const claimItems = (p: ClaimParams): TransactItem[] => {
     orgId: p.orgId,
     userId: p.userId,
     tierId: p.tierId,
-    // For a held ticket this is the amount DUE (computed server-side now); payment confirms it in Step 8.
+    // For a held ticket this is the amount DUE, worked out on the server now. The payment confirms it.
     pricePaidCents: p.pricePaidCents,
     startsAt: p.startsAt,
     createdAt: p.now,

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12i: deleting an account (delete-account: DELETE /me and the admin's DELETE /users/{email}) and the guard that keeps a
+// Deleting an account, delete-account with DELETE /me and the admin's DELETE /users/{email}, and the guard that keeps a
 // deleted account's old token from claiming or applying, called as API Gateway would call them. DynamoDB is a small fake
-// table, Cognito and the best-effort name readers are replaced; the real rules and item builders run.
+// table, and Cognito and the best effort name readers are replaced. The real rules and item builders run.
 const send = vi.hoisted(() => vi.fn());
 const cognitoSend = vi.hoisted(() => vi.fn());
 const readOrgName = vi.hoisted(() => vi.fn());
@@ -135,7 +135,7 @@ describe("DELETE /me: the student deletes their own account", () => {
     const res = await call(deleteAccount, { routeKey: ME });
     expect(res.statusCode).toBe(200);
     expect(bodyOf(res)).toEqual({ userId: "ana", deleted: true, ticketsReleased: 1, ticketsCancelled: 1, ticketsDeleted: 2, membershipsDeleted: 2, itemsDeleted: 4 });
-    // 4 = two notes, the counter, and the "ticket cancelled" note the free cancel wrote a moment before.
+    // Four items: two notes, the counter, and the ticket cancelled note the free cancel wrote a moment before.
 
     // The tombstone is the FIRST write; the Cognito user is the LAST call.
     expect(writes()[0]).toMatchObject({ cmd: "PutCommand" });

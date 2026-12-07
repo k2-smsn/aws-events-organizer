@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "../../../src/lib/orgs/permissions";
 
-// A fake table: "PK|SK" -> item. The mocked ddb.send below reads from it instead of calling AWS.
+// A fake table of items by PK and SK. The mocked ddb.send below reads from it instead of calling AWS.
 const table = vi.hoisted(() => ({}) as Record<string, Record<string, unknown>>);
 
 vi.mock("../../../src/lib/core/db", () => ({
@@ -67,7 +67,7 @@ describe("getOrgAccess / requireOrgAccess", () => {
       expect((await requireOrgAccess("o1", "u1", p)).ok).toBe(true);
     }
     expect((await requireOrgAccess("o1", "u1", "director")).ok).toBe(true);
-    // one check per permission plus the director-only check, each one membership read + the org's status
+    // one check per permission plus the director only check, each one membership read and one read of the org's status
     expect(ddb.send).toHaveBeenCalledTimes(2 * (PERMISSIONS.length + 1));
   });
 

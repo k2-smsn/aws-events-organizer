@@ -4,7 +4,8 @@ import { eventMetaKey, ticketKey, tierKey } from "../core/keys";
 
 type Item = Record<string, unknown>;
 
-// ---- Checking a ticket in at the door (POST /events/{eventId}/check-in) ----
+// CHECKING A TICKET IN AT THE DOOR
+// POST /events/{eventId}/check-in
 
 // Check-in opens this many hours before the event starts and closes when it ends.
 export const CHECK_IN_LEAD_HOURS = 3;
@@ -26,8 +27,8 @@ export const CHECK_IN_MESSAGES: Record<CheckInRefusal, string> = {
 };
 
 // The decision for one scan, from the ticket and the event as they are now.
-//   ok      = go ahead and write the check-in; tierId is the tier whose counter goes up
-//   refuse  = answer 409 with this result and message (already_used also carries the time of the first check-in)
+// ok: go ahead and write the check in. tierId is the tier whose counter goes up.
+// refuse: answer 409 with this result and message. already_used also carries the time of the first check in.
 export type CheckInPlan =
   | { ok: true; tierId: string }
   | { ok: false; status: 409; result: "not_valid" | "outside_window" | "already_used"; error: string; checkedInAt?: string };
@@ -35,9 +36,9 @@ export type CheckInPlan =
 type Refused = Extract<CheckInPlan, { ok: false }>;
 const refuse = (result: Refused["result"], error = CHECK_IN_MESSAGES[result]): Refused => ({ ok: false, status: 409, result, error });
 
-// createdAtMs is the purchase time the CODE was made for. A re-bought ticket has a later createdAt, so an old code never
-// matches the new ticket. The order of the checks matters: "not a real ticket" first, then "already used" (an used ticket
-// scanned after the event ended should say used), then the time window.
+// createdAtMs is the purchase time the CODE was made for. A ticket bought again has a later createdAt, so an old code never
+// matches the new ticket. The order of the checks matters: not a real ticket first, then already used, because a used ticket
+// scanned after the event ended should say used, then the time window.
 export const planCheckIn = (p: { event: Item | undefined; ticket: Item | undefined; createdAtMs: number; nowMs: number }): CheckInPlan => {
   const { event, ticket } = p;
   if (!event || event.status !== "published") return refuse("not_valid");
@@ -66,13 +67,13 @@ export const parseCheckInBody = (body: string | undefined): string | null => {
   return typeof code === "string" && code.length > 0 ? code : null;
 };
 
-// The check-in transaction. All three or none, in this order (ticket, tier, event):
-//   0 ticket: confirmed AND not checked in yet -> record when and by whom. Two scanners at the same instant cannot both
-//             pass this condition: one of the two transactions is cancelled.
-//   1 tier:   checkedIn + 1 (a tier made before Step 9 has no counter yet, so it starts from 0). The tier must exist
-//             (an update would otherwise create an empty tier item).
-//   2 event:  ConditionCheck that the event is still published (a recall is processed a little later than it is accepted,
-//             so a ticket can still read "confirmed" on a recalled event for a while). Nothing is written.
+// The check in transaction. All three or none, in this order:
+// Item 0, the ticket: confirmed AND not checked in yet, and it records when and by whom. Two scanners at the same instant
+// cannot both pass this condition, so one of the two transactions is cancelled.
+// Item 1, the tier: checkedIn grows by 1. A tier made before check in existed has no counter yet, so it starts from 0. The
+// tier must exist, or the update would create an empty tier item.
+// Item 2, the event: a ConditionCheck that the event is still published. A recall is processed a little later than it is
+// accepted, so a ticket can still read confirmed on a recalled event for a while. Nothing is written.
 export const checkInItems = (p: { eventId: string; userId: string; tierId: string; scannerId: string; now: string }): TransactItem[] => [
   {
     Update: {

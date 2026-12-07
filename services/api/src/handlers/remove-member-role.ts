@@ -33,7 +33,7 @@ export const handler = async (event: ApiEvent) => {
               TableName: TABLE,
               Key: memberKey(orgId, userId),
               UpdateExpression: "REMOVE roleId",
-              // Only remove the role we just read; fails if it changed in the meantime.
+              // Only removes the role that was just read. Fails if it changed in the meantime.
               ConditionExpression: "roleId = :current",
               ExpressionAttributeValues: { ":current": m.roleId },
             },

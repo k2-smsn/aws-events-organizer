@@ -31,9 +31,9 @@ import { lockPut, scanKeysPage } from "../../src/lib/account/demo-reset";
 import { holdersQuery, tiersQuery } from "../../src/lib/events/attendance";
 import { RESERVED_WORDS, unaliasedReserved } from "../helpers/reserved-words";
 
-// DynamoDB rejects an expression that uses a reserved word (capacity, status, name, ttl, type, ...) as a bare
-// attribute name with a ValidationException, which our handlers turn into a 500. Every expression we build
-// in a lib helper is scanned here, so such a mistake fails the tests instead of production.
+// DynamoDB rejects an expression that uses a reserved word, such as capacity, status, name, ttl or type, as a bare attribute
+// name with a ValidationException, which the handlers answer with 500. Every expression a lib helper builds is scanned here,
+// so such a mistake fails the tests instead of production.
 const expressionsOf = (item: Record<string, unknown> | undefined): string[] => {
   if (!item) return [];
   const out: string[] = [];

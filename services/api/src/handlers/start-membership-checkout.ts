@@ -12,10 +12,10 @@ import { returnOrigin, returnUrls } from "../lib/payments/payment-rules";
 
 type Item = Record<string, unknown>;
 
-// POST /orgs/{orgId}/membership/checkout: an APPROVED member pays the org's membership fee (or renews it for the current
-// term). Answers { checkoutUrl }: the browser then goes to PayMongo's hosted page. The amount and the term end are the org's
-// own settings, never taken from the client. Calling it again returns the same page. The membership is only paid up when the
-// signed webhook says so (paymongo-webhook.ts).
+// POST /orgs/{orgId}/membership/checkout: an APPROVED member pays the org's membership fee, or renews it for the current
+// term. Answers checkoutUrl, and the browser then goes to PayMongo's hosted page. The amount and the term end are the org's
+// own settings, never taken from the client. Calling it again returns the same page. The membership is only paid up when
+// the signed webhook says so, see paymongo-webhook.ts.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;

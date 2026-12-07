@@ -37,7 +37,7 @@ const call = (h: typeof createUpload, routeKey: string, requestBody: unknown, or
     requestContext: { authorizer: { jwt: { claims: { sub: CALLER } } } },
   } as never) as Promise<Res>;
 const named = (name: string) => Object.assign(new Error(name), { name });
-// The image write is a transaction (12b): item 0 changes the item, item 1 is the activity log entry.
+// The image write is a transaction. Item 0 changes the item, and item 1 is the activity log entry.
 const canceledWrite = () => Object.assign(named("TransactionCanceledException"), { CancellationReasons: [{ Code: "ConditionalCheckFailed" }, { Code: "None" }] });
 const imageWrite = () => {
   const write = ddbSend.mock.calls.map((c) => c[0] as Cmd).find((c) => c.constructor.name === "TransactWriteCommand")!;

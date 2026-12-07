@@ -1,12 +1,13 @@
 import { releaseExpiredByTtl } from "../lib/tickets/ttl-release";
 import { parseExpiredHold, type StreamRecord } from "../lib/tickets/ttl-hold";
 
-// Triggered by the table's DynamoDB stream through an event source mapping (no API route). The mapping already filters
-// for TTL deletions of held tickets; this handler checks again and gives each deleted hold's slot back (tier taken - 1).
-// It is the BACKSTOP: holds are normally released lazily by the next buyer (claim-ticket); this catches the ones nobody ran into.
+// Triggered by the table's DynamoDB stream through an event source mapping, with no API route. The mapping already filters
+// for TTL deletions of held tickets. This handler checks again and gives each deleted hold's place back, taken minus 1.
+// It is the BACKSTOP. Holds are normally released lazily by the next buyer in claim-ticket, and this catches the ones nobody
+// ran into.
 //
-// Partial batch response: records that fail are reported by sequence number and only those are retried
-// (Lambda restarts from the earliest failed one, so records after it may be seen again: the guard item makes that harmless).
+// Partial batch response: records that fail are reported by sequence number and only those are retried. Lambda restarts
+// from the earliest failed one, so records after it may be seen again, and the guard item makes that harmless.
 export const handler = async (event: { Records?: StreamRecord[] }) => {
   const batchItemFailures: { itemIdentifier: string }[] = [];
   const nowSeconds = Math.floor(Date.now() / 1000);

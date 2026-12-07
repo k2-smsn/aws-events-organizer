@@ -3,9 +3,9 @@ import { GetDistributionConfigCommand, UpdateDistributionCommand, type GetDistri
 import { GetMetricStatisticsCommand, type GetMetricStatisticsCommandOutput } from "@aws-sdk/client-cloudwatch";
 import { PublishCommand } from "@aws-sdk/client-sns";
 
-// The automatic cost switch (Step 12g). When a CloudFront flood or the cost budget is found, the demo turns ITSELF off:
-// the API stage gets a throttle of 0 requests a second (every call answers 429) and both CloudFront distributions
-// (the web app and the media images) are disabled. `terraform apply` turns everything back on (deliberate drift).
+// The automatic cost switch. When a CloudFront flood or the cost budget is found, the demo turns ITSELF off. The API stage
+// gets a throttle of 0 requests a second, so every call answers 429, and both CloudFront distributions, the web app and the
+// media images, are disabled. `terraform apply` turns everything back on, because the switch is deliberate drift.
 
 // Anything with a `send` method: the real SDK clients in the Lambda, a fake in tests. (Method syntax on purpose: it lets
 // the SDK's narrower command type fit.)
@@ -22,7 +22,7 @@ export const switchTargetsFromEnv = (env: NodeJS.ProcessEnv): SwitchTargets => (
   distributionIds: (env.DISTRIBUTION_IDS ?? "").split(",").filter((id) => id !== ""),
 });
 
-// The flood check's settings: the switch targets plus the limit and the topic that emails the owner.
+// The flood check's settings: the switch targets, the limit, and the topic that sends the notice email.
 export const floodSettingsFromEnv = (env: NodeJS.ProcessEnv): FloodSettings => ({
   ...switchTargetsFromEnv(env),
   bytesPerMinute: Number(env.FLOOD_BYTES_PER_MINUTE),
@@ -33,8 +33,8 @@ export const floodSettingsFromEnv = (env: NodeJS.ProcessEnv): FloodSettings => (
 // the newest ones; a flood minute stays in view for a few runs (the switch is idempotent, the email is sent once).
 export const FLOOD_WINDOW_MS = 4 * 60 * 1000;
 
-// One distribution's bytes sent per minute over the window. CloudFront's metrics are only in us-east-1 (Region is always
-// "Global"); the client must be made for us-east-1. GetMetricStatistics counts toward CloudWatch's free API requests.
+// One distribution's bytes sent per minute over the window. CloudFront's metrics are only in us-east-1, with the Region
+// always Global, so the client must be made for us-east-1. GetMetricStatistics counts toward CloudWatch's free API requests.
 export const bytesQueryInput = (distributionId: string, now: Date) => ({
   Namespace: "AWS/CloudFront",
   MetricName: "BytesDownloaded",
@@ -52,9 +52,10 @@ export const bytesQueryInput = (distributionId: string, now: Date) => ({
 export const maxMinuteBytes = (answer: GetMetricStatisticsCommandOutput): number =>
   Math.max(0, ...(answer.Datapoints ?? []).map((d) => d.Sum ?? 0));
 
-// Runs every minute (EventBridge Scheduler). Reads both distributions' traffic; if any one minute sent more than the
-// limit, switches everything off and, when this run actually disabled a distribution (the first run of a flood), emails
-// the owner through the notice topic. Example: a 100 MB/s downloader sends ~6 GB in a minute: the next run or two switch off.
+// Runs every minute from EventBridge Scheduler. Reads both distributions' traffic. If any one minute sent more than the
+// limit, it switches everything off, and when this run actually disabled a distribution, the first run of a flood, it sends
+// the notice email through the topic. Example: a downloader at 100 MB a second sends about 6 GB in a minute, and the next run
+// or two switch off.
 export const checkFlood = async (clients: FloodClients, settings: FloodSettings, now: Date): Promise<Record<string, number>> => {
   const bytes: Record<string, number> = {};
   for (const id of settings.distributionIds) {
@@ -77,7 +78,7 @@ export const checkFlood = async (clients: FloodClients, settings: FloodSettings,
   return bytes;
 };
 
-// The owner's email: which distribution sent how much, and how to turn the demo back on.
+// The notice email: which distribution sent how much, and how to turn the demo back on.
 export const floodNotice = (bytes: Record<string, number>, limit: number): string =>
   [
     `The cost switch turned the demo off: CloudFront sent more than ${Math.round(limit / 1e6)} MB in one minute.`,

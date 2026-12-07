@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ATTENDANCE_PAGE_SIZE, holdersQuery, tierCounts, tiersQuery, toHolders, UNKNOWN_NAME } from "../../../src/lib/events/attendance";
 
-// Step 15: the attendance dashboard's reads and the shape of its answer.
+// The attendance dashboard's reads and the shape of its answer.
 describe("attendance queries", () => {
   it("tiers: the event's TIER# items, consistent", () => {
     expect(tiersQuery("e1")).toMatchObject({

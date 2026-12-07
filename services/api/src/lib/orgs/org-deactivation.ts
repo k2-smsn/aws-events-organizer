@@ -3,13 +3,13 @@ import { TABLE } from "../core/db";
 import type { TransactItem, UpdateInput } from "../core/ddb-types";
 import { eventGsi1Sk, orgMetaKey, orgPk, termEndGsi3 } from "../core/keys";
 
-// The writes and reads of deactivating and reactivating an org (12d, set-org-status). The rules of an inactive org are in
-// lib/org-status.ts.
+// The writes and reads of deactivating and reactivating an org, for set-org-status. The rules of an inactive org are in
+// lib/orgs/org-status.ts.
 
-// Deactivate: the org becomes inactive, with when, by whom and why. The TERMENDS index keys (GSI3) go, so the hourly
-// "membership ended" sweeper skips the org while it is inactive. Only an active org can be deactivated.
-//   Example: the admin deactivates Chess Club on 1 March -> status inactive, deactivatedAt 1 March, deactivateReason
-//   "The org has closed.", and no GSI3PK / GSI3SK.
+// Deactivate: the org becomes inactive, with when, by whom and why. The TERMENDS index keys on GSI3 go, so the hourly
+// membership ended sweeper skips the org while it is inactive. Only an active org can be deactivated.
+// Example: the admin deactivates Chess Club on 1 March. Its status becomes inactive, deactivatedAt is 1 March,
+// deactivateReason is The org has closed, and it has no GSI3PK or GSI3SK.
 export const deactivateUpdate = (p: { orgId: string; by: string; reason: string; now: string }): UpdateInput => ({
   TableName: TABLE,
   Key: orgMetaKey(p.orgId),

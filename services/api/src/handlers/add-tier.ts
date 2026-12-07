@@ -12,9 +12,9 @@ import { checkTierPrices, MAX_TIERS, nameTaken } from "../lib/events/tier-rules"
 import { tierBodySchema } from "../lib/events/tier-schemas";
 import { parseBody } from "../lib/core/validate";
 
-// Add a tier to a DRAFT event. Needs events.manage in the event's org.
-// One transaction writes the new tier item AND the event item (tierSummary copy + updatedAt, conditional on the
-// event still being the draft we read), so a concurrent PATCH / publish / delete / tier change makes it fail with 409.
+// Adds a tier to a DRAFT event. Needs events.manage in the event's org.
+// One transaction writes the new tier item and the event item, with its tierSummary copy and updatedAt. The event write
+// holds only while the event is still the draft that was read, so a concurrent edit, publish, delete or tier change gives 409.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};

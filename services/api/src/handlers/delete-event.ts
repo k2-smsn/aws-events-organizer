@@ -49,9 +49,9 @@ export const handler = async (event: ApiEvent) => {
     return json(409, { error: "This event has ticket records and cannot be deleted" });
   }
 
-  // One transaction deletes the event and every tier (at most 1 + 10 items). The event delete is conditional
-  // on it still being the draft we read (status and updatedAt unchanged): a concurrent publish or tier edit
-  // makes the whole transaction fail, so a tier can never be left behind without its event.
+  // One transaction deletes the event and every tier, at most 11 items. The event delete holds only while the event is still
+  // the draft that was read, with status and updatedAt unchanged. A concurrent publish or tier edit fails the whole
+  // transaction, so a tier can never be left behind without its event.
   const tierIds: string[] = (stored.tierSummary ?? []).map((t: { tierId: string }) => t.tierId);
   const items: NonNullable<TransactWriteCommandInput["TransactItems"]> = [
     {

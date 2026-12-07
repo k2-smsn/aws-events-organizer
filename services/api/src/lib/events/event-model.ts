@@ -21,10 +21,10 @@ export type TierInput = {
   earlyBird?: EarlyBird;
 };
 
-// Which price fields a tier must have for an event's visibility:
-//   public  -> everyone pays the non-member price (members get no discount)
-//   members -> only members can buy, at the member price
-//   both    -> everyone can buy; members pay the member price
+// Which price fields a tier must have for an event's visibility.
+// public: everyone pays the non member price, and members get no discount.
+// members: only members can buy, at the member price.
+// both: everyone can buy, and members pay the member price.
 export const pricesFor = (visibility: Visibility) => ({
   member: visibility !== "public",
   nonMember: visibility !== "members",
@@ -37,10 +37,10 @@ export const tierSummary = (tierId: string, tier: TierInput) => {
   return { tierId, ...display };
 };
 
-// Checks that depend on the event's final times (the stored values merged with the edit).
+// Checks that depend on the event's final times, the stored values merged with the edit.
 // Returns an error message for a 400 response, or null when everything is fine.
-//   - the event must end after it starts
-//   - every tier's early-bird deadline must be before the event starts
+// The event must end after it starts.
+// Every tier's early bird deadline must be before the event starts.
 export const checkEventTimes = (
   startsAt: string,
   endsAt: string,

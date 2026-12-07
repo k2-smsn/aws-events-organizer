@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FEE_REFUND_DAYS, feeRefundableUntil, feeRefundOpen, removalRefundsFee, selfRefundRefusal } from "../../../src/lib/membership/fee-refund";
 
-// 12e: the 28-day refund window of a membership fee.
+// The 28 day refund window of a membership fee.
 const PAID = "2030-12-01T08:00:00.000Z";
 const TERM_END = "2031-05-31T15:59:59.000Z";
 const UNTIL = "2030-12-29T08:00:00.000Z";

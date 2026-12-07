@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isOwnCursor, MY_PAYMENTS_CURSOR, myPaymentsQuery, rowStatus, toPaymentRow } from "../../../src/lib/payments/my-payments";
 
-// 12e: the student's payment history (the query and the rows).
+// The student's payment history: the query and the rows.
 const NOW = "2030-12-10T00:00:00.000Z";
 
 describe("myPaymentsQuery", () => {

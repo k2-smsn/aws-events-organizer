@@ -8,11 +8,11 @@ import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/core/keys";
 import { feeOf } from "../lib/membership/membership";
 import { isOrgInactive } from "../lib/orgs/org-status";
 
-// Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
-// An org whose application window has not opened yet is visible only to admins and to
-// people who hold a role in it (its Director or a custom-role holder).
-// An inactive org (12d) is visible only to admins and to people with a membership item in it (any status): they still see it
-// in My orgs, and its page (read-only) is built from this list.
+// Lists orgs. Any signed-in user may call this, and the authorizer already checked the token.
+// An org whose application window has not opened yet is visible only to admins and to people who hold a role in it, its
+// Director or a custom role holder.
+// An inactive org is visible only to admins and to people with a membership item in it, whatever its status. They still see
+// it in My orgs, and its read only page is built from this list.
 export const handler = async (event: ApiEvent) => {
   const { userId, groups } = getCaller(event);
   const isAdmin = groups.includes("admin");
@@ -66,7 +66,7 @@ export const handler = async (event: ApiEvent) => {
     membershipFeeCents: feeOf(o) || null,
     membershipExpiresAt: o.membershipExpiresAt ?? null,
     logoUrl: mediaUrl(o.logoKey),
-    // Set while the org is inactive (12d), else null.
+    // Set while the org is inactive, else null.
     deactivatedAt: o.deactivatedAt ?? null,
     deactivateReason: o.deactivateReason ?? null,
   }));

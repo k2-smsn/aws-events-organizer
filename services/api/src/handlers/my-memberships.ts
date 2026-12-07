@@ -18,7 +18,7 @@ export const handler = async (event: ApiEvent) => {
     new QueryCommand({
       TableName: TABLE,
       IndexName: "GSI1",
-      // begins_with keeps tickets (added later in the same partition) out of this list.
+      // begins_with keeps the tickets in the same partition out of this list.
       KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :prefix)",
       ExpressionAttributeValues: {
         ":pk": userPk(userId),
@@ -59,7 +59,7 @@ export const handler = async (event: ApiEvent) => {
         orgId: m.orgId as string,
         orgName: (org.Item?.name as string | undefined) ?? null,
         status: m.status as string,
-        // false while the admin has deactivated the org (12d): the page shows it read-only, with a banner.
+        // false while the admin has deactivated the org. The page then shows it read only, with a banner.
         orgActive: !isOrgInactive(org.Item),
         appliedAt: m.appliedAt as string,
         decidedAt: (m.decidedAt as string | undefined) ?? null,

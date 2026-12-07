@@ -1,7 +1,7 @@
 import { SendMessageBatchCommand, SQSClient } from "@aws-sdk/client-sqs";
 
-// The refund queue carries ONE thing: "refund this payment" (our paymentId). The payment item itself holds everything else,
-// so a message can be sent twice or arrive late without harm: the worker reads the payment's current state first.
+// The refund queue carries ONE thing: refund this payment, by paymentId. The payment item itself holds everything else, so a
+// message can be sent twice or arrive late without harm, because the worker reads the payment's current state first.
 const sqs = new SQSClient({});
 
 export const refundMessage = (paymentId: string): string => JSON.stringify({ paymentId });
