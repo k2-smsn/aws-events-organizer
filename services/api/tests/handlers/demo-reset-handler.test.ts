@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12j: the demo-reset Lambda, called as EventBridge Scheduler (or the manual script) calls it. Its steps are replaced, so
-// this checks only which steps run, in which order, and that the lock is always given back.
+// The demo-reset Lambda, called as EventBridge Scheduler or the manual script calls it. Its parts are replaced, so this
+// checks only which parts run, in which order, and that the lock is always given back.
 const steps = vi.hoisted(() => ({
   takeLock: vi.fn(),
   releaseLock: vi.fn(),

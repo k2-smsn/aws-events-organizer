@@ -20,10 +20,11 @@ export const MAX_RELEASES = 25;
 // A tier's expired holds are read from GSI3 in pages; give up looking after this many pages.
 const MAX_PAGES = 5;
 
-// The release transaction. A caller may add items of its own after these two (the recall adds the student's note).
-//   0 ticket: delete it, but only if it is still the SAME hold (status held AND the expiry we saw). A hold that was
-//             confirmed, cancelled or already released by someone else fails here, so a slot is never given back twice.
-//   1 tier:   taken - 1 (releaseTierSlot in tier-counters.ts: guarded by taken > sold, so wrong counters are never made worse).
+// The release transaction. A caller may add items of its own after these two, and the recall adds the student's note.
+// Item 0, the ticket: deleted, but only if it is still the SAME hold, status held AND the expiry that was read. A hold that
+// was confirmed, cancelled or already released by someone else fails here, so a place is never given back twice.
+// Item 1, the tier: taken goes down by 1, see releaseTierSlot in tier-counters.ts, guarded by taken staying above sold, so
+// wrong counters are never made worse.
 export const releaseHoldItems = (eventId: string, hold: ExpiredHold, extra: TransactItem[] = []): TransactItem[] => [
   {
     Delete: {
@@ -41,9 +42,9 @@ export const releaseHoldItems = (eventId: string, hold: ExpiredHold, extra: Tran
 export type ReleaseOutcome = "released" | "gone" | "conflict";
 
 // Runs the release transaction.
-//   released = this call released the hold
-//   gone     = the hold was no longer there as we saw it (someone else released or confirmed it): nothing to do
-//   conflict = another transaction was touching the same item at that instant: try again later
+// released: this call released the hold.
+// gone: the hold was no longer there as it was read, because someone else released or confirmed it. Nothing to do.
+// conflict: another transaction was touching the same item at that instant. Try again later.
 export const releaseHold = async (eventId: string, hold: ExpiredHold, extra: TransactItem[] = []): Promise<ReleaseOutcome> => {
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: releaseHoldItems(eventId, hold, extra) }));
@@ -88,8 +89,8 @@ export const findExpiredHolds = async (eventId: string, tierId: string, now: str
   return found.slice(0, max);
 };
 
-// Lazy release for a full tier: release its expired holds one after another (they all update the same tier
-// item, so running them in parallel would only make them collide). found > 0 means the claim is worth retrying.
+// Lazy release for a full tier: its expired holds are released one after another, because they all update the same tier
+// item and running them in parallel would only make them collide. A found count above 0 means the claim is worth retrying.
 export const releaseExpiredHolds = async (eventId: string, tierId: string, now: string): Promise<{ found: number; released: number }> => {
   const holds = await findExpiredHolds(eventId, tierId, now);
   let released = 0;

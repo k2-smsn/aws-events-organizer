@@ -12,11 +12,11 @@ export type TierPrices = { memberPriceCents?: number; nonMemberPriceCents?: numb
 // One entry of the tierSummary copy stored on the event item.
 export type TierSummaryItem = TierPrices & { tierId: string; name: string };
 
-// Checks a tier's prices against the event's visibility and start time. Returns a "path: message" error for a
-// 400 response (path is prefixed with `prefix`, e.g. "tiers.1."), or null when everything is fine.
-//   - exactly the price fields the visibility uses (in the tier and in its early bird)
-//   - the early-bird deadline is before the event starts
-//   - an early-bird price is strictly lower than the regular price
+// Checks a tier's prices against the event's visibility and start time. Returns an error of a path and a message for a
+// 400 response, with the path prefixed by `prefix`, such as tiers.1., or null when everything is fine.
+// Exactly the price fields the visibility uses, in the tier and in its early bird.
+// The early bird deadline is before the event starts.
+// An early bird price is strictly lower than the regular price.
 export const checkTierPrices = (
   visibility: Visibility,
   startsAt: string,

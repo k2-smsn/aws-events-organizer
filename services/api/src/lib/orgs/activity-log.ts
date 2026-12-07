@@ -5,16 +5,16 @@ import type { TransactItem } from "../core/ddb-types";
 import { orgLogKey, orgLogPk } from "../core/keys";
 import { formatPhp } from "../notifications/notification-rules";
 
-// The org activity log (12b): a permanent record of who did what in an org, for accountability. Every change an officer,
-// the Director or the admin makes is written as ONE extra Put inside the transaction of the change itself, so an entry
-// exists exactly when the change happened, and an action whose entry cannot be written does not happen. Entries are never
-// edited or deleted (no route does it) and never expire. Student actions and automatic work are not logged: their own
-// items (member, ticket, payment) keep those. One exception: deleting an account (12i, the student's own or by the admin)
+// The org activity log: a permanent record of who did what in an org, for accountability. Every change an officer, the
+// Director or the admin makes is written as ONE extra Put inside the transaction of the change itself, so an entry exists
+// exactly when the change happened, and an action whose entry cannot be written does not happen. Entries are never edited
+// or deleted, no route does it, and never expire. Student actions and automatic work are not logged, because their own
+// items, the member, ticket and payment, keep those. One exception: deleting an account, the student's own or by the admin,
 // writes member.account_deleted in every org the user had a membership in, because the member then leaves the officers' lists.
-//   Example: Ben approves Ana's application -> ORGLOG#org1 / 2030-01-01T02:00:00.000Z-1a2b3c4d
-//            { action: "member.approved", actorId: "ben", actorName: "Ben Cruz", userId: "ana", targetName: "Ana Reyes" }
+// Example: Ben approves Ana's application. The entry is ORGLOG#org1 / 2030-01-01T02:00:00.000Z-1a2b3c4d with action
+// member.approved, actorId ben, actorName Ben Cruz, userId ana and targetName Ana Reyes.
 
-// member.fee_refund_requested is no longer written (12e: officers do not refund fees); it stays so older entries still read well.
+// member.fee_refund_requested is no longer written, because officers do not refund fees. It stays so older entries still read well.
 export const LOG_ACTIONS = [
   "org.created",
   "org.director_set",
@@ -55,10 +55,10 @@ export const MAX_LOG_TEXT = 200;
 // One edited field: what it held before and after.
 export type LogChange = { field: string; from: LogValue; to: LogValue };
 
-// Who did it. The name is the one they had at that moment (names can change later); the id is what counts.
+// Who did it. The name is the one they had at that moment, because names can change later. The id is what counts.
 export type LogActor = { id: string; name?: string };
 
-// What it was done to. Only the ids that apply; name = the member's name, the event's or role's title, the tier's name.
+// What it was done to. Only the ids that apply. name is the member's name, the event's or role's title, or the tier's name.
 export type LogTarget = { userId?: string; eventId?: string; roleId?: string; tierId?: string; name?: string };
 
 export type LogEntry = {
@@ -68,7 +68,7 @@ export type LogEntry = {
   now: string;
   target?: LogTarget;
   changes?: LogChange[]; // an edit: each changed field, before and after
-  details?: Record<string, LogValue>; // a creation or a one-off action: what it was made with (e.g. a recall's reason)
+  details?: Record<string, LogValue>; // a creation or a one-off action: what it was made with, such as a recall's reason
 };
 
 // A stored value from anything a field may hold. Lists (role permissions) become "a, b"; objects become JSON; undefined
@@ -91,17 +91,17 @@ export const fieldChanges = (before: Record<string, unknown>, after: Record<stri
 export const allFieldChanges = (before: Record<string, unknown>, after: Record<string, unknown>): LogChange[] =>
   fieldChanges(before, { ...Object.fromEntries(Object.keys(before).map((k) => [k, undefined])), ...after });
 
-// A list of named things (an event's tiers) as flat fields "<name>.<field>", so each price can be compared on its own. The id
-// and the name themselves are left out.
-//   Example: [{ tierId: "t1", name: "General", priceCents: 15000 }] -> { "General.priceCents": 15000 }
+// A list of named things, such as an event's tiers, as flat fields named after the thing and the field, so each price can be
+// compared on its own. The id and the name themselves are left out.
+// Example: a tier t1 named General with priceCents 15000 gives the field General.priceCents with 15000.
 export const namedFields = (list: readonly { name: string }[]): Record<string, unknown> =>
   Object.fromEntries(list.flatMap((item) => Object.entries(item).filter(([k]) => k !== "name" && k !== "tierId").map(([k, v]) => [`${item.name}.${k}`, v])));
 
 // An entry id: the time first (text order is time order), then 8 random hex characters (the same format as inbox note ids).
 export const newLogId = (now: string): string => `${now}-${randomUUID().replaceAll("-", "").slice(0, 8)}`;
 
-// What an entry is about, for a later "everything about X" index: the member, the event (a tier belongs to its event), the
-// role, or the org itself. DynamoDB fills a new index from existing items, so storing it now is enough.
+// What an entry is about, for a later index of everything about one thing: the member, the event, which a tier belongs to,
+// the role, or the org itself. DynamoDB fills a new index from existing items, so storing it now is enough.
 export const logSubject = (target: LogTarget | undefined): string => {
   if (target?.userId) return `MEMBER#${target.userId}`;
   if (target?.eventId) return `EVENT#${target.eventId}`;
@@ -152,7 +152,7 @@ export const orgLogsQuery = (p: { orgId: string; limit: number; startKey?: Recor
   ...(p.startKey && { ExclusiveStartKey: p.startKey }),
 });
 
-// ---- Reading ----
+// READING
 
 // The sentence of an entry, made when it is read from what was stored (who, what, to what), so the wording can improve
 // without touching old entries. The stored ids and values are the record; the sentence is only the display.

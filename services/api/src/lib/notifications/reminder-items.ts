@@ -11,10 +11,10 @@ import { eventReminderText } from "./notification-rules";
 // A reminder goes out to a confirmed ticket when its event starts within this many hours.
 export const REMINDER_WINDOW_HOURS = 24;
 
-// The published events that start from now until REMINDER_WINDOW_HOURS later. GSI2 (EVENTS / startsAt) holds the published
+// The published events that start from now until REMINDER_WINDOW_HOURS later. GSI2, EVENTS / startsAt, holds the published
 // events in time order and projects every attribute, so the title and start time come with it. The status filter is a safety
-// net (the index entry is removed when an event is unpublished). A GSI read is eventually consistent: an event published a
-// moment ago may be missed by this hour's sweep and found by the next one.
+// net, because the index entry is removed when an event is unpublished. A GSI read is eventually consistent, so an event
+// published a moment ago may be missed by this hour's sweep and found by the next one.
 export const upcomingEventsQuery = (now: string): QueryCommandInput => ({
   TableName: TABLE,
   IndexName: "GSI2",
@@ -44,11 +44,11 @@ export const ticketsToRemindQuery = (eventId: string, limit: number): QueryComma
 // Positions of the items in the reminder transaction.
 export const REMINDER_ITEM = { ticket: 0, note: 1 } as const;
 
-// One reminder, once: the ticket is marked AND the student gets the note, or neither. The condition re-checks everything the
-// query filtered on, so a ticket that was cancelled, used or already reminded in the meantime (or by an overlapping run) is
-// refused and no second note is written.
-//   0 ticket: reminderSentAt = now
-//   1 note:   "Reminder: X starts Sat 1 Jun, 8:00 AM (Philippine time)."
+// One reminder, once: the ticket is marked AND the student gets the note, or neither. The condition checks again everything
+// the query filtered on, so a ticket that was cancelled, used or already reminded in the meantime, also by an overlapping
+// run, is refused and no second note is written.
+// Item 0, the ticket: reminderSentAt becomes now.
+// Item 1, the note: a reminder that the event starts at its time, shown in Philippine time.
 export const reminderItems = (p: { eventId: string; userId: string; eventTitle?: string; startsAt: string; now: string }): TransactItem[] => [
   {
     Update: {

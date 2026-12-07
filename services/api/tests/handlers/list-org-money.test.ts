@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12k: GET /orgs/{orgId}/money, called as API Gateway would call it. DynamoDB and the permission check are replaced.
+// GET /orgs/{orgId}/money, called as API Gateway would call it. DynamoDB and the permission check are replaced.
 const send = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/core/db", async (importOriginal) => ({

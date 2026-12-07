@@ -51,8 +51,8 @@ export const handler = async (event: ApiEvent) => {
     updatedAt: now,
   };
 
-  // Tier items. taken = confirmed tickets + active holds (used for the "is there room" check);
-  // sold = confirmed tickets only (used for the sold-out flag and reports).
+  // Tier items. taken counts confirmed tickets and active holds, for the check whether there is room.
+  // sold counts confirmed tickets only, for the sold out flag and reports.
   const tierItems = tiers.map((t) => ({
     ...tierKey(eventId, t.tierId),
     ...t,

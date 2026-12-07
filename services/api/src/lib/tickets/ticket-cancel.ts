@@ -8,11 +8,11 @@ type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[numb
 type Item = Record<string, unknown>;
 
 // What cancelling a ticket means for the student's ticket, decided from the ticket and its event.
-//   release = the ticket is an unpaid HOLD: delete it and give its capacity back (always allowed, even after the event started)
-//   cancel  = a confirmed FREE ticket (not checked in): mark it cancelled and give the capacity back
-//   refund  = a confirmed PAID ticket inside its refund window: it becomes refund_pending and its payment is queued for a
-//             full refund (the seat goes back on sale when PayMongo accepts the refund, not now)
-//   refuse  = nothing to do; status/error are the HTTP answer
+// release: the ticket is an unpaid HOLD. Delete it and give its place back. Always allowed, even after the event started.
+// cancel: a confirmed FREE ticket, not checked in. Mark it cancelled and give the place back.
+// refund: a confirmed PAID ticket inside its refund window. It becomes refund_pending and its payment is queued for a full
+// refund. The place goes back on sale when PayMongo accepts the refund, not now.
+// refuse: nothing to do. status and error are the HTTP answer.
 export type CancelPlan =
   | { action: "release" }
   | { action: "cancel" }
@@ -44,7 +44,7 @@ export const planCancel = (ticket: Item | undefined, event: Item | undefined, no
       }
       if ((ticket.pricePaidCents as number) === 0) return { action: "cancel" };
 
-      // A paid ticket: refundableUntil was fixed at purchase from the event's refund policy (missing = "no refunds").
+      // A paid ticket. refundableUntil was fixed at purchase from the event's refund policy, and missing means no refunds.
       const until = ticket.refundableUntil as string | undefined;
       if (until === undefined) return { action: "refuse", status: 409, error: "This ticket is not refundable" };
       if (until < now) return { action: "refuse", status: 409, error: "The refund window for this ticket has ended" };
@@ -62,11 +62,13 @@ export const planCancel = (ticket: Item | undefined, event: Item | undefined, no
 // Positions of the items in the cancel transaction.
 export const CANCEL_ITEM = { ticket: 0, tier: 1, event: 2, note: 3 } as const;
 
-// The cancel transaction for a confirmed FREE ticket (the exact reverse of a free claim). All four or none:
-//   0 ticket: confirmed AND free AND not checked in -> cancelled. The record stays (it still shows in "my tickets"); a re-buy overwrites it.
-//   1 tier:   taken - 1 and sold - 1 (a confirmed ticket was counted in both); the guards refuse to go below zero.
-//   2 event:  ConditionCheck that the event is still published and has not started (nothing is written)
-//   3 note:   the student's "ticket cancelled" note
+// The cancel transaction for a confirmed FREE ticket, the exact reverse of a free claim. All four or none:
+// Item 0, the ticket: confirmed AND free AND not checked in becomes cancelled. The record stays and still shows in my
+// tickets. Buying again overwrites it.
+// Item 1, the tier: taken and sold each go down by 1, because a confirmed ticket was counted in both. The guards refuse to
+// go below zero.
+// Item 2, the event: a ConditionCheck that the event is still published and has not started. Nothing is written.
+// Item 3, the note: the student's ticket cancelled note.
 export const cancelFreeItems = (p: { eventId: string; userId: string; tierId: string; eventTitle?: string; now: string }): TransactItem[] => [
   {
     Update: {

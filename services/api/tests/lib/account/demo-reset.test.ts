@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12j: the demo reset's steps (lib/demo-reset.ts). DynamoDB, Cognito and S3 are replaced by fakes that record each call.
+// The parts of the demo reset in lib/account/demo-reset.ts. DynamoDB, Cognito and S3 are replaced by fakes that record each call.
 const send = vi.hoisted(() => vi.fn());
 const cognitoSend = vi.hoisted(() => vi.fn());
 const s3Send = vi.hoisted(() => vi.fn());

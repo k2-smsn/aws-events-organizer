@@ -1,14 +1,14 @@
-// Reads PayMongo's "checkout_session.payment.paid" webhook (pure, no AWS SDK). The body is written defensively because
-// the exact shape can differ between API versions: the event type and the checkout session are looked for in both
-// places they are documented ({ data: { type, data: session } } and the older { data: { attributes: { type, data } } }).
+// Reads PayMongo's checkout_session.payment.paid webhook. Pure, with no AWS SDK. The body is read defensively, because the
+// exact shape can differ between API versions. The event type and the checkout session are looked for in both places they
+// are documented: data with type and the session in data, and the older data with attributes holding type and data.
 export type PaidEvent = {
-  paymentRef: string; // the reference_number we sent = our paymentId
+  paymentRef: string; // the reference_number sent to PayMongo, which is the paymentId
   checkoutSessionId: string | null;
   // pay_xxx, needed to refund. The real paid event does NOT carry it: the checkout session inside it is a snapshot taken before
   // the payment was recorded on it (payments is empty, paid_at is null). It is read here only if PayMongo ever fills it in;
   // otherwise the refund worker asks PayMongo for it when a refund is due.
   paymongoPaymentId: string | null;
-  amountCents: number | null; // what PayMongo says it took (null = not in the event)
+  amountCents: number | null; // what PayMongo says it took, null when the event does not say
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -58,8 +58,9 @@ export const parsePaidEvent = (body: unknown): PaidEvent | null => {
   };
 };
 
-// A refund update from PayMongo. The event NAME is not checked (the docs disagree on it: payment.refund.updated,
-// refund.succeeded, ...): any event whose resource is a refund counts. It names the payment by PayMongo's pay_ id.
+// A refund update from PayMongo. The event NAME is not checked, because the docs disagree on it, such as
+// payment.refund.updated or refund.succeeded. Any event whose resource is a refund counts. It names the payment by
+// PayMongo's pay_ id.
 export type RefundEvent = { paymongoPaymentId: string; refundId: string | null; status: string };
 
 export const parseRefundEvent = (body: unknown): RefundEvent | null => {
@@ -71,8 +72,8 @@ export const parseRefundEvent = (body: unknown): RefundEvent | null => {
   return paymongoPaymentId && status ? { paymongoPaymentId, refundId: text(resource.id), status } : null;
 };
 
-// A privacy-safe outline of a body we did not understand, for the log: only key names and value TYPES, never values
-// (no names, e-mails or card data). Example: {data:{type:string,attributes:{type:string,data:{id:string}}}}
+// A privacy safe outline of a body that was not understood, for the log: only key names and value TYPES, never values, so
+// no names, emails or card data. Example: data, type string, attributes with type string and data with id string.
 export const describeShape = (value: unknown, depth = 0): string => {
   if (Array.isArray(value)) return value.length === 0 ? "[]" : `[${depth >= 7 ? "..." : describeShape(value[0], depth + 1)}]`;
   if (isObject(value)) {

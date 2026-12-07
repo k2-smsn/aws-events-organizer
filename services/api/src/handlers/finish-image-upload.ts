@@ -20,14 +20,14 @@ import { mediaUrl } from "../lib/images/media-url";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { deleteQuietly, isMissingObject, MEDIA_BUCKET, s3 } from "../lib/core/s3";
 
-// Step 3 of an image upload: checks the posted file and makes it the image.
-// POST /orgs/{orgId}/logo and POST /orgs/{orgId}/events/{eventId}/cover  {uploadId}
-//   0. read the item: it must exist (an event: of this org, and not recalled)
-//   1. read incoming/<id> (it must exist and carry this target's tag)
-//   2. check it by content: PNG, JPEG or WebP, the declared type, size and pixel limits (a bad file is deleted, 400)
-//   3. copy it to media/<id> with a long cache header, then delete incoming/<id>
-//   4. set the item's image key with a conditional write (409 if someone changed the image in between: the copy is removed)
-//   5. delete the previous image, now that the new one is saved
+// The last part of an image upload: checks the posted file and makes it the image.
+// POST /orgs/{orgId}/logo and POST /orgs/{orgId}/events/{eventId}/cover with an uploadId. In order:
+// Read the item. It must exist, and an event must belong to this org and not be recalled.
+// Read incoming/<id>. It must exist and carry this target's tag.
+// Check it by content: PNG, JPEG or WebP, the declared type, and the size and pixel limits. A bad file is deleted, 400.
+// Copy it to media/<id> with a long cache header, then delete incoming/<id>.
+// Set the item's image key with a conditional write. If someone changed the image in between, 409 and the copy is removed.
+// Delete the previous image, now that the new one is saved.
 const NOT_FOUND = { error: "Upload not found: it was never posted, already finished, or expired" };
 
 export const handler = async (event: ApiEvent) => {
@@ -59,7 +59,7 @@ export const handler = async (event: ApiEvent) => {
     if (isMissingObject(err)) return json(404, NOT_FOUND);
     throw err;
   }
-  // An upload made for another target is treated as not found (and left alone: it is not ours to delete).
+  // An upload made for another target is treated as not found and left alone, because it belongs to another request.
   if (upload.Metadata?.target !== target.tag) return json(404, NOT_FOUND);
 
   const bytes = (await upload.Body?.transformToByteArray()) ?? new Uint8Array();

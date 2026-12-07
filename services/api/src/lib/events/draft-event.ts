@@ -54,9 +54,9 @@ export const loadDraftEvent = async (orgId: string, eventId: string): Promise<Dr
   };
 };
 
-// The event-item half of every tier change: store the new tierSummary copy (and the visibility, when it changes)
-// and bump updatedAt. The condition is the optimistic lock: it fails if the event stopped being a draft or
-// anything changed it (PATCH, publish, another tier change) since we read it, which cancels the whole transaction.
+// The event item half of every tier change: store the new tierSummary copy, and the visibility when it changes, and move
+// updatedAt. The condition is the optimistic lock. It fails if the event stopped being a draft or anything changed it since
+// the read, an edit, a publish or another tier change, and that cancels the whole transaction.
 export const eventTierUpdate = (
   draft: DraftEvent,
   tiers: TierSummaryItem[],

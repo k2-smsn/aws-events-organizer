@@ -54,7 +54,7 @@ export const handler = async (event: ApiEvent) => {
     } catch (err) {
       if (!isTransactionCanceled(err)) throw err;
       if (cancellationCodes(err).includes("ConditionalCheckFailed")) {
-        // The event changed between our read and the write (another recall, an unpublish, the start time passed): say what it is now.
+        // The event changed between the read and the write, by another recall, an unpublish or the start time passing. Say what it is now.
         const again = recallBlocker(await read(), orgId, now);
         if (again) return json(again.status, { error: again.error });
         return json(409, { error: "The event changed while you were recalling it. Reload it and try again." });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { moneyItems, moneyLinesQuery, toMoneyLine, toTotals } from "../../../src/lib/payments/money-ledger";
 
-// Step 12k: the org's money ledger. A line and a totals change per payment moving; the read side's shapes.
+// The org's money ledger. A line and a change of the totals per payment moving, and the shapes of the read side.
 const NOW = "2030-01-01T00:10:00.000Z";
 const ticket = { paymentId: "p1", orgId: "o1", userId: "u1", eventId: "e1", amountCents: 15000 };
 const fee = { paymentId: "p2", orgId: "o1", userId: "u1", purpose: "membership", amountCents: 25000 };

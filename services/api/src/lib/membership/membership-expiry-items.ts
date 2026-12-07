@@ -5,13 +5,13 @@ import { memberKey, MEMBER_PREFIX, orgMetaKey, orgPk, TERM_ENDS_PK } from "../co
 import { noteItem } from "../notifications/notification-items";
 import { membershipEndedText } from "../notifications/notification-rules";
 
-// The hourly "membership ended" sweeper's DynamoDB expressions (12a). Every attribute name is an alias (tests/expressions.test.ts
-// checks this).
+// The DynamoDB expressions of the hourly membership ended sweeper. Every attribute name is an alias, and
+// tests/lib/expressions.test.ts checks this.
 
-// The orgs whose term has ended and whose notes are not done yet: GSI3 TERMENDS / term end <= now (termEndGsi3, set by
-// update-org). Usually empty. GSI3 projects every attribute, so the org's name, fee and termId come with it. A GSI read is
-// eventually consistent: an org whose date was changed a moment ago may still show its old date here, so every write below
-// re-checks the org.
+// The orgs whose term has ended and whose notes are not done yet: GSI3 TERMENDS / term end up to now, see termEndGsi3, set
+// by update-org. Usually empty. GSI3 projects every attribute, so the org's name, fee and termId come with it. A GSI read is
+// eventually consistent, so an org whose date was changed a moment ago may still show its old date here. That is why every
+// write below checks the org again.
 export const endedTermsQuery = (now: string): QueryCommandInput => ({
   TableName: TABLE,
   IndexName: "GSI3",
@@ -52,12 +52,13 @@ const termEndedCondition = (p: { termId: string; now: string }) => ({
 // Positions of the items in the expiry transaction of one member.
 export const EXPIRY_ITEM = { member: 0, org: 1, note: 2 } as const;
 
-// One note per member and term: the member is marked AND gets the note, or neither. The conditions re-check what the queries
-// read, so a member who was refunded, removed or already told (by an overlapping run) is refused, and so is every member of an
-// org whose term was moved to a later date in the meantime.
-//   0 member: expiryNotedTermId = the term, only if they still count as having ended with it (memberWhoEnded) and were not told
-//   1 org:    ConditionCheck: still this term, and it has ended
-//   2 note:   "Your membership in X has ended. ..."
+// One note per member and term: the member is marked AND gets the note, or neither. The conditions check again what the
+// queries read, so a member who was refunded, removed or already told by an overlapping run is refused, and so is every
+// member of an org whose term was moved to a later date in the meantime.
+// Item 0, the member: expiryNotedTermId becomes the term, only if they still count as having ended with it, see
+// memberWhoEnded, and were not told yet.
+// Item 1, the org: a ConditionCheck that it still runs this term and that the term has ended.
+// Item 2, the note: the membership in the org has ended.
 export const expiryNoteItems = (p: { orgId: string; userId: string; termId: string; paidOnly: boolean; orgName?: string; now: string }): TransactItem[] => {
   const org = termEndedCondition(p);
   const who = memberWhoEnded(p.paidOnly);

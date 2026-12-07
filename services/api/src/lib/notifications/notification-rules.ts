@@ -1,5 +1,5 @@
-// The inbox notes of Step 10: their wording, the body of "mark as read", and the row the API returns.
-// No AWS imports on purpose: a handler can use this without pulling the SDK into its bundle.
+// The inbox notes: their wording, the body of mark as read, and the row the API returns.
+// No AWS imports on purpose, so a handler can use this without pulling the SDK into its bundle.
 import type { RefundReason } from "../payments/payment-rules";
 
 // A note deletes itself (DynamoDB TTL) this many days after it was written.
@@ -8,7 +8,7 @@ export const NOTIFICATION_TTL_DAYS = 90;
 // "Mark all as read" touches the newest notes only, as many as the web app's bell shows at most.
 export const NOTIFICATION_WINDOW = 50;
 
-// 10a: ticket_confirmed. 10b: the ticket notes. 10d: the membership decision and the event reminder.
+// Every kind of note: tickets, refunds, recalls, membership decisions and endings, fee refunds and event reminders.
 export type NotificationKind =
   | "ticket_confirmed"
   | "ticket_cancelled"
@@ -47,8 +47,8 @@ export const ticketCancelledText = (eventTitle: string | undefined, refundCents?
   body: `You cancelled your ticket for ${theEvent(eventTitle)}.${refundCents === undefined ? "" : ` Your refund of ${formatPhp(refundCents)} is on its way.`}`,
 });
 
-// "Sent", not "done": PayMongo has ACCEPTED the refund, but the money can take days to reach the student, and PayMongo can
-// still report a failure later (a person then looks at it; the student is not told again).
+// Sent, not done. PayMongo has ACCEPTED the refund, but the money can take days to reach the student, and PayMongo can still
+// report a failure later. A person then looks at it, and the student is not told again.
 export const refundSentText = (eventTitle: string | undefined, amountCents: number): NotificationText => ({
   kind: "refund_sent",
   title: "Refund sent",
@@ -110,8 +110,8 @@ export const eventReminderText = (eventTitle: string | undefined, startsAt: stri
   body: `Reminder: ${eventTitle || "your event"} starts ${formatManila(startsAt)} (Philippine time).`,
 });
 
-// The hourly sweeper's note when the org's membership term has ended (12a), for everyone who was a member at that point: every
-// approved member of a free term, the members who paid for a term with a fee. The next term may be free or paid, so the
+// The hourly sweeper's note when the org's membership term has ended, for everyone who was a member at that point: every
+// approved member of a free term, and the members who paid for a term with a fee. The next term may be free or paid, so the
 // wording does not say which. The org name comes with the sweeper's read.
 export const membershipEndedText = (orgName: string | undefined): NotificationText => ({
   kind: "membership_ended",
@@ -119,16 +119,16 @@ export const membershipEndedText = (orgName: string | undefined): NotificationTe
   body: `Your membership in ${orgName || "the org"} has ended. Check the org's page when the next term opens.`,
 });
 
-// An officer removed the student from the org (12c). No reason is given; the student may apply again. Removed inside the
-// refund window of their fee (12e), the note also says the fee is coming back.
+// An officer removed the student from the org. No reason is given, and the student may apply again. When the removal falls
+// inside the refund window of their fee, the note also says the fee is coming back.
 export const membershipRemovedText = (orgName: string | undefined, refundCents?: number): NotificationText => ({
   kind: "membership_removed",
   title: "Membership removed",
   body: `You were removed from ${orgName || "the org"}.${refundCents === undefined ? "" : ` Your membership fee of ${formatPhp(refundCents)} will be refunded.`}`,
 });
 
-// PayMongo accepted the refund of a membership fee (12e: the student's own refund, or a removal inside the window). "Sent", as
-// for a ticket (refundSentText).
+// PayMongo accepted the refund of a membership fee, from the student's own refund or a removal inside the window. Sent, as
+// for a ticket, see refundSentText.
 export const feeRefundSentText = (orgName: string | undefined, amountCents: number): NotificationText => ({
   kind: "fee_refund_sent",
   title: "Fee refund sent",
@@ -144,7 +144,7 @@ export const isNotificationId = (value: unknown): value is string => typeof valu
 
 export type MarkReadTarget = { id: string } | { all: true };
 
-// Body of POST /me/notifications/read: exactly one of { id } or { all: true }.
+// Body of POST /me/notifications/read: exactly one of an id or all set to true.
 export const parseMarkReadBody = (body: string | undefined): { ok: true; target: MarkReadTarget } | { ok: false; error: string } => {
   let value: unknown;
   try {

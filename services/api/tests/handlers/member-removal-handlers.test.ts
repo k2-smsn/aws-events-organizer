@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12c: removing a member, applying again afterwards, and the officers' list of removed members, called as API Gateway
-// would call them. DynamoDB, the permission check, the best-effort org name and the refund queue are replaced.
+// Removing a member, applying again afterwards, and the officers' list of removed members, called as API Gateway would
+// call them. DynamoDB, the permission check, the best effort org name and the refund queue are replaced.
 const send = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());
 const getOrgAccess = vi.hoisted(() => vi.fn());

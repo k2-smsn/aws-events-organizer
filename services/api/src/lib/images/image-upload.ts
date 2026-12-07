@@ -5,14 +5,14 @@ import type { ImageRules } from "./image-check";
 import { eventMetaKey, orgMetaKey } from "../core/keys";
 import type { Permission } from "../orgs/permissions";
 
-// Image uploads (Step 11): one image per thing (an org logo, an event cover), in a private media bucket served by its own CloudFront distribution.
-// The flow for Ana, Director of Chess Club, replacing the club logo:
-//   1. POST .../logo/upload-url {contentType: "image/png"} -> a signed form for incoming/<id>, valid 5 minutes
-//   2. Ana's browser posts the file straight to S3 (it never passes through our API)
-//   3. POST .../logo {uploadId: <id>} -> the file is checked, copied to media/<id>, incoming/<id> is deleted, and the org
-//      item's logoKey is set with a conditional write (only if it still holds the key read in this request), in one
-//      transaction with the org's activity log entry (Step 12b, imageLogItem)
-//   4. the previous logo file is deleted, after the new one is saved
+// Image uploads: one image per thing, an org logo or an event cover, in a private media bucket served by its own CloudFront
+// distribution. The flow for Ana, Director of Chess Club, replacing the club logo:
+// First POST /orgs/{orgId}/logo/upload-url with contentType image/png gives a signed form for incoming/<id>, valid 5 minutes.
+// Ana's browser posts the file straight to S3. It never passes through the API.
+// POST /orgs/{orgId}/logo with the uploadId checks the file, copies it to media/<id> and deletes incoming/<id>. The org item's logoKey
+// is set with a conditional write, only if it still holds the key read in this request, in one transaction with the org's
+// activity log entry, see imageLogItem.
+// Then the previous logo file is deleted, after the new one is saved.
 // S3 keys are not DynamoDB keys, so they live here rather than in keys.ts.
 
 export const UPLOAD_EXPIRES_SECONDS = 300;
@@ -26,7 +26,7 @@ export const COVER_RULES: ImageRules = { maxBytes: 2 * 1024 * 1024, minSide: 200
 export const incomingKey = (uploadId: string) => `incoming/${uploadId}`;
 export const mediaKey = (uploadId: string) => `media/${uploadId}`;
 
-// An upload id is a UUID we made in step 1; anything else is refused before S3 is asked.
+// An upload id is a UUID made when the form was handed out. Anything else is refused before S3 is asked.
 export const isUploadId = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
@@ -52,7 +52,7 @@ const COVER_ROUTES = new Set([
   "DELETE /orgs/{orgId}/events/{eventId}/cover",
 ]);
 
-// The target of a request, from API Gateway's routeKey and path parameters (null = not an image route of ours).
+// The target of a request, from API Gateway's routeKey and path parameters. null means it is not an image route.
 export const imageTargetOf = (routeKey: string | undefined, params: Record<string, string | undefined> | undefined): ImageTarget | null => {
   const orgId = params?.orgId;
   if (!orgId || !routeKey) return null;
@@ -87,12 +87,12 @@ export const imageTargetOf = (routeKey: string | undefined, params: Record<strin
 export const targetIds = (target: ImageTarget): Record<string, string> =>
   target.eventId === undefined ? { orgId: target.orgId } : { orgId: target.orgId, eventId: target.eventId };
 
-// Why this item's image may not be changed (null = it may). setting = a new image (upload-url, finish); removing is
-// always allowed on an existing item, because taking an image down never hurts anyone.
-//   missing item                   -> 404
-//   an event of ANOTHER org        -> 404 (or a manager of one org could change another org's covers)
-//   a recalled event, a new image  -> 409 (the event is kept as a record)
-// A recall landing between this check and the write would still let one cover through: harmless, so not guarded.
+// Why this item's image may not be changed, or null when it may. setting means a new image, in upload-url and finish.
+// Removing is always allowed on an existing item, because taking an image down never hurts anyone.
+// A missing item gives 404.
+// An event of ANOTHER org gives 404, or a manager of one org could change another org's covers.
+// A recalled event asking for a new image gives 409, because the event is kept as a record.
+// A recall landing between this check and the write would still let one cover through. Harmless, so not guarded.
 export const imageRefusal = (
   target: ImageTarget,
   item: Record<string, unknown> | undefined,
@@ -105,8 +105,8 @@ export const imageRefusal = (
   return null;
 };
 
-// Points the item at a new image, only if its image is still the one this request read (null = it had none). If two
-// officers finish uploads at the same moment, one write fails instead of both "winning" and a file being lost track of.
+// Points the item at a new image, only if its image is still the one this request read, or null when it had none. If two
+// officers finish uploads at the same moment, one write fails instead of both winning and a file being lost track of.
 export const setImageUpdate = (target: ImageTarget, newKey: string, previousKey: string | null, now: string): UpdateInput => ({
   TableName: TABLE,
   Key: target.key,
@@ -126,8 +126,8 @@ export const removeImageUpdate = (target: ImageTarget, currentKey: string, now: 
   ExpressionAttributeValues: { ":old": currentKey, ":now": now },
 });
 
-// The activity log entry of an image change (12b): who set or removed the org logo or an event cover. item = the org or event
-// as read before the change (its name or title names the entry).
+// The activity log entry of an image change: who set or removed the org logo or an event cover. item is the org or event
+// as read before the change, and its name or title names the entry.
 export const imageLogItem = (p: { target: ImageTarget; item: Record<string, unknown> | undefined; actor: LogActor; now: string; set: boolean }): TransactItem => {
   const name = (p.target.eventId === undefined ? p.item?.name : p.item?.title) as string | undefined;
   const logo = p.target.eventId === undefined;

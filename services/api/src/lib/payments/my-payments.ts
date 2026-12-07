@@ -6,9 +6,9 @@ import { purposeOf, type PaymentPurpose } from "./payment-rules";
 
 type Item = Record<string, unknown>;
 
-// A student's payment history (12e): GET /me/payments lists every payment whose money arrived, tickets and membership fees,
-// newest first, from the GSI3 partition MYPAY#userId (keys.ts myPaymentGsi3). A checkout that was opened but never paid is not
-// in it; payments from before 12e are not either.
+// A student's payment history: GET /me/payments lists every payment whose money arrived, tickets and membership fees, newest
+// first, from the GSI3 partition MYPAY#userId, see myPaymentGsi3 in keys.ts. A checkout that was opened but never paid is
+// not in it, and neither are payments made before this history existed.
 
 // One page of the caller's payments, newest first. A cursor holds the table key plus the GSI3 key.
 export const MY_PAYMENTS_CURSOR = ["PK", "SK", "GSI3PK", "GSI3SK"];
@@ -42,7 +42,7 @@ export type PaymentRow = {
   orgId: string | null;
   eventId: string | null;
   title: string | null; // the event's title (a ticket) or the org's name (a fee); null when it could not be read
-  refundableUntil: string | null; // a fee's refund window (null: a ticket, or a fee from before 12e)
+  refundableUntil: string | null; // a fee's refund window, null for a ticket or an older fee without one
   canRefund: boolean; // a fee the student can take back now (POST /orgs/{orgId}/membership/refund)
 };
 

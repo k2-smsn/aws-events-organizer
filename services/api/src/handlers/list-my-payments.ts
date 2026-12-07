@@ -7,9 +7,9 @@ import { json } from "../lib/core/http";
 import { isOwnCursor, MY_PAYMENTS_CURSOR, myPaymentsQuery, toPaymentRow } from "../lib/payments/my-payments";
 import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
-// GET /me/payments (12e): the caller's own payments, tickets and membership fees, newest first, with their state (paid, refund
-// pending, refunded) and, for a fee still inside its 28-day window, canRefund. ?limit (1-50, default 20) and ?cursor (the
-// nextCursor of the previous page) page through the list. Each row names its event or org (read in one batch per page).
+// GET /me/payments: the caller's own payments, tickets and membership fees, newest first, with their state, paid, refund
+// pending or refunded, and canRefund for a fee still inside its 28 day window. limit, 1 to 50 with 20 as the default, and
+// cursor, the nextCursor of the previous page, page through the list. Each row names its event or org, read in one batch per page.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const parsed = parseListQuery(event.queryStringParameters, MY_PAYMENTS_CURSOR);

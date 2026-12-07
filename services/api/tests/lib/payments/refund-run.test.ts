@@ -70,7 +70,7 @@ describe("processRefund", () => {
     expect(create).toHaveBeenCalledWith("sk_test_x", { paymongoPaymentId: "pay_1", amountCents: 15000, note: "ticket refund (student_cancel)" });
     expect(kindsSeen()).toEqual(["GetCommand", "UpdateCommand", "TransactWriteCommand"]);
     const items = send.mock.calls[2]![0].input.TransactItems;
-    expect(items).toHaveLength(4); // payment + ticket + tier + the student's note
+    expect(items).toHaveLength(4); // payment, ticket, tier and the student's note
     expect(items[0].Update.ExpressionAttributeValues).toMatchObject({ ":refundId": "ref_1", ":refundStatus": "pending" });
     expect(items[3].Put.Item).toMatchObject({ PK: "USER#u1", kind: "refund_sent", body: "Your refund of PHP 150.00 for Gala was sent. It can take a few days to show in your account.", eventId: "e1" });
     expect(readEventTitle).toHaveBeenCalledWith("e1");
@@ -94,10 +94,10 @@ describe("processRefund", () => {
     create.mockResolvedValueOnce({ refundId: "ref_1", status: "succeeded" });
     expect(await run()).toBe("refunded");
     const items = send.mock.calls[2]![0].input.TransactItems;
-    expect(items).toHaveLength(5); // payment, member, note + the org's ledger line and totals (12k)
+    expect(items).toHaveLength(5); // payment, member, note, then the org's ledger line and totals
     expect(items[3].Put.Item).toMatchObject({ PK: "ORGMONEY#o1", flow: "out", amountCents: 15000, purpose: "membership", reason: "membership_refund", userName: "Dan Santos" });
     expect(items[1].Update.Key).toEqual({ PK: "ORG#o1", SK: "MEMBER#u1" });
-    // 12e: the student's note names the org (read best effort) and the amount
+    // The student's note names the org, read best effort, and the amount
     expect(items[2].Put.Item).toMatchObject({ kind: "fee_refund_sent", body: expect.stringContaining("PHP 150.00 for Chess Club") });
     expect(readOrgName).toHaveBeenCalledWith("o1");
     expect(create).toHaveBeenCalledWith("sk", { paymongoPaymentId: "pay_1", amountCents: 15000, note: "membership fee refund (membership_refund)" });
@@ -182,7 +182,7 @@ describe("processRefund", () => {
     expect(failed.ExpressionAttributeValues).toMatchObject({ ":failed": "refund_failed", ":reason": expect.stringContaining("No such checkout session") });
   });
 
-  // ---- 12k: the org's money ledger ----
+  // THE ORG'S MONEY LEDGER
 
   it("12k: a refunded SALE is counted out in the org's ledger, in the same transaction, with the cause", async () => {
     queue("GetCommand", { ok: { Item: { ...sale, orgId: "o1" } } });
@@ -248,7 +248,7 @@ describe("processRefund", () => {
     expect(kindsSeen()).toEqual(["GetCommand", "UpdateCommand", "UpdateCommand"]);
   });
 
-  // ---- 12h: never twice, and never stuck ----
+  // NEVER TWICE, AND NEVER STUCK
 
   it("PayMongo already has an accepted refund (an earlier try's answer was lost): it is recorded, no second refund is made", async () => {
     queue("GetCommand", { ok: { Item: { ...sale, status: "refunding", refundClaimedAt: "2030-01-01T00:00:00.000Z", refundAttempts: 1 } } });

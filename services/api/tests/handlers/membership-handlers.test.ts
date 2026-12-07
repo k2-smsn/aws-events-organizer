@@ -163,7 +163,7 @@ describe("update-org: the fee and the term end", () => {
     expect(JSON.parse(res.body).error).toContain("cannot change while a term is running");
     expect(send).toHaveBeenCalledTimes(1);
     send.mockResolvedValueOnce(org({ termId: "t2", membershipExpiresAt: FUTURE }));
-    expect((await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 25000 })).statusCode).toBe(409); // free -> paid mid-term
+    expect((await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 25000 })).statusCode).toBe(409); // from free to paid in the middle of a term
     send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: FUTURE })).mockResolvedValueOnce({});
     expect((await call(updateOrg, { orgId: "o1" }, { membershipFeeCents: 25000, description: "x" })).statusCode).toBe(200);
     send.mockResolvedValueOnce(org({ membershipFeeCents: 25000, termId: "t2", membershipExpiresAt: "2020-01-01T00:00:00.000Z" })).mockResolvedValueOnce({});

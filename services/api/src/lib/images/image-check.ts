@@ -1,10 +1,10 @@
-// Checks an uploaded file by its CONTENT, never by its name or the Content-Type the browser claimed: the first bytes
-// ("magic numbers") say what the file really is, and the header says its size in pixels. Nothing is decoded, so a huge
-// or broken image cannot make the Lambda run out of memory.
-//   PNG:  89 50 4E 47 0D 0A 1A 0A, then the IHDR chunk: width and height as 4-byte big-endian numbers at bytes 16 and 20
-//   JPEG: FF D8 FF, then markers; the first "start of frame" marker (SOF) holds height and width (2 bytes each)
-//   WebP: "RIFF" <size> "WEBP", then a VP8 (lossy), VP8L (lossless) or VP8X (extended) chunk that holds the size
-// Example: a 512 x 512 PNG logo -> { type: "image/png", width: 512, height: 512 }.
+// Checks an uploaded file by its CONTENT, never by its name or the Content-Type the browser claimed. The first bytes, the
+// magic numbers, say what the file really is, and the header says its size in pixels. Nothing is decoded, so a huge or
+// broken image cannot make the Lambda run out of memory.
+// PNG: 89 50 4E 47 0D 0A 1A 0A, then the IHDR chunk, with width and height as 4 byte big endian numbers at bytes 16 and 20.
+// JPEG: FF D8 FF, then markers. The first start of frame marker, SOF, holds height and width, 2 bytes each.
+// WebP: RIFF, a size, WEBP, then a VP8 lossy, VP8L lossless or VP8X extended chunk that holds the size.
+// Example: a 512 by 512 PNG logo gives type image/png, width 512 and height 512.
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
@@ -39,7 +39,7 @@ const jpeg = (b: Uint8Array): ImageInfo | null => {
     const marker = b[i];
     i++;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue; // markers without a length
-    if (marker === 0xd9 || marker === 0xda) return null; // end of image / start of scan before any frame
+    if (marker === 0xd9 || marker === 0xda) return null; // end of image or start of scan before any frame
     if (i + 1 >= b.length) return null;
     const length = u16be(b, i); // counts its own 2 bytes
     if (length < 2) return null;

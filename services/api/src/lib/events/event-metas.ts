@@ -24,7 +24,7 @@ export const eventMetasInput = (eventIds: string[]): BatchGetCommandInput => ({
   },
 });
 
-// eventId -> event item. An unprocessed key (rare) simply leaves that event out; its rows then show null event fields.
+// Event items by eventId. An unprocessed key, which is rare, simply leaves that event out, and its rows show null event fields.
 export const loadEventMetas = async (eventIds: string[]): Promise<Map<string, Item>> => {
   const unique = [...new Set(eventIds)];
   const metas = new Map<string, Item>();

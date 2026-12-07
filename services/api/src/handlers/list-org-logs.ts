@@ -10,10 +10,10 @@ import { encodeCursor, parseListQuery } from "../lib/core/paging";
 // A cursor holds the table key of the last entry read.
 const CURSOR_ATTRS = ["PK", "SK"];
 
-// GET /orgs/{orgId}/logs: the org's activity log (12b), newest first: who did what, with each edited field before and after.
-// Needs logs.view in THIS org (the Director has it). The global admin gets no shortcut: the admin runs the system, not the orgs,
-// so an admin who holds no such role in this org is refused like anyone else (the admin's own actions are still logged).
-// ?limit (1-50, default 20) and ?cursor (the nextCursor of the previous page) page through it.
+// GET /orgs/{orgId}/logs: the org's activity log, newest first: who did what, with each edited field before and after.
+// Needs logs.view in THIS org, which the Director has. The global admin gets no shortcut, because the admin runs the system,
+// not the orgs. An admin with no such role in this org is refused like anyone else. The admin's own actions are still logged.
+// limit, 1 to 50 with 20 as the default, and cursor, the nextCursor of the previous page, page through it.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;

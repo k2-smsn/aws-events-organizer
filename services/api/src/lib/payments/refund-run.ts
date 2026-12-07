@@ -11,11 +11,11 @@ import { syncSoldOut } from "../events/sold-out";
 import { readUserName } from "../account/user-name";
 
 // What one run of the worker did with one payment.
-//   refunded = PayMongo accepted the refund (or already had one) and our records now say so
-//   failed   = PayMongo reports the refund failed, does not know the payment, or the last try failed: a person must look
-//              (status refund_failed)
-//   retry    = this try failed; the payment stays claimed and the sweeper queues it again later (12h)
-//   skipped  = nothing to do (already refunded, not waiting for a refund, another worker is on it, or it vanished)
+// refunded: PayMongo accepted the refund, or already had one, and the records now say so.
+// failed: PayMongo reports the refund failed, does not know the payment, or the last try failed. A person must look, and the
+// status is refund_failed.
+// retry: this try failed. The payment stays claimed and the sweeper queues it again later.
+// skipped: nothing to do, because it is already refunded, not waiting for a refund, another worker is on it, or it vanished.
 export type RefundOutcome = "refunded" | "failed" | "retry" | "skipped";
 
 type Item = Record<string, unknown>;
@@ -24,8 +24,8 @@ type Item = Record<string, unknown>;
 export type RefundCalls = { create: typeof createRefund; lookup: typeof fetchSessionPaymentId; list: typeof listRefunds };
 const PAYMONGO: RefundCalls = { create: createRefund, lookup: fetchSessionPaymentId, list: listRefunds };
 
-// The transaction that records a refund on our side, by what the payment was for (see refund-items.ts for each).
-// `name` is what the student's note names: the event's title for a sale, the org's name for a membership fee (best effort).
+// The transaction that records a refund in the records, by what the payment was for, see refund-items.ts for each.
+// `name` is what the student's note names: the event's title for a sale, the org's name for a membership fee, best effort.
 const finalizeItems = (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string, name: string | undefined): TransactItem[] => {
   const base = { paymentId: payment.paymentId as string, ...refund, now };
   switch (kindOf(payment)) {
@@ -68,11 +68,11 @@ const sendFinalize = async (items: TransactItem[]): Promise<void> => {
   }
 };
 
-// Records the refund on our side: the payment is refunded and whatever it paid for is given back in the same transaction (the
-// seat of a sale goes back on sale, a paid membership ends). If that is not in the state we expect (it should always be), the
-// payment is still marked refunded on its own: the money HAS been returned, and our records must say so; the mismatch is
-// logged for a person. Either way the org's ledger counts the money out (12k), in the same transaction (appended last, so the
-// positions in FINALIZE_ITEM stay).
+// Records the refund: the payment is refunded and whatever it paid for is given back in the same transaction. The place of
+// a sale goes back on sale, and a paid membership ends. If that is not in the expected state, which should never happen, the
+// payment is still marked refunded on its own, because the money HAS been returned and the records must say so. The
+// mismatch is logged for a person. Either way the org's ledger counts the money out in the same transaction, appended last
+// so the positions in FINALIZE_ITEM stay.
 const finalize = async (payment: Item, refund: { refundId: string | null; refundStatus: string }, now: string): Promise<void> => {
   const paymentId = payment.paymentId as string;
   // A sale and a membership fee also give the student a "refund sent" note, which names the event or the org (read best effort).
@@ -150,12 +150,12 @@ const refundOnce = async (secretKey: string, paymongoPaymentId: string, payment:
 };
 
 // Refunds ONE payment in full. Safe to run again for the same payment any number of times:
-//   - the payment is first CLAIMED (needs_refund -> refunding, conditional), so two workers cannot both call PayMongo
-//   - a refund PayMongo already has for the payment is recorded, never made twice (refundOnce)
-//   - recording the result is one conditional transaction
-// A try that fails leaves its reason on the payment, which stays claimed: the sweeper queues it again after RETRY_CLAIM_MS.
+// The payment is first CLAIMED, needs_refund to refunding with a condition, so two workers cannot both call PayMongo.
+// A refund PayMongo already has for the payment is recorded, never made twice, see refundOnce.
+// Recording the result is one conditional transaction.
+// A try that fails leaves its reason on the payment, which stays claimed, and the sweeper queues it again after RETRY_CLAIM_MS.
 // The try numbered MAX_REFUND_ATTEMPTS, or any try for a payment PayMongo does not know, marks it refund_failed instead.
-// Only a failure to even record that is thrown (the queue then retries the message).
+// Only a failure to even record that is thrown, and the queue then retries the message.
 export const processRefund = async (paymentId: string, secretKey: string, now: string, calls: RefundCalls = PAYMONGO): Promise<RefundOutcome> => {
   const payment = (await ddb.send(new GetCommand({ TableName: TABLE, Key: paymentKey(paymentId), ConsistentRead: true }))).Item;
   if (!payment || (payment.status !== "needs_refund" && payment.status !== "refunding")) return "skipped";
@@ -165,7 +165,7 @@ export const processRefund = async (paymentId: string, secretKey: string, now: s
     await ddb.send(new UpdateCommand(claimUpdate({ paymentId, now, staleBefore })));
   } catch (err) {
     if (!isConditionFailed(err)) throw err;
-    return "skipped"; // another worker is on it (if it dies, the sweeper finds the claim later), or it was settled meanwhile
+    return "skipped"; // another worker is on it, and if it dies the sweeper finds the claim, or it was settled meanwhile
   }
   const attempt = Number(payment.refundAttempts ?? 0) + 1;
   if (attempt > MAX_REFUND_ATTEMPTS) {

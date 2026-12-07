@@ -10,7 +10,7 @@ import type { TierSummaryItem } from "./tier-rules";
 
 // Shared pieces of the event list and view handlers (list-events, list-org-events, get-event).
 
-// Bounds for "events from now on" / "past events" range queries on GSI1 (ISO strings sort as text).
+// Bounds for the range queries of upcoming and past events on GSI1. ISO strings sort as text.
 export const FAR_PAST = "0000-01-01T00:00:00.000Z";
 export const FAR_FUTURE = "9999-12-31T23:59:59.999Z";
 
@@ -51,9 +51,9 @@ export type PageOptions = {
   keep: (item: Item) => boolean;
 };
 
-// Reads one page of events from an index. Hidden events are dropped after the read, so a read page can
-// shrink; we keep reading (asking only for the missing number of items, so we never read past the page)
-// until the page is full, the index ends, or MAX_ROUNDS is spent. nextKey is where the next page starts.
+// Reads one page of events from an index. Hidden events are dropped after the read, so a read page can shrink. Reading goes
+// on, asking only for the missing number of items so it never reads past the page, until the page is full, the index ends,
+// or MAX_ROUNDS is spent. nextKey is where the next page starts.
 export const collectEvents = async (opts: PageOptions): Promise<{ items: Item[]; nextKey?: Record<string, unknown> }> => {
   const items: Item[] = [];
   let key: Record<string, unknown> | undefined = opts.startKey;
@@ -76,7 +76,7 @@ export const collectEvents = async (opts: PageOptions): Promise<{ items: Item[];
   return { items, nextKey: key };
 };
 
-// A cursor that DynamoDB refuses (e.g. it points into another partition) is the client's mistake: 400, not 500.
+// A cursor that DynamoDB refuses, for example one that points into another partition, is the client's mistake: 400, not 500.
 export const isBadCursor = (err: unknown): boolean => (err as { name?: string })?.name === "ValidationException";
 export const badCursorResponse = () => json(400, { error: "cursor: invalid" });
 
@@ -98,9 +98,9 @@ export const loadOrgNames = async (orgIds: string[]): Promise<Map<string, string
 };
 
 // What one viewer is to one org, for the detail view and the org list.
-//   isMember  = active member (lib/membership.ts isActiveMember: approved, the term is running, and they joined it and, in an
-//               org with a fee, paid for it): decides member-only events and member prices
-//   canManage = holds events.manage (the Director passes; the admin group does not)
+// isMember: an active member, see isActiveMember in lib/membership/membership.ts, approved, the term running, joined it and,
+// in an org with a fee, paid for it. Decides members only events and member prices.
+// canManage: holds events.manage. The Director passes, the admin group does not.
 export const getViewer = async (orgId: string, userId: string, now: string) => {
   const [access, member, org] = await Promise.all([
     getOrgAccess(orgId, userId),

@@ -9,11 +9,11 @@ import { eventGsi1, eventMetaKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { parseBody } from "../lib/core/validate";
 
-// Edit an event. Needs events.manage in the event's org (the Director has it; the admin group does not).
-//   draft     -> any field in the body (title, description, location, startsAt, endsAt, refundPolicy)
-//   published -> description only (it cannot affect anyone's money, time or location)
-//   recalled  -> nothing
-// visibility and tiers are not editable here; they come in a later piece.
+// Edits an event. Needs events.manage in the event's org. The Director has it, the admin group does not.
+// A draft accepts any field in the body: title, description, location, startsAt, endsAt and refundPolicy.
+// A published event accepts the description only, because it cannot affect anyone's money, time or location.
+// A recalled event accepts nothing.
+// Visibility and tiers have their own routes.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
@@ -26,7 +26,7 @@ export const handler = async (event: ApiEvent) => {
   if (!parsed.ok) return json(400, { error: parsed.error });
   const changes = parsed.data;
 
-  // Consistent read: we validate the edit against the latest stored event.
+  // A consistent read, so the edit is checked against the latest stored event.
   const found = await ddb.send(new GetCommand({ TableName: TABLE, Key: eventMetaKey(eventId), ConsistentRead: true }));
   const stored = found.Item;
   // The event must belong to the org in the URL, or a manager of one org could edit another org's events.
@@ -69,8 +69,8 @@ export const handler = async (event: ApiEvent) => {
     sets.push("#gsi1sk = :gsi1sk");
   }
 
-  // The write only succeeds if the event is still in the status we validated against. For a draft it must
-  // also be unchanged since we read it (updatedAt): a concurrent edit makes this fail instead of overwriting.
+  // The write only succeeds if the event still has the status it was checked against. A draft must also be unchanged since
+  // the read, by updatedAt, so a concurrent edit makes this fail instead of overwriting it.
   let condition = "#status = :status";
   if (isDraft) {
     condition += " AND #updatedAt = :seen";

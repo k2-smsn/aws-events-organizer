@@ -12,10 +12,11 @@ export const GUARD_DAYS = 3;
 // Positions of the two items in the release transaction.
 export const TTL_RELEASE_ITEM = { guard: 0, tier: 1 } as const;
 
-// The stream backstop: AWS deleted an unpaid hold by TTL (deleting an item changes no counter), so its slot is given back here.
-//   0 guard: Put the "already released" marker. It fails if the marker exists, i.e. this hold was already released
-//            (the stream delivered the record twice, or a batch was retried from an earlier record).
-//   1 tier:  taken - 1 (releaseTierSlot in tier-counters.ts, the same update the lazy release in hold-release.ts uses).
+// The stream backstop: AWS deleted an unpaid hold by TTL, and deleting an item changes no counter, so its place is given back here.
+// Item 0, the guard: a Put of the already released marker. It fails if the marker exists, which means this hold was already
+// released, because the stream delivered the record twice or a batch was retried from an earlier record.
+// Item 1, the tier: taken minus 1, see releaseTierSlot in tier-counters.ts, the same update the lazy release in
+// hold-release.ts uses.
 export const ttlReleaseItems = (hold: TtlHold, nowSeconds: number): TransactItem[] => [
   {
     Put: {
@@ -26,7 +27,7 @@ export const ttlReleaseItems = (hold: TtlHold, nowSeconds: number): TransactItem
         userId: hold.userId,
         tierId: hold.tierId,
         holdExpiresAt: hold.holdExpiresAt,
-        // Unix seconds; DynamoDB's TTL feature removes the marker after GUARD_DAYS.
+        // Unix seconds. DynamoDB's TTL removes the marker after GUARD_DAYS.
         ttl: nowSeconds + GUARD_DAYS * 86_400,
       },
       ConditionExpression: "attribute_not_exists(PK)",
@@ -35,13 +36,13 @@ export const ttlReleaseItems = (hold: TtlHold, nowSeconds: number): TransactItem
   releaseTierSlot(hold.eventId, hold.tierId),
 ];
 
-//   released     = the slot was given back
-//   duplicate    = already released earlier: nothing to do
-//   inconsistent = the tier counters do not allow it (logged); retrying cannot help, so it counts as handled
+// released: the place was given back.
+// duplicate: already released earlier, so nothing to do.
+// inconsistent: the tier counters do not allow it, which is logged. Retrying cannot help, so it counts as handled.
 export type TtlOutcome = "released" | "duplicate" | "inconsistent";
 
-// Runs the release. A transaction conflict (another writer on the tier item at that instant) or any other error
-// is thrown on purpose: the handler reports the record as failed and Lambda retries it later (the guard makes that safe).
+// Runs the release. A transaction conflict, another writer on the tier item at that instant, or any other error is thrown
+// on purpose. The handler reports the record as failed, and Lambda retries it later, which the guard makes safe.
 export const releaseExpiredByTtl = async (hold: TtlHold, nowSeconds: number): Promise<TtlOutcome> => {
   try {
     await ddb.send(new TransactWriteCommand({ TransactItems: ttlReleaseItems(hold, nowSeconds) }));

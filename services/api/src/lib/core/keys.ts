@@ -12,7 +12,7 @@ export const orgPk = (orgId: string) => `ORG#${orgId}`;
 export const MEMBER_PREFIX = "MEMBER#";
 export const ROLE_PREFIX = "ROLE#";
 
-// Full item keys (PK + SK).
+// Full item keys, PK and SK.
 export const userProfileKey = (userId: string) => ({ PK: userPk(userId), SK: "PROFILE" });
 
 // A student's inbox notes live in the student's own partition (SK NOTIF#<id>). The id starts with the creation time, so a
@@ -30,7 +30,7 @@ export const titleKey = (orgId: string, title: string) => ({
 });
 export const orgNameKey = (name: string) => ({ PK: `ORGNAME#${normalizeName(name)}`, SK: "GUARD" });
 
-// The GSI2 partition that lists every org (GSI2SK = the lowercase name, so the list comes back alphabetical).
+// The GSI2 partition that lists every org. GSI2SK is the lowercase name, so the list comes back alphabetical.
 export const ORGS_PK = "ORGS";
 
 // GSI1 attributes of a membership item: they list "a student's orgs" (USER#id / MEMBER#orgId).
@@ -61,19 +61,19 @@ export const eventGsi2 = (startsAt: string) => ({ GSI2PK: "EVENTS", GSI2SK: star
 // unpublish and delete look for any ticket item with it.
 export const TICKET_PREFIX = "TICKET#";
 
-// GSI1 sort key of an event, for range queries ("events from now on"). The same format eventGsi1 builds
-// (a test keeps the two in step).
+// GSI1 sort key of an event, for range queries such as events from now on. The same format eventGsi1 builds, and a test
+// keeps the two the same.
 export const eventGsi1Sk = (startsAt: string) => `EVENT#${startsAt}`;
 
-// Held (unpaid) tickets are listed per event in the sparse GSI3: HOLD#eventId / hold expiry (ISO string).
-// Expired holds of an event = query holdPk(eventId) with GSI3SK < now.
+// Held, unpaid tickets are listed per event in the sparse GSI3, HOLD#eventId / hold expiry as an ISO string.
+// The expired holds of an event are a query of holdPk(eventId) with GSI3SK before now.
 export const holdPk = (eventId: string) => `HOLD#${eventId}`;
 export const holdGsi3 = (eventId: string, expiresAt: string) => ({ GSI3PK: holdPk(eventId), GSI3SK: expiresAt });
 
-// An org whose membership term has an end date carries these sparse GSI3 attributes on its META item: TERMENDS / the term end
-// (ISO string). update-org sets them with the date (and removes them when the date is cleared); the hourly expiry sweeper
-// removes them once it has sent the "membership ended" notes of that term. So one query (GSI3SK <= now) finds the orgs whose
-// term has just ended. The HOLD# partitions of GSI3 are separate from this one.
+// An org whose membership term has an end date carries these sparse GSI3 attributes on its META item, TERMENDS / the term
+// end as an ISO string. update-org sets them with the date and removes them when the date is cleared. The hourly expiry
+// sweeper removes them once it has sent the membership ended notes of that term. So one query, GSI3SK up to now, finds the
+// orgs whose term has just ended. The HOLD# partitions of GSI3 are separate from this one.
 export const TERM_ENDS_PK = "TERMENDS";
 export const termEndGsi3 = (endsAt: string) => ({ GSI3PK: TERM_ENDS_PK, GSI3SK: endsAt });
 
@@ -83,27 +83,27 @@ export const termEndGsi3 = (endsAt: string) => ({ GSI3PK: TERM_ENDS_PK, GSI3SK: 
 export const ticketKey = (eventId: string, userId: string) => ({ PK: eventPk(eventId), SK: `${TICKET_PREFIX}${userId}` });
 export const ticketGsi1 = (userId: string, startsAt: string) => ({ GSI1PK: userPk(userId), GSI1SK: `${TICKET_PREFIX}${startsAt}` });
 
-// Guard item written when a TTL-deleted hold is released by the stream Lambda. It identifies ONE hold (event, student
-// AND the hold's expiry, so a later re-buy by the same student is a different hold) and makes the release run once
-// even if the stream delivers the record twice. Its own ttl removes it after a few days.
+// Guard item written when the stream Lambda releases a hold that TTL deleted. It names ONE hold, by event, student AND the
+// hold's expiry, so a later purchase by the same student is a different hold, and it makes the release run once even if
+// the stream delivers the record twice. Its own ttl removes it after a few days.
 export const releasedGuardKey = (eventId: string, userId: string, holdExpiresAt: string) => ({
   PK: `RELEASED#${eventId}#${userId}#${holdExpiresAt}`,
   SK: "GUARD",
 });
 
-// A recall's job item: written in the SAME transaction as the recall, it is both the signal that wakes the ticket
-// processor (its insertion appears in the table stream) and the record of the processing (pending -> done).
+// A recall's job item. Written in the SAME transaction as the recall, it is both the signal that wakes the ticket
+// processor, because its insertion appears in the table stream, and the record of the processing, pending until done.
 export const RECALL_PREFIX = "RECALL#";
 export const recallJobKey = (eventId: string) => ({ PK: `${RECALL_PREFIX}${eventId}`, SK: "JOB" });
 
-// An org's activity log (12b): ORGLOG#orgId / <ISO time>-<8 hex>, newest last in text order. Its OWN partition, not ORG#id:
-// list-members reads the org's whole partition, and the log is kept forever. No GSI keys, no status, no TTL.
+// An org's activity log, ORGLOG#orgId / <ISO time>-<8 hex>, newest last in text order. Its OWN partition, not ORG#id,
+// because list-members reads the org's whole partition and the log is kept forever. No GSI keys, no status, no TTL.
 export const orgLogPk = (orgId: string) => `ORGLOG#${orgId}`;
 export const orgLogKey = (orgId: string, id: string) => ({ PK: orgLogPk(orgId), SK: id });
 
-// An org's money ledger (12k): ORGMONEY#orgId / LINE#<ISO time>-<8 hex> for each peso that came in or went back out, and
-// ORGMONEY#orgId / TOTALS for the running sums. Its own partition (list-members reads ORG#id whole). No GSI keys, no status
-// (so the stream readers never see it), no TTL.
+// An org's money ledger, ORGMONEY#orgId / LINE#<ISO time>-<8 hex> for each peso that came in or went back out, and
+// ORGMONEY#orgId / TOTALS for the running sums. Its own partition, because list-members reads ORG#id whole. No GSI keys,
+// no status, so the stream readers never see it, and no TTL.
 export const orgMoneyPk = (orgId: string) => `ORGMONEY#${orgId}`;
 export const MONEY_LINE_PREFIX = "LINE#";
 export const moneyLineKey = (orgId: string, id: string) => ({ PK: orgMoneyPk(orgId), SK: `${MONEY_LINE_PREFIX}${id}` });
@@ -123,24 +123,24 @@ export const paymentLimitKey = (userId: string, scope: string, day: string) => (
 export const NEEDS_REFUND_PK = "PAYMENTS#needs_refund";
 export const needsRefundGsi1 = (since: string, paymentId: string) => ({ GSI1PK: NEEDS_REFUND_PK, GSI1SK: `${since}#${paymentId}` });
 
-// The same for a payment the refund worker has CLAIMED (12h): listed by claim time, so the sweeper finds a claim whose attempt
-// failed or whose worker died and puts it on the queue again. A refunded or refund_failed payment carries no GSI1 keys.
+// The same for a payment the refund worker has CLAIMED, listed by claim time, so the sweeper finds a claim whose try failed
+// or whose worker died and puts it on the queue again. A refunded or refund_failed payment carries no GSI1 keys.
 export const REFUNDING_PK = "PAYMENTS#refunding";
 export const refundingGsi1 = (claimedAt: string, paymentId: string) => ({ GSI1PK: REFUNDING_PK, GSI1SK: `${claimedAt}#${paymentId}` });
 
-// GSI2 attributes of a payment that knows PayMongo's payment id (pay_xxx): PayMongo's refund updates name the payment only
-// by that id, so this lets the webhook find our payment from it. (GSI2 also lists published events; the PAYID# partition
-// is separate from theirs.)
+// GSI2 attributes of a payment that knows PayMongo's payment id, pay_xxx. PayMongo's refund updates name the payment only
+// by that id, so this lets the webhook find the payment from it. GSI2 also lists published events, and the PAYID# partition
+// is separate from theirs.
 export const PAYID_PREFIX = "PAYID#";
 export const payIdGsi2 = (paymongoPaymentId: string) => ({ GSI2PK: `${PAYID_PREFIX}${paymongoPaymentId}`, GSI2SK: "PAYMENT" });
 
-// GSI3 attributes of a payment whose money ARRIVED (12e): MYPAY#userId / <time the money arrived>#paymentId, so a backwards
-// query lists a student's payments newest first. Set by the paid webhook (and on a payment that arrived but had to be refunded
-// at once), never on a checkout that was opened and not paid. Payments from before 12e have none. (GSI3 also holds the HOLD#
-// and TERMENDS partitions; this one is separate from theirs.)
+// GSI3 attributes of a payment whose money ARRIVED, MYPAY#userId / <time the money arrived>#paymentId, so a backwards query
+// lists a student's payments newest first. Set by the paid webhook, also on a payment that arrived but had to be refunded
+// at once, and never on a checkout that was opened and not paid. Older payments made before this index existed have none.
+// GSI3 also holds the HOLD# and TERMENDS partitions, and this one is separate from theirs.
 export const myPaymentsPk = (userId: string) => `MYPAY#${userId}`;
 export const myPaymentGsi3 = (userId: string, at: string, paymentId: string) => ({ GSI3PK: myPaymentsPk(userId), GSI3SK: `${at}#${paymentId}` });
 
-// The demo reset's lock (12j): while it exists and has not run out, a second reset or guard run waits for the next turn. The
-// wipe skips this one item. No status, no GSI keys.
+// The demo reset's lock. While it exists and has not run out, a second reset or guard run waits for the next turn. The wipe
+// skips this one item. No status, no GSI keys.
 export const demoLockKey = () => ({ PK: "DEMO#LOCK", SK: "LOCK" });

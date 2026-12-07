@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PAYMENT_STARTS_PER_DAY, paymentLimitError, paymentLimitUpdate, phDay } from "../../../src/lib/payments/payment-limit";
 
-const NOW = "2026-12-06T03:00:00.000Z"; // 11:00 in Manila, Dec 6
+const NOW = "2026-12-06T03:00:00.000Z"; // 11:00 in Manila on 6 December
 
 describe("phDay", () => {
   it("is the Manila calendar day: the day turns at 16:00 UTC", () => {

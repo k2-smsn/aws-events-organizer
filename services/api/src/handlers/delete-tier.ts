@@ -7,8 +7,8 @@ import { json } from "../lib/core/http";
 import { tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 
-// Delete one tier of a DRAFT event (an event keeps at least one tier). Needs events.manage in the event's org.
-// One transaction deletes the tier item and updates the event item (tierSummary + updatedAt, optimistic lock).
+// Deletes one tier of a DRAFT event. An event keeps at least one tier. Needs events.manage in the event's org.
+// One transaction deletes the tier item and updates the event item, its tierSummary and updatedAt, as an optimistic lock.
 // No body, so this handler has no Zod.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);

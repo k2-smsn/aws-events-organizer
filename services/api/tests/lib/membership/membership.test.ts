@@ -103,7 +103,7 @@ describe("renewRefusal", () => {
   const last = member({ joinedTermId: "t1" });
   it("allows a member of an older term to join a running free term", () => {
     expect(renewRefusal(last, freeOrg(), NOW)).toBeNull();
-    expect(renewRefusal(member(), freeOrg(), NOW)).toBeNull(); // approved before 12a: joined no term
+    expect(renewRefusal(member(), freeOrg(), NOW)).toBeNull(); // approved before terms existed, so joined no term
   });
   it("refuses with the reason, checked in this order", () => {
     expect(renewRefusal(undefined, freeOrg(), NOW)).toEqual({ status: 404, error: "You are not a member of this org" });

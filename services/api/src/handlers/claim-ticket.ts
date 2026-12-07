@@ -26,13 +26,13 @@ const holdBody = (eventId: string, tierId: string, priceCents: number, holdExpir
   holdExpiresAt,
 });
 
-// The claim was refused because the student already has a ticket record for this event. Decide what that means:
-//   confirmed / refund_pending         -> 409 (they already have a ticket)
-//   live hold, same PAID tier          -> 200 with the existing hold (a double click returns the same hold, unchanged)
-//   live hold, anything else           -> 409 (they already have a pending ticket)
-//   EXPIRED hold                       -> release it (delete + give its slot back), then null = try the claim again.
-//     Writing a new hold over it without releasing would leave its slot counted in taken forever.
-//   record gone or cancelled/refunded  -> null = try the claim again (it changed since the transaction ran)
+// The claim was refused because the student already has a ticket record for this event. What that means:
+// Confirmed or refund_pending gives 409, because they already have a ticket.
+// A live hold on the same PAID tier gives 200 with that hold unchanged, so a double click returns the same hold.
+// Any other live hold gives 409, because they already have a pending ticket.
+// An EXPIRED hold is released, deleted with its place given back, and null means try the claim again. Writing a new hold
+// over it without releasing it would leave its place counted in taken forever.
+// A record that is gone, cancelled or refunded gives null, try the claim again, because it changed since the transaction ran.
 const handleExistingTicket = async (eventId: string, userId: string, tierId: string, isPaid: boolean, now: string) => {
   const found = await ddb.send(new GetCommand({ TableName: TABLE, Key: ticketKey(eventId, userId), ConsistentRead: true }));
   const own = found.Item;
@@ -48,11 +48,11 @@ const handleExistingTicket = async (eventId: string, userId: string, tierId: str
   return null;
 };
 
-// POST /events/{eventId}/tickets {tierId}: claim a ticket. Any signed-in user who can see the event may claim;
-// one ticket per student per event (a cancelled or refunded ticket can be claimed again).
-//   FREE tier -> the ticket is confirmed at once (201, status "confirmed").
-//   PAID tier -> a HELD ticket: one slot is reserved for 15 minutes (201, status "held"). Payment (Step 8) turns
-//                it into a confirmed ticket; if nobody pays, the next buyer of a full tier releases it (lazy release).
+// POST /events/{eventId}/tickets with a tierId: claim a ticket. Any signed-in user who can see the event may claim, one
+// ticket per student per event. A cancelled or refunded ticket can be claimed again.
+// A FREE tier confirms the ticket at once, 201 with status confirmed.
+// A PAID tier gives a HELD ticket that reserves one place for 15 minutes, 201 with status held. The payment turns it into a
+// confirmed ticket. If nobody pays, the next buyer of a full tier releases it, the lazy release.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
@@ -121,7 +121,7 @@ export const handler = async (event: ApiEvent) => {
     now,
     ...(hold && { hold }),
   });
-  // The LAST item: a deleted account (12i) whose old token still works gets no ticket.
+  // The LAST item: a deleted account whose old token still works gets no ticket.
   const items = [...claim, notDeletedCheck(userId)];
 
   let released = false; // expired holds are released at most once per request
@@ -156,8 +156,8 @@ export const handler = async (event: ApiEvent) => {
   // A hold changes no "sold" counter, so the sold-out flag cannot change: nothing more to do.
   if (hold) return json(201, holdBody(eventId, tierId, price.priceCents, hold.expiresAt));
 
-  // The free ticket is committed. The sold-out badge is best effort: a failure here must not fail the claim.
-  // The flag was false when we read the event, so the sync writes only if this claim filled the last tier.
+  // The free ticket is committed. The sold out badge is best effort, so a failure here must not fail the claim.
+  // The flag was false when the event was read, so the sync writes only if this claim filled the last tier.
   if (ev.soldOut !== true) {
     try {
       await syncSoldOut(eventId, false);

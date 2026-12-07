@@ -10,10 +10,10 @@ import { startPaymentItems } from "../lib/payments/payment-items";
 
 type Item = Record<string, unknown>;
 
-// POST /events/{eventId}/tickets/checkout: the caller pays for THEIR OWN held ticket. Answers { checkoutUrl, holdExpiresAt }:
-// the browser then goes to PayMongo's hosted page. The amount is the one fixed in the hold (never taken from the client).
-// Calling it again for the same hold returns the same page (one payment per hold). Money is only ever confirmed by the
-// signed webhook (paymongo-webhook.ts), never by this call or by the student coming back to the site.
+// POST /events/{eventId}/tickets/checkout: the caller pays for THEIR OWN held ticket. Answers checkoutUrl and holdExpiresAt,
+// and the browser then goes to PayMongo's hosted page. The amount is the one fixed in the hold, never taken from the client.
+// Calling it again for the same hold returns the same page, one payment per hold. Money is only ever confirmed by the
+// signed webhook, see paymongo-webhook.ts, never by this call or by the student coming back to the site.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;

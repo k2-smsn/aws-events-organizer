@@ -59,14 +59,14 @@ export const getOrgAccess = async (orgId: string, userId: string): Promise<OrgAc
 };
 
 // The check every protected org endpoint calls.
-//   need = a permission from the fixed list -> Director or a role holding it
-//   need = a list of permissions -> Director or a role holding AT LEAST ONE of them
-//   need = "director" -> the Director only (role and promotion management)
-// On failure it returns a ready-made 403 response for the handler to return.
-// An inactive org (12d, lib/org-status.ts) is frozen: after the permission check passes, the answer is 409 "This org is
-// inactive". The org's status is read in parallel with the membership, so the check costs no extra wait, and no officer
-// action can forget it. The few actions still allowed while inactive (reads, check-in at the door, refunding a member's fee)
-// pass { whileInactive: true } and skip the read.
+// A permission from the fixed list: the Director or a role holding it.
+// A list of permissions: the Director or a role holding AT LEAST ONE of them.
+// director: the Director only, for role and promotion management.
+// On failure it returns a ready made 403 response for the handler to return.
+// An inactive org, see lib/orgs/org-status.ts, is frozen. After the permission check passes, the answer is 409, This org is
+// inactive. The org's status is read in parallel with the membership, so the check costs no extra wait, and no officer
+// action can forget it. The few actions still allowed while inactive, reads and check in at the door, pass
+// whileInactive true and skip the read.
 export const requireOrgAccess = async (
   orgId: string,
   userId: string,

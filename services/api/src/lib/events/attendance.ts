@@ -2,9 +2,9 @@ import type { QueryCommandInput } from "@aws-sdk/lib-dynamodb";
 import { TABLE } from "../core/db";
 import { eventPk, TICKET_PREFIX, TIER_PREFIX } from "../core/keys";
 
-// The attendance dashboard (Step 15): an event's ticket counts per tier and the list of its ticket holders, for officers with
-// dashboard.view. Everything is read from the event's own partition (EVENT#id): the tier items carry the counters, the TICKET#
-// items are the holders. Names come from the holders' profiles (one BatchGet per page).
+// The attendance dashboard: an event's ticket counts per tier and the list of its ticket holders, for officers with
+// dashboard.view. Everything is read from the event's own partition, EVENT#id. The tier items carry the counters and the
+// TICKET# items are the holders. Names come from the holders' profiles, one BatchGet per page.
 
 type Item = Record<string, unknown>;
 
@@ -46,8 +46,8 @@ const count = (value: unknown): number => (typeof value === "number" ? value : 0
 export type TierCount = { tierId: string; name: string; capacity: number; sold: number; held: number; checkedIn: number };
 export type Totals = { capacity: number; sold: number; held: number; checkedIn: number };
 
-// Per tier: sold = confirmed tickets, held = holds waiting for payment (taken counts both), checkedIn = scanned at the door
-// (a tier from before Step 9 has no checkedIn counter: 0). Tiers in name order, then the sums.
+// Per tier: sold counts confirmed tickets, held counts holds waiting for payment, taken counts both, and checkedIn counts
+// tickets scanned at the door. A tier made before check in existed has no checkedIn counter, so 0. Tiers in name order, then the sums.
 export const tierCounts = (tiers: Item[]): { tiers: TierCount[]; totals: Totals } => {
   const rows = tiers
     .map((t) => ({

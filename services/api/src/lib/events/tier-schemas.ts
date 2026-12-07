@@ -5,10 +5,10 @@ import { tierSchema } from "./events";
 // Zod schemas for the tier endpoints. They live in their own file on purpose (top-level Zod calls are kept
 // by esbuild in every bundle that imports the file), so only the tier handlers pull them in.
 
-// Body of POST (add) and PUT (replace) for one tier: the same fields as a tier in createEventSchema, but
-// strict, so unknown keys (taken, sold, tierId, ...) are rejected instead of silently dropped.
-// Which price fields are required depends on the event's visibility, so the handler checks that
-// with checkTierPrices once it has read the event.
+// Body of POST, which adds, and PUT, which replaces, for one tier: the same fields as a tier in createEventSchema, but
+// strict, so unknown keys such as taken, sold or tierId are rejected instead of silently dropped.
+// Which price fields are required depends on the event's visibility, so the handler checks that with checkTierPrices once
+// it has read the event.
 export const tierBodySchema = z.strictObject(tierSchema.shape);
 
 // Body of PUT /orgs/{orgId}/events/{eventId}/visibility: the new visibility plus the prices of EVERY tier

@@ -9,12 +9,12 @@ import { checkTierPrices, type TierSummaryItem } from "../lib/events/tier-rules"
 import { setVisibilitySchema } from "../lib/events/tier-schemas";
 import { parseBody } from "../lib/core/validate";
 
-// Change a DRAFT event's visibility together with the prices of EVERY tier, in ONE transaction
-// (event item + every tier item, at most 11 items). Needs events.manage in the event's org.
+// Changes a DRAFT event's visibility together with the prices of EVERY tier, in ONE transaction of the event item and every
+// tier item, at most 11 items. Needs events.manage in the event's org.
 // The new visibility changes which price fields each tier needs, so the body must list every tier exactly once.
-// If a tier was added or removed after we read the event, the event item's updatedAt condition fails (409), so
-// no tier is ever left with price fields that do not match the visibility. Sending the current visibility is
-// allowed and simply re-prices the tiers.
+// If a tier was added or removed after the event was read, the updatedAt condition on the event item fails with 409, so no
+// tier is ever left with price fields that do not match the visibility. Sending the current visibility is allowed and
+// simply prices the tiers again.
 export const handler = async (event: ApiEvent) => {
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};

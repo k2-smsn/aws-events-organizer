@@ -8,8 +8,8 @@ type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[numb
 export const REASON_MIN = 5;
 export const REASON_MAX = 500;
 
-// Body of POST /orgs/{orgId}/events/{eventId}/recall: exactly { reason }. Written by hand (no Zod) to keep the bundle small.
-// The reason is shown to ticket holders, so it is required; it is trimmed before it is checked and stored.
+// Body of POST /orgs/{orgId}/events/{eventId}/recall: exactly a reason. Written by hand, with no Zod, to keep the bundle small.
+// The reason is shown to ticket holders, so it is required. It is trimmed before it is checked and stored.
 export const parseRecallBody = (raw: string | undefined): { ok: true; reason: string } | { ok: false; error: string } => {
   let value: unknown;
   try {
@@ -42,12 +42,12 @@ export const recallBlocker = (ev: Item | undefined, orgId: string, now: string):
   return null;
 };
 
-// Phase A of a recall: ONE conditional write on the event item (a single-item write is atomic by itself).
-//   status published -> recalled, with who, when and why
-//   GSI2 keys removed: the event leaves the public list
+// The first phase of a recall: ONE conditional write on the event item, which is atomic by itself.
+// The status goes from published to recalled, with who, when and why.
+// The GSI2 keys are removed, so the event leaves the public list.
 // The condition is the same rule recallBlocker checks: still published and not started. Every ticket claim carries a
-// ConditionCheck that the event is still published, so a purchase racing with this write either commits before it
-// (and is found when the tickets are processed) or is refused.
+// ConditionCheck that the event is still published, so a purchase racing with this write either commits before it, and is
+// found when the tickets are processed, or is refused.
 export const recallUpdateInput = (eventId: string, recalledBy: string, reason: string, now: string) => ({
   TableName: TABLE,
   Key: eventMetaKey(eventId),
@@ -67,16 +67,16 @@ export const recallUpdateInput = (eventId: string, recalledBy: string, reason: s
   ExpressionAttributeValues: { ":recalled": "recalled", ":published": "published", ":now": now, ":by": recalledBy, ":reason": reason },
 });
 
-// How long the job item stays after the recall (DynamoDB's TTL feature removes it; Unix seconds).
+// How long the job item stays after the recall, in Unix seconds. DynamoDB's TTL removes it.
 export const JOB_KEEP_DAYS = 30;
 
 // Positions of the two items in the recall transaction.
 export const RECALL_ITEM = { event: 0, job: 1 } as const;
 
-// Phase A of a recall as ONE transaction (both items or neither):
-//   0 event: the conditional update above (published -> recalled, leaves the public list)
-//   1 job:   the "process this event's tickets" item. Its insertion shows up in the table stream, which wakes the
-//            ticket processor (process-recall). It also records the processing: status pending -> done.
+// The first phase of a recall as ONE transaction, both items or neither.
+// Item 0, the event: the conditional update above, recalled and off the public list.
+// Item 1, the job: the item that asks for this event's tickets to be processed. Its insertion shows up in the table stream,
+// which wakes the ticket processor, process-recall. It also records the processing, pending until done.
 export const recallItems = (p: { eventId: string; orgId: string; recalledBy: string; reason: string; now: string }): TransactItem[] => [
   { Update: recallUpdateInput(p.eventId, p.recalledBy, p.reason, p.now) },
   {

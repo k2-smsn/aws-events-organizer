@@ -7,7 +7,8 @@ import { eventRecalledText, feeRefundSentText, refundSentText, ticketCancelledTe
 import { refundFlagParts } from "./payment-items";
 import type { RefundKind } from "./payment-rules";
 
-// ---- Asking for a refund (the student cancels, or the event is recalled) ----
+// ASKING FOR A REFUND
+// The student cancels, or the event is recalled.
 
 // The ticket leaves "confirmed" for "refund_pending" and its payment is flagged for a refund, in ONE transaction, so a
 // paid ticket can never be refund_pending without a refund being owed (or the other way round). The tier counters stay as
@@ -44,11 +45,12 @@ const paymentToNeedsRefund = (p: { paymentId: string; reason: "student_cancel" |
 // Positions of the items in the student's refund request.
 export const REQUEST_ITEM = { ticket: 0, payment: 1, event: 2, note: 3 } as const;
 
-//   0 ticket:  confirmed paid ticket of THIS payment -> refund_pending, only while the refund window is open and the
-//              ticket is not checked in (refundableUntil was fixed at purchase from the event's refund policy; missing means "no refunds")
-//   1 payment: paid -> needs_refund (kind sale, reason student_cancel)
-//   2 event:   ConditionCheck that the event is still published and has not started
-//   3 note:    the student's "ticket cancelled, refund on its way" note
+// Item 0, the ticket: a confirmed paid ticket of THIS payment becomes refund_pending, only while the refund window is open
+// and the ticket is not checked in. refundableUntil was fixed at purchase from the event's refund policy, and missing means
+// no refunds.
+// Item 1, the payment: paid becomes needs_refund, kind sale, reason student_cancel.
+// Item 2, the event: a ConditionCheck that the event is still published and has not started.
+// Item 3, the note: the student's note that the ticket is cancelled and the refund is on its way.
 export const studentRefundItems = (p: { eventId: string; userId: string; paymentId: string; eventTitle?: string; amountCents: number; now: string }): TransactItem[] => [
   { Update: ticketToRefundPending(p, true) },
   { Update: paymentToNeedsRefund({ paymentId: p.paymentId, reason: "student_cancel", now: p.now }) },
@@ -75,7 +77,7 @@ export const recallRefundItems = (p: { eventId: string; userId: string; paymentI
   noteItem({ userId: p.userId, now: p.now, text: eventRecalledText(p.eventTitle, { outcome: "refund", amountCents: p.amountCents }), refs: { eventId: p.eventId } }),
 ];
 
-// ---- The refund queue ----
+// THE REFUND QUEUE
 
 // Payments waiting for a refund (GSI1 partition PAYMENTS#needs_refund, oldest first). One small page per sweep.
 export const SWEEP_PAGE = 25;
@@ -101,9 +103,9 @@ export const queuedUpdate = (p: { paymentId: string; now: string; retryBefore: s
   ExpressionAttributeValues: { ":needs": "needs_refund", ":now": p.now, ":retryBefore": p.retryBefore },
 });
 
-// Stuck claims (12h). A failed attempt leaves the payment "refunding" on the PAYMENTS#refunding list; the sweeper puts a claim
-// older than RETRY_CLAIM_MS on the queue again, and the attempt that reaches MAX_REFUND_ATTEMPTS without success marks the
-// refund failed for a person (about 100 minutes of tries in all).
+// Stuck claims. A failed try leaves the payment refunding on the PAYMENTS#refunding list. The sweeper puts a claim older
+// than RETRY_CLAIM_MS on the queue again, and the try that reaches MAX_REFUND_ATTEMPTS without success marks the refund
+// failed for a person, after about 100 minutes of tries in all.
 export const RETRY_CLAIM_MS = 600_000; // 10 minutes (a plain number: esbuild keeps a computed one in every bundle that imports this file)
 export const MAX_REFUND_ATTEMPTS = 10;
 
@@ -129,16 +131,16 @@ export const requeueClaimUpdate = (p: { paymentId: string; now: string; staleBef
   ExpressionAttributeValues: { ":refunding": "refunding", ":now": p.now, ":staleBefore": p.staleBefore, ":retryBefore": p.retryBefore },
 });
 
-// ---- The refund worker ----
+// THE REFUND WORKER
 
 // A worker that claimed a payment but died leaves it "refunding"; after this long another attempt may take it over. It is
 // shorter than the queue's visibility timeout (90 s) and longer than the worker's own timeout (15 s), so a live worker is
 // never taken over.
 export const STALE_CLAIM_MS = 45_000;
 
-// The worker takes the payment: needs_refund -> refunding (or a refunding one whose claim went stale). It moves from the
-// needs_refund list to the refunding list (by claim time), so the sweeper no longer queues it as new but finds it again if
-// this attempt fails; refundAttempts counts the tries.
+// The worker takes the payment: needs_refund becomes refunding, or a refunding one whose claim went stale is taken again.
+// It moves from the needs_refund list to the refunding list, by claim time, so the sweeper no longer queues it as new but
+// finds it again if this try fails. refundAttempts counts the tries.
 export const claimUpdate = (p: { paymentId: string; now: string; staleBefore: string }): UpdateInput => {
   const listed = refundingGsi1(p.now, p.paymentId);
   return {
@@ -193,10 +195,10 @@ export const paymentOnlyRefundedItems = (p: { paymentId: string; refundId: strin
 export const FINALIZE_ITEM = { payment: 0, ticket: 1, tier: 2, note: 3 } as const;
 
 // PayMongo accepted the refund of a real sale. All four or none:
-//   0 payment: refunding -> refunded (with PayMongo's refund id and status)
-//   1 ticket:  refund_pending -> refunded, only the ticket THIS payment paid for
-//   2 tier:    taken - 1 and sold - 1: the seat goes back on sale (guards refuse to go below zero)
-//   3 note:    the student's "refund sent" note
+// Item 0, the payment: refunding becomes refunded, with PayMongo's refund id and status.
+// Item 1, the ticket: refund_pending becomes refunded, only the ticket THIS payment paid for.
+// Item 2, the tier: taken and sold each go down by 1, so the place goes back on sale. Guards refuse to go below zero.
+// Item 3, the note: the student's refund sent note.
 export const saleRefundedItems = (p: {
   paymentId: string;
   eventId: string;
@@ -236,11 +238,12 @@ export const saleRefundedItems = (p: {
 export const MEMBERSHIP_FINALIZE_ITEM = { payment: 0, member: 1, note: 2 } as const;
 
 // PayMongo accepted the refund of a membership fee. All three or none:
-//   0 payment: refunding -> refunded
-//   1 member:  the member no longer has a paid term (paidTermId removed: not active from now on while the term has a fee) and
-//              the fee bookkeeping is cleared, only if this payment is still the member's last one (a newer payment is never cut
-//              short by an old refund). While the org charges a fee, a member without a paid term also gets no "membership ended" note later.
-//   2 note:    the student's "fee refund sent" note (12e), with the org name when it could be read
+// Item 0, the payment: refunding becomes refunded.
+// Item 1, the member: no longer has a paid term, because paidTermId is removed, so they are not active from now on while
+// the term has a fee, and the fee bookkeeping is cleared. Only if this payment is still the member's last one, so an old
+// refund never cuts a newer payment short. While the org charges a fee, a member without a paid term also gets no
+// membership ended note later.
+// Item 2, the note: the student's fee refund sent note, with the org name when it could be read.
 export const membershipRefundedItems = (p: {
   paymentId: string;
   orgId: string;
@@ -316,12 +319,12 @@ export const refundErrorNote = (p: { paymentId: string; message: string; now: st
   ExpressionAttributeValues: { ":message": p.message.slice(0, 300), ":now": p.now },
 });
 
-// ---- PayMongo's later refund updates (webhook) ----
+// PAYMONGO'S LATER REFUND UPDATES FROM THE WEBHOOK
 
-// A refund update names the payment by its pay_ id. Only a payment we have already settled is touched (a payment still
-// "refunding" is being decided by the worker's own call; its answer wins).
-//   failed    -> a refunded payment becomes refund_failed (a person must look)
-//   otherwise -> refundStatus is recorded on a refunded or refund_failed payment
+// A refund update names the payment by its pay_ id. Only a payment already settled is touched, because the worker's own
+// call decides a payment still refunding, and its answer wins.
+// failed: a refunded payment becomes refund_failed, and a person must look.
+// Anything else: refundStatus is recorded on a refunded or refund_failed payment.
 export const refundStatusUpdate = (p: { paymentId: string; refundStatus: string; now: string }): UpdateInput => {
   const failed = p.refundStatus === "failed";
   return {

@@ -9,9 +9,9 @@ export type PriceView = {
 };
 
 // The price one viewer pays for one tier, or null if this viewer cannot buy it.
-//   public  -> everyone pays the non-member price
-//   members -> only members can buy, at the member price
-//   both    -> members pay the member price, everyone else the non-member price
+// public: everyone pays the non member price.
+// members: only members can buy, at the member price.
+// both: members pay the member price, everyone else the non member price.
 // An early bird applies while now is before its deadline and uses the same audience field.
 // `now` and the deadline are ISO UTC strings, so plain text comparison is time comparison.
 export const effectivePrice = (
@@ -46,8 +46,8 @@ export const lowestPrice = (
   };
 };
 
-// Tickets still available in a tier. taken = confirmed tickets + active holds, so while taken < capacity
-// the answer is simply capacity - taken. Only when the tier looks full (taken >= capacity) can expired
-// holds that nobody has released yet make room, so only then are they added back.
+// Tickets still available in a tier. taken counts confirmed tickets and active holds, so while taken is below capacity the
+// answer is simply capacity minus taken. Only when the tier looks full can expired holds that nobody has released yet make
+// room, so only then are they added back.
 export const availableTickets = (capacity: number, taken: number, expiredHolds: number): number =>
   taken >= capacity ? Math.min(capacity, Math.max(0, capacity - taken + expiredHolds)) : capacity - taken;

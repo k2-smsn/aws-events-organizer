@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12d: deactivating and reactivating an org (set-org-status), and what an inactive org changes elsewhere (publishing,
-// the org list, My orgs), called as API Gateway would call them. DynamoDB, the permission check and the best-effort name read
-// are replaced; the real rules and item builders run.
+// Deactivating and reactivating an org with set-org-status, and what an inactive org changes elsewhere, in publishing, the
+// org list and My orgs, called as API Gateway would call them. DynamoDB, the permission check and the best effort name read
+// are replaced. The real rules and item builders run.
 const send = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());
 const readUserName = vi.hoisted(() => vi.fn());
@@ -115,7 +115,7 @@ describe("deactivate", () => {
     expect(logPut(orgWrite!)).toMatchObject({ action: "org.deactivated", actorId: "admin1", actorName: "Ada Admin", subject: "ORG", details: { reason: REASON } });
     expect(bodyOf(res).deactivatedAt).toBe(orgUpdate.ExpressionAttributeValues && (orgUpdate.ExpressionAttributeValues as Item)[":now"]);
 
-    // e1: the existing recall (event + RECALL# job) and an event.recalled entry, with the reason the students read.
+    // e1: the existing recall, the event and the RECALL# job, and an event.recalled entry, with the reason the students read.
     const full = "Chess Club was deactivated: The org has closed.";
     const ev = recall![0]!.Update as Item;
     expect(ev.Key).toEqual({ PK: "EVENT#e1", SK: "META" });
@@ -131,7 +131,7 @@ describe("deactivate", () => {
 
   it("an event that has already started is not recalled (it runs to its end)", async () => {
     events = { e1: published("e1", { startsAt: PAST }) };
-    upcoming = ["e1"]; // e.g. it started a moment after the query
+    upcoming = ["e1"]; // for example it started a moment after the query
     expect(bodyOf(await asAdmin(DEACTIVATE, { reason: REASON }))).toMatchObject({ recalled: 0, failed: 0 });
     expect(writes).toHaveLength(1); // the org only
   });

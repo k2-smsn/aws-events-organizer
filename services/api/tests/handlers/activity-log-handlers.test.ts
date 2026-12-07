@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Step 12b: every officer, Director and admin action writes one activity log entry INSIDE its own transaction. Each logging
-// handler is called as API Gateway would call it; DynamoDB, the permission check, Cognito, S3 deletes and the best-effort name
-// read are replaced. The real rules and item builders run.
+// Every officer, Director and admin action writes one activity log entry INSIDE its own transaction. Each logging handler is
+// called as API Gateway would call it. DynamoDB, the permission check, Cognito, S3 deletes and the best effort name read are
+// replaced. The real rules and item builders run.
 const send = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());
 const readUserName = vi.hoisted(() => vi.fn());

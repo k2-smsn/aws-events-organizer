@@ -106,7 +106,7 @@ describe("set visibility schema", () => {
   });
 });
 
-// The optimistic lock: every tier change must be conditional on the event still being the draft we read.
+// The optimistic lock: every tier change must be conditional on the event still being the draft that was read.
 describe("transaction items", () => {
   const draft: DraftEvent = { eventId: "e1", title: "Gala", startsAt: STARTS, visibility: "public", updatedAt: "2030-01-01T00:00:00.000Z", tiers: [] };
 

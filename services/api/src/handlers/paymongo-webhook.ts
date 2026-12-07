@@ -5,13 +5,13 @@ import { describeShape, parsePaidEvent, parseRefundEvent, peekEventNames } from 
 import { verifyWebhookSignature, type SignatureMode } from "../lib/payments/paymongo-signature";
 import { getSecret } from "../lib/core/secrets";
 
-// POST /webhooks/paymongo: PayMongo tells us a payment happened. This route has NO Cognito login (PayMongo has none), so
-// the signature check is the only door: anything that does not carry a valid Paymongo-Signature is refused (400) before
-// its body is even parsed. This is the ONLY place that turns money into a ticket.
-//   valid + not a "paid" event we care about -> 200 (acknowledged, ignored)
-//   valid "paid" event                        -> processed; 200 for every normal outcome, 500 on a transient failure so
-//                                                PayMongo retries (processing is idempotent)
-// Nothing from the body (names, e-mails, card data) is logged; only our own ids.
+// POST /webhooks/paymongo: PayMongo reports a payment. This route has NO Cognito login, because PayMongo has none, so the
+// signature check is the only door. Anything without a valid Paymongo-Signature is refused with 400 before its body is
+// even parsed. This is the ONLY place that turns money into a ticket.
+// A valid event that is not a paid event of interest gets 200, acknowledged and ignored.
+// A valid paid event is processed. Every normal outcome gets 200, and a transient failure gets 500 so PayMongo retries.
+// Processing is idempotent.
+// Nothing from the body is logged, no names, emails or card data. Only this system's own ids.
 export const handler = async (event: APIGatewayProxyEventV2) => {
   const raw = event.body ?? "";
   const rawBody = event.isBase64Encoded ? Buffer.from(raw, "base64").toString("utf8") : raw;
@@ -40,8 +40,8 @@ export const handler = async (event: APIGatewayProxyEventV2) => {
 
   const paid = parsePaidEvent(body);
   if (!paid) {
-    // PayMongo's later refund status changes (the dashboard webhook must be subscribed to a refund event). The event name is
-    // not checked, only that it carries a refund: 200 whatever happens to the lookup, 500 so PayMongo retries on a real failure.
+    // PayMongo's later refund status changes. The dashboard webhook must be subscribed to a refund event. The event name is not
+    // checked, only that it carries a refund. 200 whatever the lookup finds, 500 so PayMongo retries on a real failure.
     const refund = parseRefundEvent(body);
     if (refund) {
       try {

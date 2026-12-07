@@ -1,5 +1,5 @@
-// Reads one DynamoDB stream record (pure, no AWS SDK, no Zod). Stream records arrive in DynamoDB JSON:
-// every value is wrapped in its type letter, e.g. { status: { S: "held" } }.
+// Reads one DynamoDB stream record. Pure, with no AWS SDK and no Zod. Stream records arrive in DynamoDB JSON, where every
+// value is wrapped in its type letter, such as S for a string.
 export type StreamRecord = {
   eventName?: string;
   userIdentity?: { type?: string; principalId?: string };
@@ -13,10 +13,10 @@ export type StreamRecord = {
 export type TtlHold = { eventId: string; userId: string; tierId: string; holdExpiresAt: string };
 
 // Returns the hold when this record is a TTL deletion of a HELD ticket, otherwise null.
-// The event source mapping already filters for this, but the handler checks again so that a record
-// it should not act on (a hand-made delete, a confirmed ticket, a guard item) can never release a slot.
-//   REMOVE + userIdentity Service/dynamodb.amazonaws.com = deleted by the TTL service, not by a person or our code
-//   OldImage.status = held                               = the ticket was an unpaid hold when it was deleted
+// The event source mapping already filters for this, but the handler checks again, so a record it should not act on, such
+// as a delete by hand, a confirmed ticket or a guard item, can never release a place.
+// A REMOVE with userIdentity Service dynamodb.amazonaws.com was deleted by the TTL service, not by a person or the code.
+// OldImage status held means the ticket was an unpaid hold when it was deleted.
 export const parseExpiredHold = (record: StreamRecord): TtlHold | null => {
   if (record.eventName !== "REMOVE") return null;
   if (record.userIdentity?.type !== "Service" || record.userIdentity?.principalId !== "dynamodb.amazonaws.com") return null;

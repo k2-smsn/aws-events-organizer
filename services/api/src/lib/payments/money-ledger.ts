@@ -4,21 +4,21 @@ import { TABLE } from "../core/db";
 import type { TransactItem } from "../core/ddb-types";
 import { MONEY_LINE_PREFIX, moneyLineKey, moneyTotalsKey, orgMoneyPk } from "../core/keys";
 
-// The org's money ledger (12k): every peso that came in for the org (a ticket sale, a membership fee) and every peso that went
-// back out (a refund), with the cause, so officers see what the org earned and what it lost. It records MONEY MOVING, not who
-// clicked what: the activity log keeps officer actions. Lines are written as two extra items INSIDE the transaction that
-// moves the payment's status (pending -> paid or needs_refund, refunding -> refunded, refunded -> refund_failed), so each line
-// exists exactly once, however often PayMongo or the queue repeats itself.
-//   Example: Dan pays PHP 150.00 for Open Lab -> line { flow: "in", amountCents: 15000, purpose: "ticket", ... }
-//            and TOTALS { inCents: +15000 }. His refund two days later -> line { flow: "out", reason: "student_cancel" }
-//            and TOTALS { outCents: +15000 }. Net: PHP 0.00.
+// The org's money ledger: every peso that came in for the org, a ticket sale or a membership fee, and every peso that went
+// back out, a refund, with the cause, so officers see what the org earned and what it lost. It records MONEY MOVING, not who
+// clicked what, because the activity log keeps officer actions. Lines are written as two extra items INSIDE the transaction
+// that moves the payment's status, pending to paid or needs_refund, refunding to refunded, refunded to refund_failed, so
+// each line exists exactly once, however often PayMongo or the queue repeats itself.
+// Example: Dan pays PHP 150.00 for Open Lab. That gives an in line of 15000 cents for a ticket, and TOTALS inCents grows by
+// 15000. His refund two days later gives an out line with the reason student_cancel, and TOTALS outCents grows by 15000.
+// Net: PHP 0.00.
 //
-// flow:
-//   in       = money arrived (also a payment that arrived but could not become a ticket or membership: its reason says why,
-//              and an "out" line follows when it is refunded)
-//   out      = a refund was sent
-//   reversed = PayMongo later reported a sent refund as failed: the money stayed, so it counts as not refunded again
-// Amounts are what the student was charged (the payment's amountCents, which is also what a refund returns). PayMongo's own fee
+// The flow of a line:
+// in: money arrived. Also a payment that arrived but could not become a ticket or membership. Its reason says why, and an out
+// line follows when it is refunded.
+// out: a refund was sent.
+// reversed: PayMongo later reported a sent refund as failed. The money stayed, so it counts as not refunded again.
+// Amounts are what the student was charged, the payment's amountCents, which is also what a refund returns. PayMongo's own fee
 // is not shown.
 export type MoneyFlow = "in" | "out" | "reversed";
 
@@ -27,9 +27,9 @@ type Item = Record<string, unknown>;
 // Names are best effort (read by the caller): a missing one is left out, never undefined in an item.
 export type MoneyNames = { userName?: string; eventTitle?: string };
 
-// The ledger items for one payment moving: the line and the totals change. None when the payment names no org (every payment
-// made since Step 8 does; the money must still move, so a missing org skips the ledger instead of failing the work).
-//   reason: why the money came in without a purchase (needs_refund on arrival) or why it went back out (refundReason)
+// The ledger items for one payment moving: the line and the change of the totals. None when the payment names no org, because
+// the money must still move, so a missing org skips the ledger instead of failing the work.
+// reason: why the money came in without a purchase, needs_refund on arrival, or why it went back out, refundReason.
 export const moneyItems = (payment: Item, p: { flow: MoneyFlow; now: string; reason?: string; names?: MoneyNames }): TransactItem[] => {
   const orgId = payment.orgId;
   const amount = payment.amountCents;

@@ -8,14 +8,13 @@ export const PERMISSIONS = [
   "events.manage", // create and edit the org's events
   "events.checkin", // scan tickets at the door
   "events.recall", // recall a published event and refund everyone (separate from events.manage)
-  "logs.view", // read the org's activity log: who did what (12b)
+  "logs.view", // read the org's activity log, who did what
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-// What the role-management page shows next to each checkbox.
-// Record<Permission, ...> makes the compiler refuse to build if a permission is ever
-// added to the list above without a label here.
+// What the role management page shows next to each checkbox.
+// Typed by Permission, so the compiler refuses to build if a permission is ever added to the list above without a label here.
 export const PERMISSION_INFO: Record<Permission, { label: string; description: string }> = {
   "members.review": {
     label: "Review applications",

@@ -7,11 +7,11 @@ import { memberKey, paymentKey } from "../lib/core/keys";
 import { selfRefundItems } from "../lib/membership/membership-items";
 import { enqueueRefunds } from "../lib/payments/refund-queue";
 
-// POST /orgs/{orgId}/membership/refund (12e): a member takes their LAST membership fee back, in full and without asking anyone,
-// inside its refund window (28 days after paying, at most until the term ends: lib/fee-refund.ts). The paid membership ends at
-// once; the money goes back through the refund queue, and PayMongo's acceptance finishes it (refund-run.ts). Allowed in an
-// inactive org too (the money is the student's while the window is open). A student action: not in the org's activity log.
-// (Before 12e this route was an officer's refund of a member's fee; officers no longer refund fees.)
+// POST /orgs/{orgId}/membership/refund: a member takes their LAST membership fee back, in full and without asking anyone,
+// inside its refund window, 28 days after paying and at most until the term ends, see lib/membership/fee-refund.ts. The paid
+// membership ends at once. The money goes back through the refund queue, and PayMongo's acceptance finishes it, see
+// refund-run.ts. Allowed in an inactive org too, because the money is the student's while the window is open. A student
+// action, so not in the org's activity log.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const { orgId } = event.pathParameters ?? {};

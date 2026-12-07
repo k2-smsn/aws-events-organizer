@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// delete-event, tested for what Step 11b added: a deleted draft's cover file is deleted too, and only after the event
-// is gone. The table, the file delete and the permission check are replaced.
+// delete-event and the event cover: a deleted draft's cover file is deleted too, and only after the event is gone. The
+// table, the file delete and the permission check are replaced.
 const ddbSend = vi.hoisted(() => vi.fn());
 const deleteQuietly = vi.hoisted(() => vi.fn());
 const requireOrgAccess = vi.hoisted(() => vi.fn());

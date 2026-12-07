@@ -23,9 +23,10 @@ const CHANGED = "The org changed while you were saving. Reload it and try again.
 const readOrg = async (orgId: string) =>
   (await ddb.send(new GetCommand({ TableName: TABLE, Key: orgMetaKey(orgId), ConsistentRead: true }))).Item;
 
-// One event: read it again (consistent: the index may be behind) and recall it if it is still published and has not started,
-// with the existing recall (event -> recalled + the RECALL# job that starts process-recall) and its own activity log entry.
-// Answers what happened: "recalled", "skipped" (a draft, already recalled, started) or "failed" (kept conflicting).
+// One event: read it again, consistently, because the index may be behind, and recall it if it is still published and has
+// not started. It uses the existing recall, the event marked recalled plus the RECALL# job that starts process-recall, and
+// its own activity log entry. Answers recalled, skipped for a draft, an event already recalled or started, or failed when
+// it kept conflicting.
 const recallOne = async (p: { orgId: string; eventId: string; actor: LogActor; reason: string; now: string }) => {
   for (let attempt = 1; ; attempt++) {
     const ev = (await ddb.send(new GetCommand({ TableName: TABLE, Key: eventMetaKey(p.eventId), ConsistentRead: true }))).Item;
@@ -39,7 +40,7 @@ const recallOne = async (p: { orgId: string; eventId: string; actor: LogActor; r
       return "recalled" as const;
     } catch (err) {
       if (!isTransactionCanceled(err)) throw err;
-      // A failed condition: the event changed after our read (the next round reads it again). Otherwise a conflict.
+      // A failed condition means the event changed after the read, and the next round reads it again. Anything else is a conflict.
       if (attempt >= MAX_ATTEMPTS) return "failed" as const;
       if (!cancellationCodes(err).includes("ConditionalCheckFailed")) await sleep(20 * attempt + Math.random() * 40);
     }
@@ -53,14 +54,14 @@ const recallUpcoming = async (p: { orgId: string; actor: LogActor; reason: strin
   return { recalled: results.filter((r) => r === "recalled").length, failed: results.filter((r) => r === "failed").length };
 };
 
-// POST /orgs/{orgId}/deactivate {reason}: the global admin closes an org. In this order:
-//   1. ONE transaction: the org becomes inactive (it leaves the TERMENDS index) + the org.deactivated log entry.
-//      From then on every officer change answers 409 (lib/org-access.ts) and nobody can publish.
-//   2. Every upcoming published event is recalled with the existing recall (process-recall refunds paid tickets IN FULL and
-//      sends the notes). The ticket holders read "<org name> was deactivated: <reason>".
-// Calling it again on an inactive org changes nothing about the org and only finishes recalls left over by a run that stopped
-// halfway (with the reason stored at the time). Answer: 200 {orgId, status, deactivatedAt, recalled, failed}; failed > 0 means
-// some events kept conflicting: call it again.
+// POST /orgs/{orgId}/deactivate with a reason: the global admin closes an org. In this order:
+// First ONE transaction: the org becomes inactive, leaves the TERMENDS index, and gets the org.deactivated log entry. From
+// then on every officer change answers 409, see lib/orgs/org-access.ts, and nobody can publish.
+// Then every upcoming published event is recalled with the existing recall. process-recall refunds paid tickets IN FULL and
+// sends the notes. The ticket holders read that the org was deactivated, with the reason.
+// Calling it again on an inactive org changes nothing about the org and only finishes recalls left over by a run that
+// stopped halfway, with the reason stored at the time. Answer: 200 with orgId, status, deactivatedAt, recalled and failed.
+// A failed count above 0 means some events kept conflicting, so call it again.
 const deactivate = async (orgId: string, adminId: string, body: string | undefined) => {
   const parsed = parseRecallBody(body);
   if (!parsed.ok) return json(400, { error: parsed.error });

@@ -11,8 +11,8 @@ const parseGroups = (raw: unknown): string[] => {
   return String(raw).replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean);
 };
 
-// Reads the caller's identity from the verified token.
-// The authorizer only proves the token is valid; permission checks are ours.
+// Reads the caller's identity from the checked token.
+// The authorizer only proves the token is valid. Permission checks happen in the handlers.
 export const getCaller = (event: ApiEvent) => {
   const claims = event.requestContext.authorizer.jwt.claims;
   return {

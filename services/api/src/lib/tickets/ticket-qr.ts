@@ -1,11 +1,11 @@
 type Item = Record<string, unknown>;
 
 // Whether a student's ticket may show a QR code right now, decided from the ticket and its event.
-//   ok     = yes; createdAtMs is when this purchase was made (it goes into the code)
-//   refuse = no; status/error are the HTTP answer
-// Only a CONFIRMED ticket of a PUBLISHED event has a code. A held ticket is not paid yet, a refund_pending ticket
-// still looks paid but must never get in, and a recalled or draft event has nobody to let in. A ticket that was already
-// checked in has no code any more (the screen shows "checked in" instead).
+// ok: yes. createdAtMs is when this purchase was made, and it goes into the code.
+// refuse: no. status and error are the HTTP answer.
+// Only a CONFIRMED ticket of a PUBLISHED event has a code. A held ticket is not paid yet, a refund_pending ticket still looks
+// paid but must never get in, and a recalled or draft event has nobody to let in. A ticket that was already checked in has
+// no code any more, and the screen shows checked in instead.
 export type QrPlan = { ok: true; createdAtMs: number } | { ok: false; status: 404 | 409; error: string };
 
 export const planTicketQr = (ticket: Item | undefined, event: Item | undefined): QrPlan => {

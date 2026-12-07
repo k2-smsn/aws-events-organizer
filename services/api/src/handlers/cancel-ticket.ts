@@ -13,16 +13,16 @@ import { CANCEL_ITEM, cancelFreeItems, planCancel } from "../lib/tickets/ticket-
 const MAX_ATTEMPTS = 8;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// DELETE /events/{eventId}/tickets: the caller gives up THEIR OWN ticket for this event (one ticket per student per event,
-// so no ticket id is needed and nobody can touch another student's ticket).
-//   unpaid hold            -> deleted, its capacity goes back at once (200 "released")
-//   confirmed FREE ticket  -> marked cancelled, its capacity goes back at once (200 "cancelled"); 409 once it is checked in
-//   confirmed PAID ticket  -> inside its refund window: refund_pending, and its payment is queued for a full refund
-//                             (200 "refund_pending"; the seat goes back on sale when PayMongo accepts the refund);
-//                             outside the window, or with no refund policy: 409
-// A confirmed ticket that is cancelled also gives the student a "ticket cancelled" note, in the same transaction (a hold that
-// is given up gives none).
-// The decision is made by planCancel (lib/ticket-cancel.ts), the same rule the ticket list uses for canCancel.
+// DELETE /events/{eventId}/tickets: the caller gives up their OWN ticket for this event. A student has one ticket per event,
+// so no ticket id is needed and nobody can touch another student's ticket.
+// An unpaid hold is deleted and its place goes back at once, answer 200 released.
+// A confirmed FREE ticket is marked cancelled and its place goes back at once, answer 200 cancelled. Once it is checked in, 409.
+// A confirmed PAID ticket inside its refund window becomes refund_pending and its payment is queued for a full refund, answer
+// 200 refund_pending. The place goes back on sale when PayMongo accepts the refund. Outside the window, or with no refund
+// policy, 409.
+// A confirmed ticket that is cancelled also gives the student a ticket cancelled note in the same transaction. A hold that is
+// given up gives none.
+// planCancel in lib/tickets/ticket-cancel.ts decides, the same rule the ticket list uses for canCancel.
 export const handler = async (event: ApiEvent) => {
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
@@ -41,7 +41,7 @@ export const handler = async (event: ApiEvent) => {
     const plan = planCancel(ticket, ev, now);
     if (plan.action === "refuse") return json(plan.status, { error: plan.error });
 
-    // Any plan other than "refuse" means planCancel found a ticket.
+    // Any plan other than refuse means planCancel found a ticket.
     const tierId = ticket!.tierId as string;
 
     if (plan.action === "release") {

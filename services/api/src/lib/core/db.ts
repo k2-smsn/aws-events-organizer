@@ -3,8 +3,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 // Created once per Lambda container so warm invocations reuse it.
 // Credentials come from the Lambda execution role automatically.
-// The Document client lets us read and write plain JS objects instead of
-// DynamoDB's typed format ({ S: "..." }).
+// The Document client reads and writes plain JavaScript objects instead of DynamoDB's typed format.
 export const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 // Set by Terraform in each Lambda's environment block.
