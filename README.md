@@ -69,74 +69,93 @@ account goes missing, the whole demo resets within 15 minutes.
 
 ## Architecture
 
+### Requests
+
+The browser talks to four things: the web app, the image CDN, Cognito for sign-in, and the API.
+
+```mermaid
+flowchart TB
+  browser(["Browser: the React app"])
+
+  subgraph aws["AWS, ap-southeast-2"]
+    web["CloudFront + S3<br/>the web app"]
+    media["CloudFront + S3<br/>logos and covers"]
+    cognito["Cognito<br/>sign-in (SRP)"]
+    api["API Gateway<br/>HTTP API, checks the JWT"]
+    lambdas["Route Lambdas<br/>one per route, each with its own IAM role"]
+    db[("DynamoDB<br/>one table, 3 indexes")]
+    ssm["SSM Parameter Store<br/>secrets"]
+  end
+
+  paymongo["PayMongo<br/>checkout and refunds"]
+
+  browser -->|loads the app| web
+  browser -->|images, signed uploads| media
+  browser -->|signs in| cognito
+  browser -->|access token| api
+  api --> lambdas
+  lambdas --> db
+  lambdas --> ssm
+  lambdas -->|starts checkouts| paymongo
+  paymongo -.->|signed webhook| api
+```
+
+### Background work
+
+Work that should not make a student wait runs outside the request, and every piece writes back to the same table.
+
 ```mermaid
 flowchart LR
-  user([Browser])
+  db[("DynamoDB<br/>table")]
 
-  subgraph Frontend
-    site[CloudFront<br/>web app]
-    siteBucket[(S3<br/>static SPA)]
-    media[CloudFront<br/>media]
-    mediaBucket[(S3<br/>logos and covers)]
+  subgraph stream["Stream readers (exactly two)"]
+    recall["process-recall<br/>cancels the tickets of a recalled event"]
+    holds["release-expired-holds<br/>puts an expired hold back on sale"]
   end
 
-  cognito[Cognito<br/>user pool]
-
-  subgraph API
-    api[API Gateway<br/>HTTP API + JWT authorizer]
-    routes[Route Lambdas<br/>one per route]
-    webhook[PayMongo webhook<br/>Lambda]
+  subgraph refunds["Refunds"]
+    sweeper["enqueue-refunds<br/>every 2 minutes"]
+    queue[["SQS queue<br/>+ dead-letter queue"]]
+    refund["process-refund"]
   end
 
-  table[(DynamoDB<br/>single table)]
-  ssm[SSM Parameter Store<br/>secrets]
-  paymongo[PayMongo]
-
-  subgraph Background[Background work]
-    stream{{DynamoDB stream}}
-    recall[process-recall]
-    holds[release-expired-holds]
-    sweeper[enqueue-refunds<br/>every 2 min]
-    queue[[SQS refunds<br/>+ dead-letter queue]]
-    refund[process-refund]
-    hourly[reminders and<br/>membership notices<br/>hourly]
-    reset[demo-reset<br/>twice a day]
+  subgraph jobs["Other scheduled jobs"]
+    direction LR
+    reminders["send-event-reminders, hourly"]
+    ended["notify-expired-memberships, hourly"]
+    reset["demo-reset, 00:00 and 12:00 PH time"]
   end
 
-  subgraph Ops[Monitoring and cost]
-    alarms[CloudWatch alarms]
-    costSwitch[cost-switch<br/>every minute]
-    budget[AWS Budget]
-    sns[SNS email]
-  end
+  paymongo["PayMongo"]
 
-  user --> site --> siteBucket
-  user --> media --> mediaBucket
-  user -- sign in (SRP) --> cognito
-  user -- access token --> api
-  api --> routes
-  api --> webhook
-  routes --> table
-  routes -- presigned POST --> mediaBucket
-  routes -- checkout --> paymongo
-  paymongo -- signed webhook --> api
-  webhook --> table
-  routes --> ssm
-  table --> stream
-  stream --> recall
-  stream --> holds
-  recall --> table
-  holds --> table
-  sweeper --> queue --> refund
-  refund -- refund --> paymongo
-  refund --> table
-  hourly --> table
-  reset --> table
-  alarms --> sns
-  budget --> sns
-  sns --> costSwitch
-  costSwitch -- throttle / disable --> api
-  costSwitch -- disable --> site
+  db -->|item changes| recall
+  db -->|TTL deletes| holds
+  db -->|payments waiting<br/>for a refund| sweeper
+  sweeper --> queue --> refund -->|sends the refund| paymongo
+  jobs -->|reminders, notes,<br/>the demo data| db
+```
+
+### Cost safety and alarms
+
+```mermaid
+flowchart LR
+  metrics["CloudFront traffic<br/>over 500 MB in a minute"]
+  budget["AWS Budget<br/>USD 1.00 a month reached"]
+  switch{{"cost-switch<br/>checks every minute"}}
+  api["API Gateway<br/>throttled to 0"]
+  cdn["Both CloudFront<br/>distributions disabled"]
+
+  alarms["4 CloudWatch alarms<br/>switch, recall, refund, webhook"]
+  topic["SNS topic"]
+  owner(["Email to the owner"])
+
+  metrics --> switch
+  budget --> switch
+  switch --> api
+  switch --> cdn
+  switch -->|first switch-off| topic
+  alarms -->|turns red| topic
+  topic --> owner
 ```
 
 - **Frontend**: a React single-page app on S3 behind CloudFront. Images live in a separate private bucket with its own
@@ -150,6 +169,9 @@ flowchart LR
 - **Background work**: exactly two stream readers (event recalls and expired payment holds). All other asynchronous
   work runs on EventBridge Scheduler: refunds go through an SQS queue with a dead-letter queue; reminders and
   membership notices are hourly sweeps.
+- **Cost safety**: the API is throttled to 5 requests a second. If CloudFront traffic spikes or the monthly budget is
+  reached, a switch throttles the API to zero and disables both CloudFront distributions. Four alarms email the owner
+  when recalls, refunds, the webhook or the switch itself fail.
 - **Infrastructure**: everything is defined in Terraform (one file per Lambda). Region: ap-southeast-2 (Sydney).
 
 ## How a paid ticket works

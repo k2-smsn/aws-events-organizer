@@ -20,3 +20,7 @@ playwright/
 # Saved Terraform plans: only useful between plan and apply, and they hold a snapshot of state values
 tfplan*
 *.tfplan
+
+# Local only: owner notes and Claude Code settings and skills
+PROJECT-DOCUMENTATION.md
+.claude/
