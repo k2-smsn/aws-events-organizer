@@ -23,4 +23,5 @@ tfplan*
 
 # Local only: owner notes and Claude Code settings and skills
 PROJECT-DOCUMENTATION.md
+CLAUDE.md
 .claude/
