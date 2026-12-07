@@ -38,9 +38,9 @@ resource "aws_cognito_user_pool_client" "web" {
   generate_secret = false
 
   explicit_auth_flows = [
-    "ALLOW_USER_SRP_AUTH",      # what the React app will use (password never leaves the device)
-    "ALLOW_USER_PASSWORD_AUTH", # simple flow so we can sign in from the CLI for testing
-    "ALLOW_REFRESH_TOKEN_AUTH", # lets the app swap a refresh token for new tokens
+    "ALLOW_USER_SRP_AUTH",            # what the React app uses (password never leaves the device)
+    "ALLOW_ADMIN_USER_PASSWORD_AUTH", # CLI sign-in for live checks and scripts: needs AWS credentials (AdminInitiateAuth)
+    "ALLOW_REFRESH_TOKEN_AUTH",       # lets the app swap a refresh token for new tokens
   ]
 
   # Step 12j: a signed-in user may change none of their own attributes. The demo accounts are shared, so a visitor could
