@@ -11,7 +11,7 @@ rmSync("dist", { recursive: true, force: true });
 
 await build({
   entryPoints,
-  outbase: "src/handlers", // src/handlers/x.ts -> dist/x.mjs
+  outbase: "src/handlers", // src/handlers/x.ts becomes dist/x.mjs
   outdir: "dist",
   outExtension: { ".js": ".mjs" }, // .mjs makes Lambda treat the file as an ES module
   bundle: true, // copy imported code (src/lib, zod) into each output file
