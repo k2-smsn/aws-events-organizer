@@ -1,12 +1,12 @@
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { MEMBER_PREFIX, orgMetaKey, roleKey, userPk } from "../lib/keys";
-import { canPayMembership } from "../lib/membership-fee";
-import { feeOf, isActiveMember, paidUntil, renewRefusal } from "../lib/membership";
-import { isOrgInactive } from "../lib/org-status";
-import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE, resolvePermissions } from "../lib/permissions";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { MEMBER_PREFIX, orgMetaKey, roleKey, userPk } from "../lib/core/keys";
+import { canPayMembership } from "../lib/membership/membership-fee";
+import { feeOf, isActiveMember, paidUntil, renewRefusal } from "../lib/membership/membership";
+import { isOrgInactive } from "../lib/orgs/org-status";
+import { DIRECTOR_ROLE_ID, DIRECTOR_ROLE_TITLE, resolvePermissions } from "../lib/orgs/permissions";
 
 // Lists the caller's own memberships (any status) with org name, role and permissions.
 // Display data for the UI. The real permission check on each request is requireOrgAccess.

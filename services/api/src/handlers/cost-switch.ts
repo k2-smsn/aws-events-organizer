@@ -3,7 +3,7 @@ import { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { SNSClient } from "@aws-sdk/client-sns";
 import type { SNSEvent } from "aws-lambda";
-import { checkFlood, floodSettingsFromEnv, switchOff, switchTargetsFromEnv } from "../lib/cost-switch";
+import { checkFlood, floodSettingsFromEnv, switchOff, switchTargetsFromEnv } from "../lib/ops/cost-switch";
 
 // Created once per Lambda container. CloudFront is a global service (its API is signed for us-east-1), and its metrics
 // live ONLY in us-east-1. The API stage and the notice topic are in this Lambda's own region.

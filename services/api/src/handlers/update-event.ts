@@ -1,13 +1,13 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { fieldChanges, logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { checkEventTimes } from "../lib/event-model";
-import { updateEventSchema } from "../lib/events";
-import { json } from "../lib/http";
-import { eventGsi1, eventMetaKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { parseBody } from "../lib/validate";
+import { fieldChanges, logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { checkEventTimes } from "../lib/events/event-model";
+import { updateEventSchema } from "../lib/events/events";
+import { json } from "../lib/core/http";
+import { eventGsi1, eventMetaKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { parseBody } from "../lib/core/validate";
 
 // Edit an event. Needs events.manage in the event's org (the Director has it; the admin group does not).
 //   draft     -> any field in the body (title, description, location, startsAt, endsAt, refundPolicy)

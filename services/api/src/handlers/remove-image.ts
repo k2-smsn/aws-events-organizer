@@ -1,11 +1,11 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { imageLogItem, imageRefusal, imageTargetOf, removeImageUpdate, targetIds } from "../lib/image-upload";
-import { requireOrgAccess } from "../lib/org-access";
-import { deleteQuietly } from "../lib/s3";
+import { orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { imageLogItem, imageRefusal, imageTargetOf, removeImageUpdate, targetIds } from "../lib/images/image-upload";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { deleteQuietly } from "../lib/core/s3";
 
 // Removes an image: the item stops pointing at it first (conditional write), then the file is deleted.
 // DELETE /orgs/{orgId}/logo and DELETE /orgs/{orgId}/events/{eventId}/cover (also on a recalled event). Removing when

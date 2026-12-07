@@ -1,13 +1,13 @@
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { allFieldChanges, logItem, namedFields, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled } from "../lib/db";
-import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/draft-event";
-import { json } from "../lib/http";
-import { requireOrgAccess } from "../lib/org-access";
-import { checkTierPrices, type TierSummaryItem } from "../lib/tier-rules";
-import { setVisibilitySchema } from "../lib/tier-schemas";
-import { parseBody } from "../lib/validate";
+import { allFieldChanges, logItem, namedFields, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled } from "../lib/core/db";
+import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/events/draft-event";
+import { json } from "../lib/core/http";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { checkTierPrices, type TierSummaryItem } from "../lib/events/tier-rules";
+import { setVisibilitySchema } from "../lib/events/tier-schemas";
+import { parseBody } from "../lib/core/validate";
 
 // Change a DRAFT event's visibility together with the prices of EVERY tier, in ONE transaction
 // (event item + every tier item, at most 11 items). Needs events.manage in the event's org.

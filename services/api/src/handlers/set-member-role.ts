@@ -1,13 +1,13 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
-import { json } from "../lib/http";
-import { memberKey, roleKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/permissions";
-import { parseBody } from "../lib/validate";
+import { logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { memberKey, roleKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
+import { parseBody } from "../lib/core/validate";
 
 const bodySchema = z.object({ roleId: z.string().min(1) });
 

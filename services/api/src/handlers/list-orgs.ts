@@ -1,12 +1,12 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { applicationWindow } from "../lib/application-window";
-import { mediaUrl } from "../lib/media-url";
-import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/keys";
-import { feeOf } from "../lib/membership";
-import { isOrgInactive } from "../lib/org-status";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { applicationWindow } from "../lib/membership/application-window";
+import { mediaUrl } from "../lib/images/media-url";
+import { MEMBER_PREFIX, ORGS_PK, userPk } from "../lib/core/keys";
+import { feeOf } from "../lib/membership/membership";
+import { isOrgInactive } from "../lib/orgs/org-status";
 
 // Lists orgs. Any signed-in user may call this; the authorizer already verified the token.
 // An org whose application window has not opened yet is visible only to admins and to

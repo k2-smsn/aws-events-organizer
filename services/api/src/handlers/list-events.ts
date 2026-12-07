@@ -1,7 +1,7 @@
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { badCursorResponse, collectEvents, isBadCursor, loadActiveOrgIds, loadOrgNames, toCard } from "../lib/event-view";
-import { json } from "../lib/http";
-import { encodeCursor, parseListQuery } from "../lib/paging";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { badCursorResponse, collectEvents, isBadCursor, loadActiveOrgIds, loadOrgNames, toCard } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
 const CURSOR_ATTRS = ["PK", "SK", "GSI2PK", "GSI2SK"];
 

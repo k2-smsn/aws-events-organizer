@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { logItem } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { parseDate } from "../lib/dates";
-import { ddb, TABLE, isTransactionCanceled } from "../lib/db";
-import { json } from "../lib/http";
-import { ORGS_PK, orgMetaKey, orgNameKey } from "../lib/keys";
-import { orgNameSchema } from "../lib/org-names";
-import { readUserName } from "../lib/user-name";
-import { parseBody } from "../lib/validate";
+import { logItem } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { parseDate } from "../lib/core/dates";
+import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { ORGS_PK, orgMetaKey, orgNameKey } from "../lib/core/keys";
+import { orgNameSchema } from "../lib/orgs/org-names";
+import { readUserName } from "../lib/account/user-name";
+import { parseBody } from "../lib/core/validate";
 
 // Request body shape. Zod trims the strings and rejects wrong types or lengths.
 // The two dates are only checked for presence here; parseDate validates them below.

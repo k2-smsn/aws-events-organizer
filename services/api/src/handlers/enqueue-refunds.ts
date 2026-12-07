@@ -1,8 +1,8 @@
 import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb, isConditionFailed } from "../lib/db";
-import { enqueueRefunds } from "../lib/refund-queue";
-import type { UpdateInput } from "../lib/ddb-types";
-import { needsRefundQuery, QUEUE_RETRY_MS, queuedUpdate, requeueClaimUpdate, RETRY_CLAIM_MS, staleClaimsQuery } from "../lib/refund-items";
+import { ddb, isConditionFailed } from "../lib/core/db";
+import { enqueueRefunds } from "../lib/payments/refund-queue";
+import type { UpdateInput } from "../lib/core/ddb-types";
+import { needsRefundQuery, QUEUE_RETRY_MS, queuedUpdate, requeueClaimUpdate, RETRY_CLAIM_MS, staleClaimsQuery } from "../lib/payments/refund-items";
 
 // Runs every 2 minutes (EventBridge Scheduler; no API route). The safety net of the refund pipeline: it puts every payment
 // that is waiting for a refund on the refund queue, so a refund is never lost because a message could not be sent when the

@@ -1,15 +1,15 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { removalRefundsFee } from "../lib/fee-refund";
-import { memberKey, paymentKey } from "../lib/keys";
-import { REMOVE_ITEM, removeMemberItems } from "../lib/membership-items";
-import { readOrgName } from "../lib/org-name";
-import { requireOrgAccess } from "../lib/org-access";
-import { DIRECTOR_ROLE_ID } from "../lib/permissions";
-import { enqueueRefunds } from "../lib/refund-queue";
+import { logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { removalRefundsFee } from "../lib/membership/fee-refund";
+import { memberKey, paymentKey } from "../lib/core/keys";
+import { REMOVE_ITEM, removeMemberItems } from "../lib/membership/membership-items";
+import { readOrgName } from "../lib/orgs/org-name";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
+import { enqueueRefunds } from "../lib/payments/refund-queue";
 
 // DELETE /orgs/{orgId}/members/{userId} (12c): an officer removes an approved member.
 //   - members.review removes a plain member; a member who holds a custom role only the Director; the Director never.

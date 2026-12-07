@@ -1,11 +1,11 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { selfRefundRefusal } from "../lib/fee-refund";
-import { json } from "../lib/http";
-import { memberKey, paymentKey } from "../lib/keys";
-import { selfRefundItems } from "../lib/membership-items";
-import { enqueueRefunds } from "../lib/refund-queue";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { selfRefundRefusal } from "../lib/membership/fee-refund";
+import { json } from "../lib/core/http";
+import { memberKey, paymentKey } from "../lib/core/keys";
+import { selfRefundItems } from "../lib/membership/membership-items";
+import { enqueueRefunds } from "../lib/payments/refund-queue";
 
 // POST /orgs/{orgId}/membership/refund (12e): a member takes their LAST membership fee back, in full and without asking anyone,
 // inside its refund window (28 days after paying, at most until the term ends: lib/fee-refund.ts). The paid membership ends at

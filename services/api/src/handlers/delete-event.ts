@@ -1,11 +1,11 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
-import { logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { deleteQuietly } from "../lib/s3";
+import { logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { deleteQuietly } from "../lib/core/s3";
 
 const CHANGED = "The event changed while you were editing it. Reload it and try again.";
 

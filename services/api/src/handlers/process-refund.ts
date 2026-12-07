@@ -1,6 +1,6 @@
-import { processRefund } from "../lib/refund-run";
-import { parseRefundMessage } from "../lib/refund-queue";
-import { getSecret } from "../lib/secrets";
+import { processRefund } from "../lib/payments/refund-run";
+import { parseRefundMessage } from "../lib/payments/refund-queue";
+import { getSecret } from "../lib/core/secrets";
 
 type SqsRecord = { messageId: string; body?: string };
 

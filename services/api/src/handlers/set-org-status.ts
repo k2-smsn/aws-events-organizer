@@ -1,14 +1,14 @@
 import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, type LogActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import type { TransactItem } from "../lib/ddb-types";
-import { parseRecallBody, recallBlocker, recallItems } from "../lib/event-recall";
-import { json } from "../lib/http";
-import { eventMetaKey, orgMetaKey } from "../lib/keys";
-import { deactivateUpdate, reactivateUpdate, upcomingOrgEventsQuery } from "../lib/org-deactivation";
-import { deactivationRecallReason, isOrgInactive } from "../lib/org-status";
-import { readUserName } from "../lib/user-name";
+import { logItem, type LogActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import type { TransactItem } from "../lib/core/ddb-types";
+import { parseRecallBody, recallBlocker, recallItems } from "../lib/events/event-recall";
+import { json } from "../lib/core/http";
+import { eventMetaKey, orgMetaKey } from "../lib/core/keys";
+import { deactivateUpdate, reactivateUpdate, upcomingOrgEventsQuery } from "../lib/orgs/org-deactivation";
+import { deactivationRecallReason, isOrgInactive } from "../lib/orgs/org-status";
+import { readUserName } from "../lib/account/user-name";
 
 type Item = Record<string, unknown>;
 

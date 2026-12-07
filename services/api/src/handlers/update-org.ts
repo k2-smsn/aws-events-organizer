@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { fieldChanges, logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { parseDate } from "../lib/dates";
-import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { normalizeName, orgMetaKey, orgNameKey, termEndGsi3 } from "../lib/keys";
-import { mediaUrl } from "../lib/media-url";
-import { feeOf } from "../lib/membership";
-import { feeLockError, feeSettingsError, termAfterEdit } from "../lib/membership-fee";
-import { requireOrgAccess } from "../lib/org-access";
-import { orgNameSchema } from "../lib/org-names";
-import { parseBody } from "../lib/validate";
+import { fieldChanges, logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { parseDate } from "../lib/core/dates";
+import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { normalizeName, orgMetaKey, orgNameKey, termEndGsi3 } from "../lib/core/keys";
+import { mediaUrl } from "../lib/images/media-url";
+import { feeOf } from "../lib/membership/membership";
+import { feeLockError, feeSettingsError, termAfterEdit } from "../lib/membership/membership-fee";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { orgNameSchema } from "../lib/orgs/org-names";
+import { parseBody } from "../lib/core/validate";
 
 // Every field is optional, but at least one must be sent.
 // For the dates: absent = leave as is, null = clear, string = set (validated below).

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { isImageType } from "../lib/image-check";
-import { imageRefusal, imageTargetOf, incomingKey, UPLOAD_EXPIRES_SECONDS } from "../lib/image-upload";
-import { requireOrgAccess } from "../lib/org-access";
-import { MEDIA_BUCKET, runtimeCredentials, runtimeRegion } from "../lib/s3";
-import { presignedPost } from "../lib/s3-post-policy";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { isImageType } from "../lib/images/image-check";
+import { imageRefusal, imageTargetOf, incomingKey, UPLOAD_EXPIRES_SECONDS } from "../lib/images/image-upload";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { MEDIA_BUCKET, runtimeCredentials, runtimeRegion } from "../lib/core/s3";
+import { presignedPost } from "../lib/images/s3-post-policy";
 
 // Step 1 of an image upload: hands the browser a signed form for ONE file at incoming/<new id>, valid 5 minutes.
 // POST /orgs/{orgId}/logo/upload-url and POST /orgs/{orgId}/events/{eventId}/cover/upload-url

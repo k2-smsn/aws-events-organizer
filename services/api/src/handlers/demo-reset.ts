@@ -1,6 +1,6 @@
-import { deleteOtherUsers, ensurePersonas, personaProblem, releaseLock, setPassword, takeLock, wipeMedia, wipeTable, writeSeed } from "../lib/demo-reset";
-import { PERSONAS, seedItems } from "../lib/demo-seed";
-import { getSecret } from "../lib/secrets";
+import { deleteOtherUsers, ensurePersonas, personaProblem, releaseLock, setPassword, takeLock, wipeMedia, wipeTable, writeSeed } from "../lib/account/demo-reset";
+import { PERSONAS, seedItems } from "../lib/account/demo-seed";
+import { getSecret } from "../lib/core/secrets";
 
 // Step 12j: the demo reset. No route: EventBridge Scheduler calls it with {"mode":"reset"} at 00:00 and 12:00 Philippine time
 // and with {"mode":"guard"} every 15 minutes; scripts/reset-demo.ps1 calls it with {"mode":"reset"} by hand.

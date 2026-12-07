@@ -1,11 +1,11 @@
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { logItem, orgActor } from "../lib/activity-log";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, isTransactionCanceled, TABLE } from "../lib/db";
-import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/draft-event";
-import { json } from "../lib/http";
-import { tierKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
+import { logItem, orgActor } from "../lib/orgs/activity-log";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
+import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/events/draft-event";
+import { json } from "../lib/core/http";
+import { tierKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
 
 // Delete one tier of a DRAFT event (an event keeps at least one tier). Needs events.manage in the event's org.
 // One transaction deletes the tier item and updates the event item (tierSummary + updatedAt, optimistic lock).

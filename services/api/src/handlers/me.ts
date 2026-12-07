@@ -1,5 +1,5 @@
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { json } from "../lib/http";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { json } from "../lib/core/http";
 
 // Returns the caller's user id and Cognito groups from the verified token.
 export const handler = async (event: ApiEvent) => {

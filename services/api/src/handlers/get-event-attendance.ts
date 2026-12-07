@@ -1,12 +1,12 @@
 import { BatchGetCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { holdersQuery, tierCounts, tiersQuery, toHolders } from "../lib/attendance";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { ddb, TABLE } from "../lib/db";
-import { badCursorResponse, isBadCursor } from "../lib/event-view";
-import { json } from "../lib/http";
-import { eventMetaKey, userProfileKey } from "../lib/keys";
-import { requireOrgAccess } from "../lib/org-access";
-import { decodeCursor, encodeCursor } from "../lib/paging";
+import { holdersQuery, tierCounts, tiersQuery, toHolders } from "../lib/events/attendance";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { ddb, TABLE } from "../lib/core/db";
+import { badCursorResponse, isBadCursor } from "../lib/events/event-view";
+import { json } from "../lib/core/http";
+import { eventMetaKey, userProfileKey } from "../lib/core/keys";
+import { requireOrgAccess } from "../lib/orgs/org-access";
+import { decodeCursor, encodeCursor } from "../lib/core/paging";
 
 type Item = Record<string, unknown>;
 

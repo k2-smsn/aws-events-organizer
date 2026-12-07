@@ -1,14 +1,14 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { getCaller, type ApiEvent } from "../lib/auth";
-import { prepareCheckout } from "../lib/checkout-prepare";
-import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/checkout-session";
-import { ddb, TABLE } from "../lib/db";
-import { json } from "../lib/http";
-import { memberKey, orgMetaKey, paymentKey } from "../lib/keys";
-import { feeOf } from "../lib/membership";
-import { planMembershipCheckout } from "../lib/membership-fee";
-import { startMembershipPaymentItems } from "../lib/membership-items";
-import { returnOrigin, returnUrls } from "../lib/payment-rules";
+import { getCaller, type ApiEvent } from "../lib/core/auth";
+import { prepareCheckout } from "../lib/payments/checkout-prepare";
+import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/payments/checkout-session";
+import { ddb, TABLE } from "../lib/core/db";
+import { json } from "../lib/core/http";
+import { memberKey, orgMetaKey, paymentKey } from "../lib/core/keys";
+import { feeOf } from "../lib/membership/membership";
+import { planMembershipCheckout } from "../lib/membership/membership-fee";
+import { startMembershipPaymentItems } from "../lib/membership/membership-items";
+import { returnOrigin, returnUrls } from "../lib/payments/payment-rules";
 
 type Item = Record<string, unknown>;
 

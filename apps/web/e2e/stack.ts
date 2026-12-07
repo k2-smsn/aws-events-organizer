@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { PERSONAS as API_PERSONAS, type PersonaKey } from "../../../services/api/src/lib/demo-personas";
+import { PERSONAS as API_PERSONAS, type PersonaKey } from "../../../services/api/src/lib/account/demo-personas";
 
 // ---- What the end-to-end tests need to know about the live stack (Step 14) ----
 // Everything comes from `terraform output` (infra/envs/dev), so the tests always use the current Cognito pool and app client
@@ -58,7 +58,7 @@ export const demoPassword = (): string => {
 // purpose, so this pulls in nothing else from the API).
 const personaEmail = (key: PersonaKey): string => {
   const persona = API_PERSONAS.find((p) => p.key === key);
-  if (!persona) throw new Error(`No demo persona "${key}" in services/api/src/lib/demo-personas.ts.`);
+  if (!persona) throw new Error(`No demo persona "${key}" in services/api/src/lib/account/demo-personas.ts.`);
   return persona.email;
 };
 export const PERSONAS = {
@@ -70,7 +70,7 @@ export const PERSONAS = {
 };
 export type Persona = keyof typeof PERSONAS;
 
-// The seeded ids (services/api/src/lib/demo-seed.ts DEMO_IDS): fixed, so the tests can open pages directly.
+// The seeded ids (services/api/src/lib/account/demo-seed.ts DEMO_IDS): fixed, so the tests can open pages directly.
 export const IDS = {
   codingOrg: "d0000000-0000-4000-8000-000000000001",
   openLab: "d0000000-0000-4000-8000-000000000031",
