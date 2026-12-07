@@ -4,7 +4,7 @@ import { TABLE } from "./db";
 import type { TransactItem } from "./ddb-types";
 import { removalRefundsFee } from "./fee-refund";
 import { memberKey, ticketKey, userPk, userProfileKey } from "./keys";
-import { PERSONAS } from "./demo-seed";
+import { PERSONAS } from "./demo-personas";
 import { formatPhp } from "./notification-rules";
 import { DIRECTOR_ROLE_ID } from "./permissions";
 import { planCancel } from "./ticket-cancel";
@@ -39,7 +39,7 @@ export const parseEmailParam = (raw: string | undefined): string | null => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 };
 
-// The five public demo accounts (lib/demo-seed.ts PERSONAS) are never deleted: the demo-reset guard would notice one missing
+// The five public demo accounts (lib/demo-personas.ts) are never deleted: the demo-reset guard would notice one missing
 // and reset the whole demo for every visitor. The reason joins the others, so a visitor still sees the account's real reasons.
 //   Example: a visitor signed in as Dan presses Delete account -> refused with this line (and any other reason Dan has).
 export const DEMO_ACCOUNT_REASON = "This is a shared demo account, so it cannot be deleted.";
