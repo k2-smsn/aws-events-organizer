@@ -11,7 +11,8 @@
 #     deletes the event. Anything left behind is removed by the next demo reset (00:00 and 12:00 Philippine time).
 # Exit code: 0 PASS, 1 FAIL or error, 2 WARNING (no oversell, but a claim was told to try again and a ticket stayed unsold).
 #
-# Sign-in uses USER_PASSWORD_AUTH (like the live curl checks): when that flow is turned off, this script must change too.
+# Sign-in uses ADMIN_USER_PASSWORD_AUTH (admin-initiate-auth, signed with the owner's AWS credentials): the app client
+# allows no public password flow, only SRP (the web app) and this admin flow.
 
 $ErrorActionPreference = "Stop"
 $region = "ap-southeast-2"
@@ -72,7 +73,7 @@ function Invoke-Api([string]$method, [string]$path, [string]$token, $body) {
 }
 
 function Get-AccessToken([string]$email, [string]$password) {
-  $token = aws cognito-idp initiate-auth --region $region --client-id $clientId --auth-flow USER_PASSWORD_AUTH `
+  $token = aws cognito-idp admin-initiate-auth --region $region --user-pool-id $poolId --client-id $clientId --auth-flow ADMIN_USER_PASSWORD_AUTH `
     --auth-parameters "USERNAME=$email,PASSWORD=$password" --query AuthenticationResult.AccessToken --output text
   if ($LASTEXITCODE -ne 0 -or -not $token) { throw "Sign-in failed for $email" }
   return $token
