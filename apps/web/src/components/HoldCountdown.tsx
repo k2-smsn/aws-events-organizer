@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { formatCountdown, msLeft } from "../lib/tickets";
-import { useNow } from "../lib/useNow";
+import { useNow } from "../hooks/useNow";
 
 // "Hold expires in m:ss", counting down from the SERVER's expiry time. When it reaches 0 the parent is told once
 // (onExpired) so it can reload: the server decides whether the hold is really over, this is only the display.

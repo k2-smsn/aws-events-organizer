@@ -7,7 +7,7 @@ import { bottomTabOf, initialOf, type BottomTab } from "../lib/nav";
 import { bellBadge, bellLabel } from "../lib/notifications";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { Skeleton } from "./ui";
-import { useCanScan, useIsAdmin } from "./useAccess";
+import { useCanScan, useIsAdmin } from "../hooks/useAccess";
 
 // The app's name with its mark. Links to the events feed.
 const Brand = () => (
