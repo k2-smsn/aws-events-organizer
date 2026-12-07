@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/api/client";
+
+// ApiError lives in the API client, which reads the VITE_* settings on import: CI has no .env.local.
+vi.mock("../src/config", () => ({ config: { apiUrl: "https://api.test" } }));
 import type { DeleteAccountResult } from "../src/api/types";
 import { deleteAccountConfirm, deleteUserConfirm, deleteUserResultText, deletionProblem } from "../src/lib/account";
 
