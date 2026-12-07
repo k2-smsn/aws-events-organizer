@@ -6,7 +6,7 @@ import { CodeScanner } from "../components/CodeScanner";
 import { Button, ErrorBox, inputClass, Notice, PageHeader, Skeleton } from "../components/ui";
 import { errorMessage, formatDateTime } from "../lib/format";
 import { isOpenForCheckIn, isRepeatScan, type ScanOutcome } from "../lib/scan";
-import { useNow } from "../lib/useNow";
+import { useNow } from "../hooks/useNow";
 
 type Phase = "scanning" | "sending" | "result";
 

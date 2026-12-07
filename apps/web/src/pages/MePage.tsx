@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { DeletionProblem } from "../components/DeletionProblem";
 import { ThemeSwitch } from "../components/ThemeSwitch";
 import { AskDialog, Button, Card, PageHeader } from "../components/ui";
-import { useCanScan, useIsAdmin } from "../components/useAccess";
+import { useCanScan, useIsAdmin } from "../hooks/useAccess";
 import { ACCOUNT_DELETED_NOTICE, deleteAccountConfirm } from "../lib/account";
 
 const Row = ({ to, icon, title, hint }: { to: string; icon: ReactNode; title: string; hint: string }) => (
