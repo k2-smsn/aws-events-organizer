@@ -1,8 +1,9 @@
 import { Ticket } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { Button, Card, ErrorBox, Field, inputClass, Notice, Skeleton } from "../components/ui";
+import { Button, Card, ErrorBox, Field, inputClass, Notice, PasswordField, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage } from "../lib/format";
 
 // The public demo accounts. There is no sign up, and the demo reset makes these again twice a day. Clicking one fills in
@@ -23,6 +24,8 @@ export const SignInPage = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  usePageTitle("Sign in");
 
   if (state.status === "loading") return <Skeleton lines={4} />;
   if (state.status === "signedIn") return <Navigate to={from} replace />;
@@ -57,9 +60,7 @@ export const SignInPage = () => {
           <Field label="Email">
             <input className={inputClass} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Password">
-            <input className={inputClass} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
+          <PasswordField label="Password" value={password} onChange={setPassword} inputRef={passwordRef} />
           <Button type="submit" className="w-full" busy={busy} busyLabel="Signing in...">
             Sign in
           </Button>
@@ -70,13 +71,16 @@ export const SignInPage = () => {
         <h2 id="demo-accounts" className="text-sm font-semibold text-ink">
           Try a demo account
         </h2>
-        <p className="mt-0.5 text-xs text-ink-muted">Tap one to fill in its email. The password is in the README.</p>
+        <p className="mt-0.5 text-xs text-ink-muted">Tap one to fill in its email, then type the password from the README.</p>
         <ul className="mt-3 space-y-2">
           {DEMO_ACCOUNTS.map((a) => (
             <li key={a.email}>
               <button
                 type="button"
-                onClick={() => setEmail(a.email)}
+                onClick={() => {
+                  setEmail(a.email);
+                  passwordRef.current?.focus(); // the email is filled in, so the password is next
+                }}
                 aria-pressed={email === a.email}
                 className={`w-full rounded-lg border px-4 py-2.5 text-left transition-colors ${email === a.email ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-subtle"}`}
               >

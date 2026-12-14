@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useCreateEvent } from "../api/mutations";
 import type { Visibility } from "../api/types";
 import { Button, ErrorBox, PageHeader, Section } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { useUnsavedWarning } from "../hooks/useUnsavedWarning";
 import { createEventBody, detailsFormOf, MAX_TIERS, newTierForm, type DetailsForm, type TierForm } from "../lib/event-form";
 import { actionError } from "../lib/org-page";
 import { DetailsFields, TierFields, VisibilitySelect } from "./event-edit/fields";
@@ -17,6 +19,10 @@ export const EventCreatePage = () => {
   const [visibility, setVisibility] = useState<Visibility>("public");
   const [tiers, setTiers] = useState<TierForm[]>(() => [newTierForm("General")]);
   const [problem, setProblem] = useState<string | null>(null);
+  // The form as it opened, to tell whether anything was typed since.
+  const [blank] = useState(() => JSON.stringify([detailsFormOf(null), "public", [newTierForm("General")]]));
+  usePageTitle("New event");
+  useUnsavedWarning(!create.isSuccess && JSON.stringify([details, visibility, tiers]) !== blank);
 
   const setTier = (i: number) => (form: TierForm) => setTiers((list) => list.map((t, j) => (j === i ? form : t)));
 

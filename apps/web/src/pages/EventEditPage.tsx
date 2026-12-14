@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { useEvent } from "../api/queries";
 import { ImagePicker } from "../components/ImagePicker";
 import { Badge, ErrorBox, Section, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage } from "../lib/format";
 import { COVER_MAX_SIDE } from "../lib/images";
 import { DetailsSection, StatusSection, TiersSection, VisibilitySection } from "./event-edit/sections";
@@ -15,6 +16,7 @@ const STATUS_BADGE = { draft: <Badge>Draft</Badge>, published: <Badge tone="succ
 export const EventEditPage = () => {
   const { orgId = "", eventId = "" } = useParams();
   const query = useEvent(eventId);
+  usePageTitle(query.data ? `Edit: ${query.data.title}` : "Edit event");
 
   if (query.isPending) return <Skeleton lines={6} />;
   if (query.error) {

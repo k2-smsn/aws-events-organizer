@@ -1,8 +1,10 @@
+import { ArrowLeft } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useMyMemberships, useOrgs } from "../api/queries";
 import { MembershipBadges } from "../components/MembershipBadges";
 import { OrgLogo } from "../components/OrgLogo";
 import { Card, EmptyState, ErrorBox, Skeleton, Tabs } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage } from "../lib/format";
 import { orgTabs, tabOf, TAB_LABELS } from "../lib/org-page";
 import { inactiveText, isInactive, membershipFor } from "../lib/orgs";
@@ -23,6 +25,7 @@ export const OrgPage = () => {
   const [params, setParams] = useSearchParams();
   const orgs = useOrgs();
   const memberships = useMyMemberships();
+  usePageTitle(orgs.data?.orgs.find((o) => o.orgId === orgId)?.name ?? "Organization");
 
   if (orgs.isPending || memberships.isPending) return <Skeleton lines={4} />;
   if (orgs.error || memberships.error) return <ErrorBox>{errorMessage(orgs.error ?? memberships.error)}</ErrorBox>;
@@ -52,6 +55,10 @@ export const OrgPage = () => {
 
   return (
     <div className="space-y-4">
+      <Link to="/orgs" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        All organizations
+      </Link>
       <div className="flex items-center gap-4">
         <OrgLogo org={org} size="h-16 w-16" />
         <div className="min-w-0 space-y-1">

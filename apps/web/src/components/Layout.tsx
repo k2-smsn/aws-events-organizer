@@ -1,11 +1,12 @@
 import { Bell, CalendarDays, Ticket } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router";
 import { useBellNotes } from "../api/queries";
 import { useAuth } from "../auth/AuthContext";
-import { bottomTabOf, initialOf, type BottomTab } from "../lib/nav";
+import { bottomTabOf, initialOf, scrollsToTop, type BottomTab } from "../lib/nav";
 import { bellBadge, bellLabel } from "../lib/notifications";
 import { ThemeSwitch } from "./ThemeSwitch";
+import { Toaster } from "./Toaster";
 import { Skeleton } from "./ui";
 import { useCanScan, useIsAdmin } from "../hooks/useAccess";
 
@@ -132,11 +133,24 @@ const BottomBar = ({ email }: { email: string }) => {
   );
 };
 
+// A new page starts at the top, so an event opened from far down the list does not open halfway down. Back and forward
+// keep the place the browser remembers (see scrollsToTop).
+const useScrollToTop = () => {
+  const { pathname } = useLocation();
+  const kind = useNavigationType();
+  const last = useRef(pathname);
+  useEffect(() => {
+    if (scrollsToTop(last.current, pathname, kind)) window.scrollTo(0, 0);
+    last.current = pathname;
+  }, [pathname, kind]);
+};
+
 // The frame around every page. Signed in: the top bar (links, light/dark, bell and account on a wide screen) and the
 // bottom bar on a phone. Signed out (the sign-in page): only the name and the light/dark switch.
 export const Layout = () => {
   const { state } = useAuth();
   const signedIn = state.status === "signedIn";
+  useScrollToTop();
 
   return (
     <div className="min-h-screen">
@@ -159,6 +173,7 @@ export const Layout = () => {
         </Suspense>
       </main>
       {signedIn && <BottomBar email={state.email} />}
+      <Toaster />
     </div>
   );
 };

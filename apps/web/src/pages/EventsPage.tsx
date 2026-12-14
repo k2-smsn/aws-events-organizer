@@ -2,7 +2,8 @@ import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { useEvents } from "../api/queries";
 import { EventCardLink } from "../components/EventCardLink";
-import { Button, Card, EmptyState, ErrorBox, LoadMore, PageHeader, PastToggle, Skeleton } from "../components/ui";
+import { Button, Card, CardSkeleton, EmptyState, ErrorBox, LoadMore, PageHeader, PastToggle } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage } from "../lib/format";
 
 // The list of published events: upcoming (soonest first) or past (latest first), 12 at a time.
@@ -10,6 +11,7 @@ export const EventsPage = () => {
   const [past, setPast] = useState(false);
   const { data, error, isPending, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useEvents(past);
   const events = data?.pages.flatMap((page) => page.events) ?? [];
+  usePageTitle("Events");
 
   return (
     <div>
@@ -17,10 +19,8 @@ export const EventsPage = () => {
 
       {isPending && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {[0, 1].map((i) => (
-            <Card key={i}>
-              <Skeleton lines={4} label="Loading events..." />
-            </Card>
+          {[0, 1, 2, 3].map((i) => (
+            <CardSkeleton key={i} cover label="Loading events..." />
           ))}
         </div>
       )}

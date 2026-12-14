@@ -19,3 +19,17 @@ export const bottomTabOf = (path: string): BottomTab | null => {
 
 // The letter in the round account button: the first letter of the email, or "?" while it is unknown.
 export const initialOf = (email: string): string => email.trim().charAt(0).toUpperCase() || "?";
+
+// The app's name, last in every browser tab title.
+export const APP_NAME = "Org Events";
+
+// The browser tab's title: the page's name, then the app's name, such as "My tickets · Org Events". A missing or blank
+// name gives the app's name alone, such as while an event is still loading.
+export const pageTitle = (name?: string | null): string => {
+  const trimmed = name?.trim();
+  return trimmed ? `${trimmed} \u00B7 ${APP_NAME}` : APP_NAME;
+};
+
+// Whether a move to a new address starts the page at the top. Back and forward (POP) keep the place the browser
+// remembers, and a change of only the query, such as an org tab, keeps the place too.
+export const scrollsToTop = (fromPath: string, toPath: string, kind: "POP" | "PUSH" | "REPLACE"): boolean => kind !== "POP" && fromPath !== toPath;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bottomTabOf, initialOf } from "../src/lib/nav";
+import { bottomTabOf, initialOf, pageTitle, scrollsToTop } from "../src/lib/nav";
 
 describe("bottomTabOf", () => {
   it("lights Events for the feed and an event page", () => {
@@ -33,5 +33,34 @@ describe("initialOf", () => {
 
   it("shows ? while the email is unknown", () => {
     expect(initialOf("")).toBe("?");
+  });
+});
+
+describe("pageTitle", () => {
+  it("puts the page name before the app name", () => {
+    expect(pageTitle("My tickets")).toBe("My tickets \u00B7 Org Events");
+    expect(pageTitle("  Open Lab ")).toBe("Open Lab \u00B7 Org Events");
+  });
+
+  it("gives the app name alone for a missing or blank name", () => {
+    expect(pageTitle()).toBe("Org Events");
+    expect(pageTitle(null)).toBe("Org Events");
+    expect(pageTitle("   ")).toBe("Org Events");
+  });
+});
+
+describe("scrollsToTop", () => {
+  it("starts a new page at the top after a link or a replace", () => {
+    expect(scrollsToTop("/", "/events/e1", "PUSH")).toBe(true);
+    expect(scrollsToTop("/orgs/new", "/orgs/o1/events/e1/edit", "REPLACE")).toBe(true);
+  });
+
+  it("keeps the place on back and forward", () => {
+    expect(scrollsToTop("/events/e1", "/", "POP")).toBe(false);
+  });
+
+  it("keeps the place when only the query changes, such as an org tab", () => {
+    expect(scrollsToTop("/orgs/o1", "/orgs/o1", "REPLACE")).toBe(false);
+    expect(scrollsToTop("/orgs/o1", "/orgs/o1", "PUSH")).toBe(false);
   });
 });

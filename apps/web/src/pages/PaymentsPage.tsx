@@ -5,6 +5,7 @@ import { useRefundMyFee } from "../api/mutations";
 import { useMyPayments } from "../api/queries";
 import type { PaymentRow } from "../api/types";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBox, LoadMore, PageHeader, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
 import { feeRefundConfirmText, paymentStatusLabel, paymentStatusTone, paymentTitle } from "../lib/payments";
 
@@ -46,6 +47,7 @@ const Row = ({ row, onRefund, busy }: { row: PaymentRow; onRefund: () => void; b
 // The caller's payments, newest first: tickets and membership fees whose money arrived, with their state. A membership fee
 // inside its 28 day window can be refunded here.
 export const PaymentsPage = () => {
+  usePageTitle("Payments");
   const { data, error, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useMyPayments();
   const refund = useRefundMyFee();
   const rows = data?.pages.flatMap((page) => page.payments) ?? [];

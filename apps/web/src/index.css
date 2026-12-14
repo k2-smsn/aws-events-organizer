@@ -70,6 +70,23 @@ body {
   @apply bg-canvas font-sans text-ink antialiased;
 }
 
+/* Edge draws its own eye button in a password field. The app has one, so Edge's is hidden. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+/* A toast slides up a little as it appears. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+.toast-in {
+  animation: toast-in 180ms ease-out;
+}
+
 /* One visible focus ring for everything a keyboard can reach. */
 :focus-visible {
   outline: 2px solid var(--brand);

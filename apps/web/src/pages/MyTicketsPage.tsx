@@ -7,8 +7,10 @@ import { useMyTickets } from "../api/queries";
 import type { TicketRow } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { RefundNote } from "../components/RefundNote";
-import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBox, LoadMore, PageHeader, PastToggle, primaryButton, Skeleton } from "../components/ui";
+import { Soon } from "../components/Soon";
+import { Badge, Button, Card, CardSkeleton, ConfirmDialog, EmptyState, ErrorBox, LoadMore, PageHeader, PastToggle, primaryButton } from "../components/ui";
 import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { cancelDialog, cancelLabel, hasQrCode, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
 
 const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCancel: () => void; onExpired: () => void; busy: boolean }) => (
@@ -24,7 +26,10 @@ const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCance
       <p className="text-sm text-ink-muted">{ticket.orgName ?? "Unknown organization"}</p>
       <p className="flex items-center gap-2 text-sm text-ink">
         <CalendarDays className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        {formatDateTime(ticket.startsAt)}
+        <span>
+          {ticket.status !== "cancelled" && ticket.status !== "refunded" && <Soon startsAt={ticket.startsAt} endsAt={ticket.endsAt} />}
+          {formatDateTime(ticket.startsAt)}
+        </span>
       </p>
       {ticket.location && (
         <p className="flex items-center gap-2 text-sm text-ink-muted">
@@ -76,6 +81,7 @@ export const MyTicketsPage = () => {
   // The ticket the cancel dialog is asking about, or null when it is closed.
   const [asking, setAsking] = useState<TicketRow | null>(null);
   const dialog = asking ? cancelDialog(asking) : null;
+  usePageTitle("My tickets");
 
   const reload = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["tickets"] });
@@ -107,9 +113,10 @@ export const MyTicketsPage = () => {
         </div>
       )}
       {isPending && (
-        <Card>
-          <Skeleton lines={4} label="Loading tickets..." />
-        </Card>
+        <div className="space-y-3">
+          <CardSkeleton label="Loading tickets..." />
+          <CardSkeleton label="Loading tickets..." />
+        </div>
       )}
       {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
       {data && tickets.length === 0 && !hasNextPage && (

@@ -4,6 +4,7 @@ import { useCheckIn } from "../api/mutations";
 import { useEvent } from "../api/queries";
 import { CodeScanner } from "../components/CodeScanner";
 import { Button, ErrorBox, inputClass, Notice, PageHeader, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage, formatDateTime } from "../lib/format";
 import { isOpenForCheckIn, isRepeatScan, type ScanOutcome } from "../lib/scan";
 import { useNow } from "../hooks/useNow";
@@ -15,6 +16,7 @@ type Phase = "scanning" | "sending" | "result";
 export const ScanEventPage = () => {
   const { eventId = "" } = useParams();
   const event = useEvent(eventId);
+  usePageTitle(event.data ? `Scan: ${event.data.title}` : "Scan tickets");
   const { mutateAsync: checkIn } = useCheckIn(eventId);
   const now = useNow(30_000);
 

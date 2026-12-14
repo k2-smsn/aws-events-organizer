@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { DeletionProblem } from "../components/DeletionProblem";
 import { ThemeSwitch } from "../components/ThemeSwitch";
 import { AskDialog, Button, Card, PageHeader } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { useCanScan, useIsAdmin } from "../hooks/useAccess";
 import { ACCOUNT_DELETED_NOTICE, deleteAccountConfirm } from "../lib/account";
 
@@ -25,6 +26,7 @@ const Row = ({ to, icon, title, hint }: { to: string; icon: ReactNode; title: st
 // The account page, the Me tab on a phone and the round button on a wide screen: the pages that are not in the phone's
 // bottom bar, light or dark, sign out, and delete the account.
 export const MePage = () => {
+  usePageTitle("Me");
   const { state, signOut } = useAuth();
   const navigate = useNavigate();
   const canScan = useCanScan();

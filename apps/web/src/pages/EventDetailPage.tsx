@@ -7,11 +7,14 @@ import { useCancelTicket, useClaimTicket, useStartCheckout } from "../api/mutati
 import { useEvent, useMyMemberships } from "../api/queries";
 import type { EventDetail, Tier } from "../api/types";
 import { AttendancePanel } from "../components/AttendancePanel";
+import { EventActions } from "../components/EventActions";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { RecallPanel } from "../components/RecallPanel";
 import { RefundNote } from "../components/RefundNote";
+import { Soon } from "../components/Soon";
 import { TicketQr } from "../components/TicketQr";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Notice, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { canSeeAttendance } from "../lib/attendance";
 import { canRecall } from "../lib/event-form";
 import { describeRefund, errorMessage, formatDateTime, formatPrice, visibilityLabel } from "../lib/format";
@@ -134,6 +137,7 @@ export const EventDetailPage = () => {
   const queryClient = useQueryClient();
   const memberships = useMyMemberships();
   const [asking, setAsking] = useState(false);
+  usePageTitle(event?.title ?? (error ? "Event" : null));
 
   // The countdown reached 0: reload now, and once more shortly after in case this computer's clock runs ahead of the server's.
   const reload = useCallback(() => {
@@ -160,6 +164,7 @@ export const EventDetailPage = () => {
 
   const now = Date.now();
   const started = new Date(event.startsAt).getTime() <= now;
+  const ended = new Date(event.endsAt).getTime() <= now;
   const busy = claim.isPending || cancel.isPending || pay.isPending;
   // Officer tools: the editor link for event managers, the recall panel for people with events.recall in this org, the
   // attendance dashboard for people with dashboard.view.
@@ -229,6 +234,7 @@ export const EventDetailPage = () => {
       <Card>
         <dl className="grid gap-4 sm:grid-cols-3">
           <Fact icon={<CalendarDays className="h-5 w-5" aria-hidden="true" />} label="Starts">
+            <Soon startsAt={event.startsAt} endsAt={event.endsAt} />
             {formatDateTime(event.startsAt)}
           </Fact>
           <Fact icon={<Clock className="h-5 w-5" aria-hidden="true" />} label="Ends">
@@ -239,6 +245,8 @@ export const EventDetailPage = () => {
           </Fact>
         </dl>
       </Card>
+
+      <EventActions event={event} ended={ended} />
 
       {event.description && <p className="whitespace-pre-line leading-relaxed text-ink">{event.description}</p>}
 

@@ -7,7 +7,7 @@ import { authFile, demoPassword, PERSONAS, readThrowaway, type Persona } from ".
 const signIn = async (page: Page, email: string, password: string) => {
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // Signed in: the page moves on to the events feed.
   await expect(page.getByRole("heading", { level: 1, name: "Events" })).toBeVisible();

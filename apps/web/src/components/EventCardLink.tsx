@@ -2,6 +2,7 @@ import { CalendarDays, MapPin } from "lucide-react";
 import { Link } from "react-router";
 import type { EventCard } from "../api/types";
 import { formatDateTime, formatPrice } from "../lib/format";
+import { Soon } from "./Soon";
 import { Badge } from "./ui";
 
 // One event in a list, linking to its page. Managers' lists also hold drafts and recalled events, which get a badge.
@@ -24,7 +25,10 @@ export const EventCardLink = ({ event, showOrg = true }: { event: EventCard; sho
       {showOrg && <p className="text-sm text-ink-muted">{event.orgName ?? "Unknown organization"}</p>}
       <p className="mt-2 flex items-center gap-2 text-sm text-ink">
         <CalendarDays className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        {formatDateTime(event.startsAt)}
+        <span>
+          <Soon startsAt={event.startsAt} endsAt={event.endsAt} />
+          {formatDateTime(event.startsAt)}
+        </span>
       </p>
       <p className="flex items-center gap-2 text-sm text-ink-muted">
         <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />

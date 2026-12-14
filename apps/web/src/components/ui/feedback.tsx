@@ -15,6 +15,19 @@ export const Skeleton = ({ lines = 3, label = "Loading..." }: { lines?: number; 
   </div>
 );
 
+// A grey card the shape of an event or ticket card, while a list loads. cover adds the picture band on top.
+export const CardSkeleton = ({ cover = false, label = "Loading..." }: { cover?: boolean; label?: string }) => (
+  <div className="animate-pulse overflow-hidden rounded-xl border border-line bg-surface shadow-sm" role="status" aria-label={label}>
+    {cover && <div className="aspect-[3/1] w-full bg-subtle" />}
+    <div className="space-y-3 p-4">
+      <div className="h-3 w-1/4 rounded bg-subtle" />
+      <div className="h-5 w-2/3 rounded bg-subtle" />
+      <div className="h-3 w-1/2 rounded bg-subtle" />
+      <div className="h-3 w-1/3 rounded bg-subtle" />
+    </div>
+  </div>
+);
+
 export const ErrorBox = ({ children }: { children: ReactNode }) => (
   <div className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger" role="alert">
     {children}

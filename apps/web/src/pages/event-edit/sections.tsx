@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { useEventChange } from "../../api/mutations";
 import type { EventDetail, Tier, Visibility } from "../../api/types";
 import { AskDialog, Badge, Button, ErrorBox, Section } from "../../components/ui";
+import { useUnsavedWarning } from "../../hooks/useUnsavedWarning";
 import {
   deleteDraftConfirm,
   deleteTierConfirm,
@@ -22,6 +23,7 @@ import {
 import { formatPrice, type ConfirmText } from "../../lib/format";
 import { actionError } from "../../lib/org-page";
 import { formatPh } from "../../lib/ph-time";
+import { showToast } from "../../toast";
 import { DetailsFields, PriceFields, TierFields, VisibilitySelect } from "./fields";
 
 type Props = { event: EventDetail };
@@ -33,13 +35,18 @@ export const DetailsSection = ({ event }: Props) => {
   const [form, setForm] = useState<DetailsForm>(() => detailsFormOf(event));
   const [problem, setProblem] = useState<string | null>(null);
   const published = event.status === "published";
+  useUnsavedWarning(JSON.stringify(form) !== JSON.stringify(detailsFormOf(event)));
 
+  // A save rebuilds this section from the saved event, which drops a mutate() callback, so the toast hangs on the promise.
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const changes = detailsChanges(event, form);
     if (!changes.ok) return setProblem(changes.error);
     setProblem(null);
-    change.mutate({ method: "PATCH", body: changes.value });
+    change.mutateAsync({ method: "PATCH", body: changes.value }).then(
+      () => showToast(published ? "Description saved." : "Event details saved."),
+      () => undefined // the error shows in the section
+    );
   };
 
   return (
@@ -176,7 +183,10 @@ export const VisibilitySection = ({ event }: Props) => {
     );
     if (!body.ok) return setProblem(body.error);
     setProblem(null);
-    change.mutate({ method: "PUT", path: "/visibility", body: body.value });
+    change.mutateAsync({ method: "PUT", path: "/visibility", body: body.value }).then(
+      () => showToast("Who can buy tickets is saved."),
+      () => undefined // the error shows in the section
+    );
   };
 
   return (

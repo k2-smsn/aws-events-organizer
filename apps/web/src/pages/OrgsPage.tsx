@@ -4,6 +4,7 @@ import { useMyMemberships, useOrgs } from "../api/queries";
 import { MembershipBadges } from "../components/MembershipBadges";
 import { OrgLogo } from "../components/OrgLogo";
 import { Badge, Card, EmptyState, ErrorBox, Notice, PageHeader, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage } from "../lib/format";
 import { applyState, feeText, isInactive, membershipFor, membershipReturnNotice, windowText } from "../lib/orgs";
 import { checkoutReturn } from "../lib/tickets";
@@ -11,6 +12,7 @@ import { checkoutReturn } from "../lib/tickets";
 // All organizations with the caller's standing in each; a card opens the org page (Apply and Pay are there).
 // PayMongo sends a student who paid a membership fee back HERE with ?checkout=success or cancelled.
 export const OrgsPage = () => {
+  usePageTitle("Organizations");
   const returned = checkoutReturn(useLocation().search);
   const orgs = useOrgs();
   const memberships = useMyMemberships(returned === "success");

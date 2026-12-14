@@ -4,6 +4,7 @@ import { useMarkRead } from "../api/mutations";
 import { useInbox } from "../api/queries";
 import type { InboxNote } from "../api/types";
 import { Button, Card, EmptyState, ErrorBox, LoadMore, PageHeader, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { errorMessage, formatDateTime } from "../lib/format";
 import { noteLink } from "../lib/notifications";
 
@@ -33,6 +34,7 @@ const NoteRow = ({ note, onOpen }: { note: InboxNote; onOpen: (note: InboxNote) 
 
 // /inbox: the signed-in user's notes, newest first, 20 at a time.
 export const InboxPage = () => {
+  usePageTitle("Inbox");
   const navigate = useNavigate();
   const inbox = useInbox();
   const markRead = useMarkRead();

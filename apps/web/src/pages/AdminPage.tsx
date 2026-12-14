@@ -7,6 +7,7 @@ import type { Org } from "../api/types";
 import { DeletionProblem } from "../components/DeletionProblem";
 import { OrgLogo } from "../components/OrgLogo";
 import { AskDialog, Badge, Button, Card, ErrorBox, Field, inputClass, Notice, PageHeader, Section, Skeleton } from "../components/ui";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { deleteUserConfirm, deleteUserResultText } from "../lib/account";
 import {
   deactivateConfirm,
@@ -26,6 +27,7 @@ import { isInactive } from "../lib/orgs";
 // Admins stay out of org internals, because everything else about an org is done by its Director and officers. The API
 // refuses non admins with 403, and the page says so first.
 export const AdminPage = () => {
+  usePageTitle("Admin");
   const me = useMe();
   const orgs = useOrgs();
   if (me.isPending || orgs.isPending) return <Skeleton lines={6} />;
