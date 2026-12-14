@@ -4,4 +4,4 @@ export { PastToggle, Segmented, Tabs } from "./choices";
 export { AskDialog, ConfirmDialog } from "./dialog";
 export { Badge, CardSkeleton, EmptyState, ErrorBox, Notice, Skeleton, Spinner } from "./feedback";
 export { Field, inputClass, PasswordField } from "./forms";
-export { Card, PageHeader, Section } from "./layout";
+export { Card, PageHeader, Section, TicketCard } from "./layout";

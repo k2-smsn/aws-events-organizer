@@ -54,7 +54,7 @@ export const OrgsPage = () => {
             <li key={org.orgId}>
               <Link
                 to={`/orgs/${encodeURIComponent(org.orgId)}`}
-                className="flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand/40 hover:shadow-md"
+                className="flex items-center gap-4 p-4 rounded-2xl border border-line/80 bg-surface shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-raised"
               >
                 <OrgLogo org={org} />
                 <div className="min-w-0 flex-1 space-y-1">

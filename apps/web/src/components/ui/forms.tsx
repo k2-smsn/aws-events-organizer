@@ -2,7 +2,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 export const inputClass =
-  "w-full min-h-11 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
+  "w-full min-h-11 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)] transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted hover:border-ink-muted/40 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15";
 
 // A form field: a label above its input, and an optional hint under it.
 export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
@@ -76,7 +76,7 @@ export const PasswordField = ({
           onClick={() => setShown((s) => !s)}
           aria-label={shown ? "Hide password" : "Show password"}
           title={shown ? "Hide password" : "Show password"}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-ink-muted transition-colors hover:text-ink"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-ink-muted transition-colors hover:text-ink"
         >
           {shown ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
         </button>

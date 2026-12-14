@@ -67,7 +67,7 @@ export const OrgPage = () => {
         </div>
       </div>
       {isInactive(org) && (
-        <div className="rounded-lg border border-line bg-subtle p-4 text-sm text-ink-muted" role="status">
+        <div className="rounded-xl border border-line bg-subtle p-4 text-sm text-ink-muted" role="status">
           {inactiveText(org)}
         </div>
       )}

@@ -29,7 +29,7 @@ export const AttendancePanel = ({ orgId, eventId }: { orgId: string; eventId: st
         <div className="space-y-4">
           <Counts counts={data.pages[0].totals} />
           {data.pages[0].tiers.length > 1 && (
-            <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+            <ul className="divide-y divide-line rounded-xl border border-line text-sm">
               {data.pages[0].tiers.map((tier) => (
                 <li key={tier.tierId} className="flex flex-wrap justify-between gap-2 p-3">
                   <span className="font-medium text-ink">{tier.name}</span>
@@ -63,8 +63,8 @@ const Counts = ({ counts }: { counts: AttendanceCounts }) => {
   return (
     <div className="space-y-1">
       <div className="grid gap-2 sm:grid-cols-2">
-        <p className="rounded-lg border border-line bg-subtle p-3 text-sm font-semibold text-ink">{claimedText(counts)}</p>
-        <p className="rounded-lg border border-line bg-subtle p-3 text-sm font-semibold text-ink">{checkedInText(counts)}</p>
+        <p className="rounded-xl border border-line bg-subtle p-3 text-sm font-semibold text-ink">{claimedText(counts)}</p>
+        <p className="rounded-xl border border-line bg-subtle p-3 text-sm font-semibold text-ink">{checkedInText(counts)}</p>
       </div>
       {held && <p className="text-sm text-ink-muted">{held}</p>}
     </div>
@@ -80,7 +80,7 @@ const Holders = ({ holders }: { holders: Holder[] }) => {
     );
   }
   return (
-    <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Ticket holders">
+    <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Ticket holders">
       {holders.map((h, i) => {
         const badge = holderBadge(h);
         return (

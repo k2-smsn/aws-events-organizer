@@ -44,7 +44,7 @@ export const MoneyTab = ({ orgId }: { orgId: string }) => {
 };
 
 const Total = ({ label, cents, strong = false }: { label: string; cents: number; strong?: boolean }) => (
-  <div className="rounded-xl border border-line bg-surface p-3 shadow-sm sm:p-5">
+  <div className="rounded-2xl border border-line/80 bg-surface p-3 tabular-nums shadow-card sm:p-5">
     <p className="text-xs text-ink-muted sm:text-sm">{label}</p>
     <p className={`mt-1 break-words text-sm font-semibold tabular-nums sm:text-xl ${strong ? "text-brand-ink" : "text-ink"}`}>{formatPhp(cents)}</p>
   </div>

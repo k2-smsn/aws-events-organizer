@@ -17,7 +17,7 @@ export const Skeleton = ({ lines = 3, label = "Loading..." }: { lines?: number; 
 
 // A grey card the shape of an event or ticket card, while a list loads. cover adds the picture band on top.
 export const CardSkeleton = ({ cover = false, label = "Loading..." }: { cover?: boolean; label?: string }) => (
-  <div className="animate-pulse overflow-hidden rounded-xl border border-line bg-surface shadow-sm" role="status" aria-label={label}>
+  <div className="animate-pulse overflow-hidden rounded-2xl border border-line/80 bg-surface shadow-card" role="status" aria-label={label}>
     {cover && <div className="aspect-[3/1] w-full bg-subtle" />}
     <div className="space-y-3 p-4">
       <div className="h-3 w-1/4 rounded bg-subtle" />
@@ -29,7 +29,7 @@ export const CardSkeleton = ({ cover = false, label = "Loading..." }: { cover?: 
 );
 
 export const ErrorBox = ({ children }: { children: ReactNode }) => (
-  <div className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger" role="alert">
+  <div className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger" role="alert">
     {children}
   </div>
 );
@@ -37,7 +37,7 @@ export const ErrorBox = ({ children }: { children: ReactNode }) => (
 // A short message about what just happened, such as back from paying, a hold, or a refund on its way. Green means done, and
 // amber means wait or take care. role status lets a screen reader say it without moving focus.
 export const Notice = ({ tone, children }: { tone: "success" | "warning"; children: ReactNode }) => (
-  <div className={`rounded-lg border p-4 text-sm text-ink ${tone === "success" ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10"}`} role="status">
+  <div className={`rounded-xl border p-4 text-sm text-ink ${tone === "success" ? "border-success/30 bg-success/10" : "border-warning/30 bg-warning/10"}`} role="status">
     {children}
   </div>
 );
@@ -45,7 +45,7 @@ export const Notice = ({ tone, children }: { tone: "success" | "warning"; childr
 // What a page shows when a list is empty: a short title, one line saying why, and where to go next.
 export const EmptyState = ({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) => (
   <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-    {icon && <div className="mb-1 rounded-full bg-brand-soft p-3 text-brand-ink">{icon}</div>}
+    {icon && <div className="mb-2 rounded-2xl bg-linear-to-b from-brand-soft to-subtle p-3.5 text-brand-ink shadow-card ring-1 ring-brand/15">{icon}</div>}
     <p className="text-base font-semibold text-ink">{title}</p>
     {children && <div className="max-w-sm text-sm text-ink-muted">{children}</div>}
     {action && <div className="mt-3">{action}</div>}
@@ -54,14 +54,14 @@ export const EmptyState = ({ icon, title, children, action }: { icon?: ReactNode
 
 type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
 const tones: Record<Tone, string> = {
-  neutral: "bg-subtle text-ink-muted",
-  brand: "bg-brand-soft text-brand-ink",
-  success: "bg-success/10 text-success",
-  warning: "bg-warning/10 text-warning",
-  danger: "bg-danger/10 text-danger",
-  info: "bg-info/10 text-info",
+  neutral: "bg-subtle text-ink-muted ring-line",
+  brand: "bg-brand-soft text-brand-ink ring-brand/20",
+  success: "bg-success/10 text-success ring-success/20",
+  warning: "bg-warning/10 text-warning ring-warning/20",
+  danger: "bg-danger/10 text-danger ring-danger/20",
+  info: "bg-info/10 text-info ring-info/20",
 };
 
 export const Badge = ({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) => (
-  <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>
+  <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${tones[tone]}`}>{children}</span>
 );

@@ -8,66 +8,88 @@ import type { TicketRow } from "../api/types";
 import { HoldCountdown } from "../components/HoldCountdown";
 import { RefundNote } from "../components/RefundNote";
 import { Soon } from "../components/Soon";
-import { Badge, Button, Card, CardSkeleton, ConfirmDialog, EmptyState, ErrorBox, LoadMore, PageHeader, PastToggle, primaryButton } from "../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardSkeleton,
+  ConfirmDialog,
+  EmptyState,
+  ErrorBox,
+  LoadMore,
+  PageHeader,
+  PastToggle,
+  primaryButton,
+  TicketCard,
+} from "../components/ui";
 import { errorMessage, formatDateTime, formatPrice } from "../lib/format";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { cancelDialog, cancelLabel, hasQrCode, ticketStatusLabel, ticketStatusTone } from "../lib/tickets";
 
 const Row = ({ ticket, onCancel, onExpired, busy }: { ticket: TicketRow; onCancel: () => void; onExpired: () => void; busy: boolean }) => (
   <li>
-    <Card className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={ticketStatusTone(ticket.status)}>{ticketStatusLabel(ticket.status)}</Badge>
-        {ticket.eventStatus === "recalled" && <Badge tone="danger">Event recalled</Badge>}
-      </div>
-      <Link to={`/events/${ticket.eventId}`} className="block text-lg font-semibold text-ink hover:text-brand">
-        {ticket.title ?? "Event"}
-      </Link>
-      <p className="text-sm text-ink-muted">{ticket.orgName ?? "Unknown organization"}</p>
-      <p className="flex items-center gap-2 text-sm text-ink">
-        <CalendarDays className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        <span>
-          {ticket.status !== "cancelled" && ticket.status !== "refunded" && <Soon startsAt={ticket.startsAt} endsAt={ticket.endsAt} />}
-          {formatDateTime(ticket.startsAt)}
-        </span>
-      </p>
-      {ticket.location && (
-        <p className="flex items-center gap-2 text-sm text-ink-muted">
-          <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {ticket.location}
-        </p>
-      )}
-      <p className="text-sm text-ink">
-        {ticket.tierName ?? "Ticket"} &middot;{" "}
-        {ticket.status === "held" ? `Amount due ${formatPrice(ticket.pricePaidCents)}` : formatPrice(ticket.pricePaidCents)}
-      </p>
-      {ticket.checkedInAt && <p className="text-sm font-medium text-success">Checked in {formatDateTime(ticket.checkedInAt)}</p>}
-      {ticket.status === "held" && ticket.holdExpiresAt && (
-        <p className="text-sm text-warning">
-          <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />
-        </p>
-      )}
-      <RefundNote ticket={ticket} />
-      <div className="flex flex-wrap gap-2 pt-1 empty:hidden">
-        {/* Paying happens on the event page: it asks the API for the PayMongo page. */}
-        {ticket.status === "held" && (
-          <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
-            Pay now
+    <TicketCard
+      accent={ticket.status === "held" ? "border-warning/40" : ""}
+      top={
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={ticketStatusTone(ticket.status)}>{ticketStatusLabel(ticket.status)}</Badge>
+            {ticket.eventStatus === "recalled" && <Badge tone="danger">Event recalled</Badge>}
+          </div>
+          <Link to={`/events/${ticket.eventId}`} className="block text-lg font-semibold tracking-tight text-ink hover:text-brand">
+            {ticket.title ?? "Event"}
           </Link>
-        )}
-        {/* The QR code is drawn on the event page (it asks the API for the signed code). */}
-        {hasQrCode(ticket.status, ticket.eventStatus, ticket.checkedInAt) && (
-          <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
-            Show QR code
-          </Link>
-        )}
-        {ticket.canCancel && (
-          <Button variant="secondary" disabled={busy} onClick={onCancel}>
-            {cancelLabel(ticket)}
-          </Button>
-        )}
-      </div>
-    </Card>
+          <p className="text-sm text-ink-muted">{ticket.orgName ?? "Unknown organization"}</p>
+          <p className="flex items-center gap-2 text-sm text-ink">
+            <CalendarDays className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <span>
+              {ticket.status !== "cancelled" && ticket.status !== "refunded" && <Soon startsAt={ticket.startsAt} endsAt={ticket.endsAt} />}
+              {formatDateTime(ticket.startsAt)}
+            </span>
+          </p>
+          {ticket.location && (
+            <p className="flex items-center gap-2 text-sm text-ink-muted">
+              <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {ticket.location}
+            </p>
+          )}
+        </>
+      }
+      stub={
+        <>
+          <p className="text-sm font-medium tabular-nums text-ink">
+            {ticket.tierName ?? "Ticket"} &middot;{" "}
+            {ticket.status === "held" ? `Amount due ${formatPrice(ticket.pricePaidCents)}` : formatPrice(ticket.pricePaidCents)}
+          </p>
+          {ticket.checkedInAt && <p className="text-sm font-medium text-success">Checked in {formatDateTime(ticket.checkedInAt)}</p>}
+          {ticket.status === "held" && ticket.holdExpiresAt && (
+            <p className="text-sm text-warning">
+              <HoldCountdown expiresAt={ticket.holdExpiresAt} onExpired={onExpired} />
+            </p>
+          )}
+          <RefundNote ticket={ticket} />
+          <div className="flex flex-wrap gap-2 pt-1 empty:hidden">
+            {/* Paying happens on the event page: it asks the API for the PayMongo page. */}
+            {ticket.status === "held" && (
+              <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
+                Pay now
+              </Link>
+            )}
+            {/* The QR code is drawn on the event page (it asks the API for the signed code). */}
+            {hasQrCode(ticket.status, ticket.eventStatus, ticket.checkedInAt) && (
+              <Link to={`/events/${ticket.eventId}`} className={primaryButton}>
+                Show QR code
+              </Link>
+            )}
+            {ticket.canCancel && (
+              <Button variant="secondary" disabled={busy} onClick={onCancel}>
+                {cancelLabel(ticket)}
+              </Button>
+            )}
+          </div>
+        </>
+      }
+    />
   </li>
 );
 

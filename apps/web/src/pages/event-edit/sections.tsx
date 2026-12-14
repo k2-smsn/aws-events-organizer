@@ -102,7 +102,7 @@ export const TiersSection = ({ event }: Props) => {
   };
 
   const editor = (
-    <form onSubmit={save} className="space-y-3 rounded-lg border border-brand/40 p-3">
+    <form onSubmit={save} className="space-y-3 rounded-xl border border-brand/40 p-3">
       <TierFields form={form} onChange={setForm} visibility={event.visibility} />
       {problem && <ErrorBox>{problem}</ErrorBox>}
       <div className="flex gap-2">
@@ -124,7 +124,7 @@ export const TiersSection = ({ event }: Props) => {
           editing === tier.tierId ? (
             <li key={tier.tierId}>{editor}</li>
           ) : (
-            <li key={tier.tierId} className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3">
+            <li key={tier.tierId} className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3">
               <div className="min-w-0 flex-1 text-sm">
                 <p className="font-medium text-ink">
                   {tier.name} <span className="font-normal text-ink-muted">&middot; capacity {tier.capacity}</span>
@@ -200,7 +200,7 @@ export const VisibilitySection = ({ event }: Props) => {
           <VisibilitySelect value={visibility} onChange={setVisibility} />
           <p className="text-sm text-ink-muted">Every tier needs the prices that this choice uses.</p>
           {event.tiers.map((t) => (
-            <div key={t.tierId} className="space-y-2 rounded-lg border border-line p-3">
+            <div key={t.tierId} className="space-y-2 rounded-xl border border-line p-3">
               <p className="text-sm font-medium text-ink">{t.name}</p>
               <PriceFields form={forms[t.tierId]} onChange={(f) => setForms((all) => ({ ...all, [t.tierId]: f }))} visibility={visibility} />
             </div>

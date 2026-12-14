@@ -84,7 +84,7 @@ export const ScanEventPage = () => {
         )}
       </div>
 
-      <details className="max-w-md rounded-xl border border-line bg-surface p-4 shadow-sm">
+      <details className="max-w-md rounded-2xl border border-line/80 bg-surface p-4 shadow-card">
         <summary className="cursor-pointer text-sm font-medium text-ink-muted">Paste a code instead</summary>
         <div className="mt-3 space-y-2">
           <textarea className={inputClass} rows={3} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="v1...." />

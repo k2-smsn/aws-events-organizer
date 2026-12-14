@@ -15,14 +15,14 @@ export const Segmented = <T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) => (
-  <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-sm">
+  <div className="inline-flex rounded-xl border border-line bg-subtle p-1 text-sm shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)]">
     {options.map((o) => (
       <button
         key={o}
         type="button"
         aria-pressed={value === o}
         aria-label={ariaLabels?.[o]}
-        className={`inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${value === o ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
+        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition-[background-color,color,box-shadow] duration-150 ${value === o ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink"}`}
         onClick={() => onChange(o)}
       >
         {labels[o]}
@@ -59,7 +59,7 @@ export const Tabs = <T extends string>({ tabs, labels, active, onChange }: { tab
           role="tab"
           aria-selected={tab === active}
           onClick={() => onChange(tab)}
-          className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === active ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink"}`}
+          className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors duration-150 ${tab === active ? "border-brand text-brand" : "border-transparent text-ink-muted hover:border-line hover:text-ink"}`}
         >
           {labels[tab]}
         </button>

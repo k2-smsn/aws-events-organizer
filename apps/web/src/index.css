@@ -26,6 +26,10 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --shadow-card: var(--elev-card);
+  --shadow-raised: var(--elev-raised);
+  --shadow-overlay: var(--elev-overlay);
+  --shadow-highlight: var(--elev-highlight);
 }
 
 :root {
@@ -45,6 +49,11 @@
   --warning: #94600e;
   --danger: #b03f37;
   --info: #336a9c;
+  --glow: color-mix(in oklab, var(--brand) 13%, transparent);
+  --elev-highlight: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --elev-card: 0 1px 2px rgb(20 48 41 / 0.05), 0 4px 12px -4px rgb(20 48 41 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --elev-raised: 0 2px 4px rgb(20 48 41 / 0.05), 0 16px 32px -12px rgb(20 48 41 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --elev-overlay: 0 4px 8px rgb(20 48 41 / 0.06), 0 32px 64px -16px rgb(20 48 41 / 0.35);
 }
 
 .dark {
@@ -64,10 +73,69 @@
   --warning: #e2ac52;
   --danger: #e8837a;
   --info: #86b0db;
+  --glow: color-mix(in oklab, var(--brand) 11%, transparent);
+  --elev-highlight: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 16px -6px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --elev-raised: 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 40px -12px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --elev-overlay: 0 4px 8px rgb(0 0 0 / 0.3), 0 32px 64px -16px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 
+/* DEPTH
+   Four levels from low to high: the canvas, a card, a card under the pointer (raised) and a dialog (overlay). A higher
+   level casts a softer, wider shadow, and every surface has a thin light line along its top edge, like light from above.
+   In dark mode shadows barely show, so the line and the lighter surface colours carry the depth. A soft brand glow sits
+   at the top of the canvas, so the page is never one flat sheet. */
 body {
   @apply bg-canvas font-sans text-ink antialiased;
+  background-image: radial-gradient(ellipse 90% 420px at 50% -120px, var(--glow), transparent);
+  background-repeat: no-repeat;
+  /* Inter's single-storey a, open digits and round dots read calmer at small sizes. */
+  font-feature-settings: "cv11", "ss01", "ss03";
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+::selection {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+/* MOTION
+   Short and calm: a page fades up as it opens, a dialog grows from 96 percent. Everything stops for a person whose system
+   asks for reduced motion. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.page-in {
+  animation: page-in 220ms ease-out;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+dialog[open] {
+  animation: dialog-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+dialog::backdrop {
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Edge draws its own eye button in a password field. The app has one, so Edge's is hidden. */

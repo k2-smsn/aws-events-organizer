@@ -85,7 +85,7 @@ export const TicketQr = ({ eventId }: { eventId: string }) => {
   }
   return (
     <div className="space-y-3">
-      <div className="inline-block rounded-xl border border-line bg-white shadow-sm">
+      <div className="inline-block rounded-2xl border border-line bg-white p-1 shadow-raised">
         <QRCodeSVG value={data.code} size={240} level="M" marginSize={4} bgColor="#ffffff" fgColor="#000000" title="Your ticket QR code" />
       </div>
       <p className="text-sm text-ink-muted">Show this code at the door. It works once, so please do not share it.</p>

@@ -48,7 +48,7 @@ export const EventCreatePage = () => {
       </Section>
       <Section title="Tiers">
         {tiers.map((tier, i) => (
-          <div key={i} className="space-y-3 rounded-lg border border-line p-3">
+          <div key={i} className="space-y-3 rounded-xl border border-line p-3">
             <TierFields form={tier} onChange={setTier(i)} visibility={visibility} />
             {tiers.length > 1 && (
               <Button variant="secondary" onClick={() => setTiers((list) => list.filter((_, j) => j !== i))}>

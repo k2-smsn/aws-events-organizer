@@ -40,7 +40,7 @@ export const ScanPage = () => {
       <ul className="space-y-3">
         {open.map((event) => (
           <li key={event.eventId}>
-            <Link to={`/scan/${event.eventId}`} className="block rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand/40 hover:shadow sm:p-5">
+            <Link to={`/scan/${event.eventId}`} className="block p-4 sm:p-5 rounded-2xl border border-line/80 bg-surface shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-raised">
               <h2 className="text-lg font-semibold text-ink">{event.title}</h2>
               <p className="text-sm text-ink-muted">{event.orgName ?? "Unknown organization"}</p>
               <p className="mt-1 text-sm text-ink">{formatDateTime(event.startsAt)}</p>

@@ -36,7 +36,7 @@ export const ConfirmDialog = ({
   return (
     <dialog
       ref={ref}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-ink shadow-overlay backdrop:bg-black/40"
       onCancel={(e) => {
         e.preventDefault(); // React decides when it closes
         if (!busy) onClose();
@@ -46,10 +46,10 @@ export const ConfirmDialog = ({
       }}
     >
       <div className="space-y-3 p-5">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <div className="text-sm text-ink-muted">{children}</div>
       </div>
-      <div className="flex flex-col-reverse gap-2 border-t border-line p-4 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-2 rounded-b-2xl border-t border-line bg-subtle/60 p-4 sm:flex-row sm:justify-end">
         <Button variant="secondary" disabled={busy} onClick={onClose}>
           Keep
         </Button>
