@@ -108,7 +108,7 @@ resource "aws_cloudwatch_log_metric_filter" "refund_gave_up" {
 
 resource "aws_cloudwatch_metric_alarm" "refund_stuck" {
   alarm_name          = "org-events-refund-stuck-dev"
-  alarm_description   = "A refund needs a person: a payment became refund_failed, a message is in the dead-letter queue org-events-refunds-dlq-dev, or the refund sweeper failed. Run C:\\webDev\\check-refunds.ps1 and read the logs of process-refund and enqueue-refunds. Stays red while the dead-letter queue holds a message."
+  alarm_description   = "A refund needs a person: a payment became refund_failed, a message is in the dead-letter queue org-events-refunds-dlq-dev, or the refund sweeper failed. Check the payments on the refunding list at PayMongo and read the logs of process-refund and enqueue-refunds. Stays red while the dead-letter queue holds a message."
   evaluation_periods  = 1
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
