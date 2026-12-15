@@ -6,6 +6,7 @@ import { ApiError } from "./api/client";
 import { AuthProvider } from "./auth/AuthContext";
 import App from "./App";
 import "./index.css";
+import { shouldRetryRead } from "./lib/retry";
 import { startTheme } from "./theme";
 
 startTheme(); // keeps light or dark matching the person's choice and their device
@@ -14,8 +15,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      // A 4xx answer, such as not found or forbidden, will not change by asking again. Only network or server trouble is retried.
-      retry: (failures, err) => failures < 2 && !(err instanceof ApiError && err.status < 500),
+      // Network or server trouble and the API's shared rate limit (429) are asked again; other 4xx answers are not.
+      retry: (failures, err) => shouldRetryRead(failures, err instanceof ApiError ? err.status : null),
     },
   },
 });

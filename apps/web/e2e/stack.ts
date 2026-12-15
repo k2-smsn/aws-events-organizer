@@ -28,7 +28,7 @@ export const deleteCognitoUser = (userPoolId: string, email: string): boolean =>
   }
 };
 
-export type Stack = { apiUrl: string; userPoolId: string; appClientId: string; webUrl: string };
+export type Stack = { apiUrl: string; userPoolId: string; appClientId: string; webUrl: string; tableName: string };
 
 // Read once by the config; the workers inherit it through E2E_STACK instead of running terraform again.
 export const stackOutputs = (): Stack => {
@@ -41,6 +41,7 @@ export const stackOutputs = (): Stack => {
     userPoolId: out.user_pool_id.value,
     appClientId: out.app_client_id.value,
     webUrl: out.web_url.value,
+    tableName: out.table_name.value,
   };
   process.env.E2E_STACK = JSON.stringify(stack);
   return stack;
@@ -84,5 +85,8 @@ export const authFile = (who: Persona | "zoe"): string => path.join(AUTH_DIR, `$
 // The throwaway student's email and password, written by global-setup and read by the sign-in setup and the teardown.
 export const ZOE_FILE = path.join(AUTH_DIR, "throwaway.json");
 export type Throwaway = { email: string; password: string };
+
+// The name Zoe's profile carries, so officers can find her among the applications and ticket holders.
+export const ZOE_NAME = "Zoe Tester";
 export const readThrowaway = (): Throwaway => JSON.parse(readFileSync(ZOE_FILE, "utf8")) as Throwaway;
 export const ensureAuthDir = () => mkdirSync(AUTH_DIR, { recursive: true });
