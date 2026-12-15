@@ -21,7 +21,7 @@ playwright/
 tfplan*
 *.tfplan
 
-# Local only: owner notes and Claude Code settings and skills
+# Local only: owner notes and tool settings
 PROJECT-DOCUMENTATION.md
 CLAUDE.md
 .claude/
