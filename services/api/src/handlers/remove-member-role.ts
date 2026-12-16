@@ -3,12 +3,15 @@ import { logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
 
 // Director demotes a member: their role is removed and they stay an approved member.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, userId } = event.pathParameters ?? {};
   if (!orgId || !userId) return json(400, { error: "orgId and userId are required" });

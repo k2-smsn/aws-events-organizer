@@ -5,6 +5,7 @@ import { queryAll } from "../lib/core/query-pages";
 import { canOpenEvent } from "../lib/events/event-access";
 import { getViewer } from "../lib/events/event-view";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { mediaUrl } from "../lib/images/media-url";
 import { toMyTicket } from "../lib/tickets/my-ticket";
 import { eventMetaKey, eventPk, holdPk, orgMetaKey, recallJobKey, ticketKey, TIER_PREFIX } from "../lib/core/keys";
@@ -18,6 +19,8 @@ type Item = Record<string, unknown>;
 // members-only events they are not an active member of, and recalled events they hold no ticket for (404, not 403,
 // so the response does not reveal that the event exists). Ticket holders (any ticket status) can open a recalled event.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
   if (!eventId) return json(400, { error: "eventId is required" });

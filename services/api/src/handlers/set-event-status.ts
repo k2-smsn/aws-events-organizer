@@ -4,6 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { setEventStatusSchema } from "../lib/events/event-status";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventGsi2, eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { orgNotInactiveCheck } from "../lib/orgs/org-deactivation";
@@ -18,6 +19,8 @@ const TICKETS_EXIST = "Tickets already exist for this event, so it can no longer
 // Back to draft is allowed only while no ticket exists, and removes the GSI2 attributes.
 // Asking for the status the event already has changes nothing, 200 with changed false. Recalled events cannot change.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
   if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });

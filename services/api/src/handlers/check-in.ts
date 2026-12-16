@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { CHECK_IN_MESSAGES, checkInItems, parseCheckInBody, planCheckIn } from "../lib/tickets/check-in";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, ticketKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { verifyTicketCode, type TicketCodeParts } from "../lib/tickets/qr-code";
@@ -21,6 +22,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Order: who is asking, before anything about the ticket is read, then the code, then the ticket, then ONE transaction of
 // ticket, tier counter and event check, so two scanners can never both succeed.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
   if (!eventId) return json(400, { error: "eventId is required" });

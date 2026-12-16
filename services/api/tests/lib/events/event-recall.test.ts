@@ -3,6 +3,9 @@ import { unaliasedReserved } from "../../helpers/reserved-words";
 import { JOB_KEEP_DAYS, parseRecallBody, REASON_MAX, REASON_MIN, recallBlocker, RECALL_ITEM, recallItems, recallUpdateInput } from "../../../src/lib/events/event-recall";
 
 describe("parseRecallBody", () => {
+  it("refuses a reason with control characters", () => {
+    expect(parseRecallBody(JSON.stringify({ reason: "Venue\u0000flooded" }))).toEqual({ ok: false, error: "reason: must not contain control characters" });
+  });
   it("accepts a reason and trims it", () => {
     expect(parseRecallBody(JSON.stringify({ reason: "  Venue flooded  " }))).toEqual({ ok: true, reason: "Venue flooded" });
   });

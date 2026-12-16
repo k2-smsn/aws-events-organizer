@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
 import { badCursorResponse, isBadCursor } from "../lib/events/event-view";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { moneyTotalsKey } from "../lib/core/keys";
 import { moneyLinesQuery, toMoneyLine, toTotals } from "../lib/payments/money-ledger";
 import { requireOrgAccess } from "../lib/orgs/org-access";
@@ -19,6 +20,8 @@ const CURSOR_ATTRS = ["PK", "SK"];
 // limit, 1 to 50 with 20 as the default, and cursor, the nextCursor of the previous page, page through the lines. The totals
 // come every time.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

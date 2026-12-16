@@ -5,6 +5,7 @@ import { logItem } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberGsi1, memberKey, orgMetaKey, userProfileKey } from "../lib/core/keys";
 import { DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
 import { readUserName } from "../lib/account/user-name";
@@ -22,6 +23,8 @@ const bodySchema = z.object({
 // The Director's membership is created already approved. A previous Director stays an
 // approved member but loses the role. All of it happens in one all-or-nothing transaction.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: adminId, groups } = getCaller(event);
 
   // Admin's only org-level power: creating orgs and choosing their Director.

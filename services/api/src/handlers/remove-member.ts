@@ -3,6 +3,7 @@ import { logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { removalRefundsFee } from "../lib/membership/fee-refund";
 import { memberKey, paymentKey } from "../lib/core/keys";
 import { REMOVE_ITEM, removeMemberItems } from "../lib/membership/membership-items";
@@ -19,6 +20,8 @@ import { enqueueRefunds } from "../lib/payments/refund-queue";
 // The student's note and the activity log entry are written in the same transaction as the removal.
 // The global admin group gets no access here.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, userId } = event.pathParameters ?? {};
   if (!orgId || !userId) return json(400, { error: "orgId and userId are required" });

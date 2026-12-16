@@ -97,7 +97,7 @@ const RoleForm = ({ orgId, role, permissions, onDone }: FormProps) => {
     <Card>
       <form onSubmit={submit} className="space-y-3">
         <Field label="Title">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder="e.g. Treasurer" />
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} minLength={2} maxLength={40} required placeholder="e.g. Treasurer" />
         </Field>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-ink">Permissions</legend>

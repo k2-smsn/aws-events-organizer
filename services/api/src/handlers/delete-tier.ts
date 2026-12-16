@@ -4,6 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/events/draft-event";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 
@@ -11,6 +12,8 @@ import { requireOrgAccess } from "../lib/orgs/org-access";
 // One transaction deletes the tier item and updates the event item, its tierSummary and updatedAt, as an optimistic lock.
 // No body, so this handler has no Zod.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId, tierId } = event.pathParameters ?? {};
   if (!orgId || !eventId || !tierId) return json(400, { error: "orgId, eventId and tierId are required" });

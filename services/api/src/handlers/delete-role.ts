@@ -3,12 +3,15 @@ import { logItem, logValue, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { MEMBER_PREFIX, orgPk, roleKey, titleKey } from "../lib/core/keys";
 import { queryAll } from "../lib/core/query-pages";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 
 // Director deletes a custom role, but only if no member currently holds it.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, roleId } = event.pathParameters ?? {};
   if (!orgId || !roleId) return json(400, { error: "orgId and roleId are required" });

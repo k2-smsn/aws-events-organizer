@@ -5,6 +5,7 @@ import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/events/draft-event";
 import { tierSummary } from "../lib/events/event-model";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { checkTierPrices, nameTaken } from "../lib/events/tier-rules";
@@ -16,6 +17,8 @@ import { parseBody } from "../lib/core/validate";
 // A draft never has taken tickets, because unpublishing needs taken to be 0, so the capacity may change freely.
 // The tier item and the event item, its tierSummary and updatedAt as an optimistic lock, change in ONE transaction.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId, tierId } = event.pathParameters ?? {};
   if (!orgId || !eventId || !tierId) return json(400, { error: "orgId, eventId and tierId are required" });

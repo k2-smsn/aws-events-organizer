@@ -32,6 +32,12 @@ describe("createEventSchema", () => {
     expect(r.data.startsAt).toBe("2030-05-01T10:00:00.000Z");
   });
 
+  it("refuses control characters in the texts but keeps line breaks in the description", () => {
+    expect(errorOf({ ...base(), title: "Open\u0000Lab" })).toBe("title: must not contain control characters");
+    expect(errorOf({ ...base(), location: "Room\u001B101" })).toBe("location: must not contain control characters");
+    expect(parse({ ...base(), description: "Bring a laptop.\nSnacks provided." }).ok).toBe(true);
+  });
+
   it("checks end after start, tier count and visibility values", () => {
     expect(errorOf({ ...base(), endsAt: "2030-05-01T10:00:00Z" })).toBe("endsAt: must be after startsAt");
     expect(errorOf({ ...base(), tiers: [] })).toBe("tiers: add at least one tier");

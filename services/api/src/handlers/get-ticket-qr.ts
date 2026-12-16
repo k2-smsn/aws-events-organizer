@@ -2,6 +2,7 @@ import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, ticketKey } from "../lib/core/keys";
 import { signTicketCode } from "../lib/tickets/qr-code";
 import { getSecret } from "../lib/core/secrets";
@@ -13,6 +14,8 @@ import { planTicketQr } from "../lib/tickets/ticket-qr";
 // Answers: 200 with the code. 404 with no ticket or no event. 409 when the ticket or event is not in a state that has a
 // code. 500 when the key is unavailable.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
   if (!eventId) return json(400, { error: "eventId is required" });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTROL_CHARS_MESSAGE, hasControlChars } from "../core/text";
 import { normalizeName } from "../core/keys";
 import { DIRECTOR_ROLE_TITLE, PERMISSIONS } from "./permissions";
 
@@ -10,6 +11,7 @@ export const titleSchema = z
   .trim()
   .min(2, "must be 2-40 characters")
   .max(40, "must be 2-40 characters")
+  .refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE)
   .refine((t) => normalizeName(t) !== normalizeName(DIRECTOR_ROLE_TITLE), "that title is reserved");
 
 export const permissionsSchema = z

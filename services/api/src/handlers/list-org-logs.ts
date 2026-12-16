@@ -4,6 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb } from "../lib/core/db";
 import { badCursorResponse, isBadCursor } from "../lib/events/event-view";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
@@ -15,6 +16,8 @@ const CURSOR_ATTRS = ["PK", "SK"];
 // not the orgs. An admin with no such role in this org is refused like anyone else. The admin's own actions are still logged.
 // limit, 1 to 50 with 20 as the default, and cursor, the nextCursor of the previous page, page through it.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

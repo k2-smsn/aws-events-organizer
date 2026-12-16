@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { getCaller, type ApiEvent } from "../../../src/lib/core/auth";
 import { parseDate } from "../../../src/lib/core/dates";
+import { json } from "../../../src/lib/core/http";
 import { cancellationCodes, isConditionFailed, isTransactionCanceled } from "../../../src/lib/core/db";
 import {
   memberGsi1,
@@ -24,6 +25,16 @@ const eventWith = (claims: Record<string, unknown>) =>
 
 // An error shaped like the ones the AWS SDK throws.
 const awsError = (name: string, extra: object = {}) => Object.assign(new Error(name), { name }, extra);
+
+describe("json", () => {
+  it("answers JSON that no browser or proxy keeps a copy of", () => {
+    expect(json(200, { ok: true })).toEqual({
+      statusCode: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
+      body: '{"ok":true}',
+    });
+  });
+});
 
 describe("parseDate", () => {
   it("treats an absent value as null", () => {

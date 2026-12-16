@@ -1,8 +1,17 @@
 import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { CHECKOUT_LINK_PROBLEM, safeCheckoutUrl } from "../lib/payments";
 import { noConnectionOutcome, scanOutcome, type ScanOutcome } from "../lib/scan";
 import { ApiError, apiFetch } from "./client";
 import type { CheckoutResult, ClaimResult, DeactivateResult, DeleteAccountResult, MembershipCheckoutResult } from "./types";
 import { uploadImage } from "./upload";
+
+// Asks the API for a payment page and refuses an answer whose address is not https, so the page shows an error instead of
+// sending the browser there.
+const checkedCheckout = async <T extends { checkoutUrl: string }>(path: string): Promise<T> => {
+  const result = await apiFetch<T>(path, { method: "POST" });
+  if (!safeCheckoutUrl(result.checkoutUrl)) throw new ApiError(502, CHECKOUT_LINK_PROBLEM);
+  return result;
+};
 
 // After any ticket change the event page (availability, my ticket), the ticket lists and the event list
 // (sold-out badges) are out of date: mark them stale so they are fetched again.
@@ -38,7 +47,7 @@ export const useCancelTicket = () => {
 export const useStartCheckout = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (eventId: string) => apiFetch<CheckoutResult>(`/events/${encodeURIComponent(eventId)}/tickets/checkout`, { method: "POST" }),
+    mutationFn: (eventId: string) => checkedCheckout<CheckoutResult>(`/events/${encodeURIComponent(eventId)}/tickets/checkout`),
     onError: (_err, eventId) => refreshTicketData(queryClient, eventId),
   });
 };
@@ -49,7 +58,7 @@ export const useStartCheckout = () => {
 export const useStartMembershipCheckout = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (orgId: string) => apiFetch<MembershipCheckoutResult>(`/orgs/${encodeURIComponent(orgId)}/membership/checkout`, { method: "POST" }),
+    mutationFn: (orgId: string) => checkedCheckout<MembershipCheckoutResult>(`/orgs/${encodeURIComponent(orgId)}/membership/checkout`),
     onError: () => queryClient.invalidateQueries({ queryKey: ["memberships"] }),
   });
 };

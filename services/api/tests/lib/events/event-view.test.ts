@@ -240,6 +240,17 @@ describe("collectEvents", () => {
     expect(limits).toEqual([2, 1]);
   });
 
+  it("accepts the visibility test as a promise, so the first query does not wait for it", async () => {
+    pages.queue = [{ Items: [item("1"), item("2", true)] }];
+    let settle: (k: typeof keep) => void = () => {};
+    const later = new Promise<typeof keep>((resolve) => (settle = resolve));
+    const running = collectEvents({ ...base, keep: later, limit: 5 });
+    await Promise.resolve();
+    expect(vi.mocked(ddb.send)).toHaveBeenCalled();
+    settle(keep);
+    expect((await running).items.map((i) => i.eventId)).toEqual(["1"]);
+  });
+
   it("stops when the index ends and returns no next key", async () => {
     pages.queue = [{ Items: [item("1"), item("2", true)] }];
     const r = await collectEvents({ ...base, limit: 5 });

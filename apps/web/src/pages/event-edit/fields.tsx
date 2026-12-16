@@ -17,11 +17,11 @@ export const DetailsFields = ({ form, onChange, onlyDescription = false }: { for
   return (
     <div className="space-y-4">
       <Field label="Title">
-        <input className={inputClass} value={form.title} onChange={set("title")} maxLength={120} required />
+        <input className={inputClass} value={form.title} onChange={set("title")} minLength={2} maxLength={120} required />
       </Field>
       {description}
       <Field label="Location">
-        <input className={inputClass} value={form.location} onChange={set("location")} maxLength={200} required />
+        <input className={inputClass} value={form.location} onChange={set("location")} minLength={2} maxLength={200} required />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Starts (PHT)">
@@ -38,7 +38,7 @@ export const DetailsFields = ({ form, onChange, onlyDescription = false }: { for
         </Field>
         {form.refundType === "until-days-before" && (
           <Field label="Days before the event" hint="0 = until the event starts.">
-            <input className={inputClass} inputMode="numeric" value={form.refundDays} onChange={set("refundDays")} />
+            <input className={inputClass} inputMode="numeric" pattern="[0-9]{1,3}" maxLength={3} required value={form.refundDays} onChange={set("refundDays")} />
           </Field>
         )}
       </div>
@@ -52,7 +52,7 @@ export const PriceFields = <F extends PriceForm>({ form, onChange, visibility }:
   const set = (key: keyof PriceForm) => (e: Input) => onChange({ ...form, [key]: e.target.value });
   const price = (key: keyof PriceForm, label: string) => (
     <Field label={label}>
-      <input className={inputClass} inputMode="decimal" placeholder="0 = free" value={form[key] as string} onChange={set(key)} />
+      <input className={inputClass} inputMode="decimal" placeholder="0 = free" pattern="\s*[0-9,]{1,9}([.][0-9]{1,2})?\s*" required value={form[key] as string} onChange={set(key)} />
     </Field>
   );
   return (
@@ -68,7 +68,7 @@ export const PriceFields = <F extends PriceForm>({ form, onChange, visibility }:
       {form.earlyBird && (
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Early bird ends (PHT)">
-            <input type="datetime-local" className={inputClass} value={form.ebUntil} onChange={set("ebUntil")} />
+            <input type="datetime-local" className={inputClass} value={form.ebUntil} onChange={set("ebUntil")} required />
           </Field>
           {need.member && price("ebMember", "Early member price")}
           {need.nonMember && price("ebNonMember", need.member ? "Early non-member price" : "Early price")}
@@ -83,10 +83,10 @@ export const TierFields = ({ form, onChange, visibility }: { form: TierForm; onC
   <div className="space-y-3">
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Tier name">
-        <input className={inputClass} value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} maxLength={60} placeholder="e.g. General" />
+        <input className={inputClass} value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} maxLength={60} required placeholder="e.g. General" />
       </Field>
       <Field label="Capacity" hint="How many tickets this tier can sell.">
-        <input className={inputClass} inputMode="numeric" value={form.capacity} onChange={(e) => onChange({ ...form, capacity: e.target.value })} />
+        <input className={inputClass} inputMode="numeric" pattern="[0-9]{1,6}" maxLength={6} required value={form.capacity} onChange={(e) => onChange({ ...form, capacity: e.target.value })} />
       </Field>
     </div>
     <PriceFields form={form} onChange={onChange} visibility={visibility} />

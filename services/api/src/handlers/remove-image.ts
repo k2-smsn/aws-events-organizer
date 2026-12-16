@@ -3,6 +3,7 @@ import { orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { imageLogItem, imageRefusal, imageTargetOf, removeImageUpdate, targetIds } from "../lib/images/image-upload";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { deleteQuietly } from "../lib/core/s3";
@@ -11,6 +12,8 @@ import { deleteQuietly } from "../lib/core/s3";
 // DELETE /orgs/{orgId}/logo and DELETE /orgs/{orgId}/events/{eventId}/cover (also on a recalled event). Removing when
 // there is no image is fine (200, nothing changes).
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const target = imageTargetOf(event.routeKey, event.pathParameters);
   if (!target) return json(400, { error: "Path parameters are missing" });

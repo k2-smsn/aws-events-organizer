@@ -21,6 +21,21 @@ const call = () =>
     requestContext: { authorizer: { jwt: { claims: { sub: "officer-sub" } } } },
   } as never) as Promise<Res>;
 
+// Every handler with ids in its path refuses one that could never be real before reading anything.
+describe("an id in the path", () => {
+  it("longer than 64 characters is a 400, and nothing is read", async () => {
+    ddbSend.mockReset();
+    const res = (await handler({
+      pathParameters: { orgId: "o1", eventId: "e".repeat(65) },
+      requestContext: { authorizer: { jwt: { claims: { sub: "officer-sub" } } } },
+    } as never)) as Res;
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body)).toEqual({ error: "eventId: invalid" });
+    expect(ddbSend).not.toHaveBeenCalled();
+    expect(requireOrgAccess).not.toHaveBeenCalled();
+  });
+});
+
 let stored: Record<string, unknown>;
 let transactError: Error | undefined;
 let order: string[];

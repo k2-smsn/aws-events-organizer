@@ -4,6 +4,7 @@ import { prepareCheckout } from "../lib/payments/checkout-prepare";
 import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/payments/checkout-session";
 import { ddb, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberKey, orgMetaKey, paymentKey } from "../lib/core/keys";
 import { feeOf } from "../lib/membership/membership";
 import { planMembershipCheckout } from "../lib/membership/membership-fee";
@@ -17,6 +18,8 @@ type Item = Record<string, unknown>;
 // own settings, never taken from the client. Calling it again returns the same page. The membership is only paid up when
 // the signed webhook says so, see paymongo-webhook.ts.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

@@ -4,6 +4,7 @@ import { CHECKOUT_UNAVAILABLE, openCheckoutPage } from "../lib/payments/checkout
 import { prepareCheckout } from "../lib/payments/checkout-prepare";
 import { ddb, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, paymentKey, ticketKey } from "../lib/core/keys";
 import { planCheckout, returnOrigin, returnUrls } from "../lib/payments/payment-rules";
 import { startPaymentItems } from "../lib/payments/payment-items";
@@ -15,6 +16,8 @@ type Item = Record<string, unknown>;
 // Calling it again for the same hold returns the same page, one payment per hold. Money is only ever confirmed by the
 // signed webhook, see paymongo-webhook.ts, never by this call or by the student coming back to the site.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
   if (!eventId) return json(400, { error: "eventId is required" });

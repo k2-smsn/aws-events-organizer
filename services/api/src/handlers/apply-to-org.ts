@@ -3,6 +3,7 @@ import { ACCOUNT_DELETED, isDeletedProfile } from "../lib/account/account-guard"
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isConditionFailed } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { applicationWindow } from "../lib/membership/application-window";
 import { memberKey, orgMetaKey, userProfileKey } from "../lib/core/keys";
 import { applyPut, REAPPLY_STATUSES } from "../lib/membership/membership-items";
@@ -13,6 +14,8 @@ const ALREADY_MEMBER = "You already have a pending or approved membership for th
 // Allowed again after a rejection or a removal, and only inside the org's application window. A new application keeps the
 // link to the last fee paid (applyPut in lib/membership/membership-items.ts), so that fee can still be refunded.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId; // filled in by API Gateway from {orgId}
 

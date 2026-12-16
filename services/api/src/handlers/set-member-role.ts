@@ -4,6 +4,7 @@ import { logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberKey, roleKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
@@ -14,6 +15,8 @@ const bodySchema = z.object({ roleId: z.string().min(1).max(64, "is too long") }
 // Director promotes an approved member to one of the org's custom roles.
 // A member holds at most one role, so this also replaces whatever role they had.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, userId } = event.pathParameters ?? {};
   if (!orgId || !userId) return json(400, { error: "orgId and userId are required" });

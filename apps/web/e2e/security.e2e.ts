@@ -81,6 +81,16 @@ test.describe("as Dan", () => {
     expect(res.status()).toBe(404);
     expect(res.headers()["content-type"]).toContain("application/json");
     expect(await res.json()).toEqual({ error: "Event not found" });
+    // An answer about one signed-in person is never kept by the browser or a proxy.
+    expect(res.headers()["cache-control"]).toBe("no-store");
+  });
+
+  test("an id that could never be real is refused before anything is read", async ({ page }) => {
+    const answer = page.waitForResponse((res) => res.url().includes("/api/events/not%20an%20id"));
+    await page.goto("/events/not%20an%20id");
+    const res = await answer;
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toEqual({ error: "eventId: invalid" });
   });
 
   test("the page has a real favicon", async ({ page, request }) => {
@@ -135,6 +145,12 @@ test.describe("without a sign-in", () => {
     expect(res.status()).toBe(401);
     expect(await res.json()).toEqual({ message: "Unauthorized" });
   });
+
+  test("/favicon.ico is a real icon for browsers and tools that ask for it by name", async ({ request }) => {
+    const res = await request.get("/favicon.ico");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("icon");
+  });
 });
 
 test.describe("the live site's headers", () => {
@@ -151,6 +167,8 @@ test.describe("the live site's headers", () => {
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["strict-transport-security"]).toContain("max-age=");
     expect(headers["permissions-policy"]).toContain("camera=(self)");
+    expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+    expect(csp).toContain("upgrade-insecure-requests");
     expect(headers["server"]).not.toBe("AmazonS3");
   });
 

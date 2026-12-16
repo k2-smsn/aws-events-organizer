@@ -4,6 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled } from "../lib/core/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent, tierUpdate } from "../lib/events/draft-event";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { checkTierPrices, type TierSummaryItem } from "../lib/events/tier-rules";
 import { setVisibilitySchema } from "../lib/events/tier-schemas";
@@ -16,6 +17,8 @@ import { parseBody } from "../lib/core/validate";
 // tier is ever left with price fields that do not match the visibility. Sending the current visibility is allowed and
 // simply prices the tiers again.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
   if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });

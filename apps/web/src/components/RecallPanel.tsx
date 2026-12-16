@@ -36,7 +36,7 @@ export const RecallPanel = ({ event }: { event: EventDetail }) => {
         Recalling takes the event off sale for good. Holds are released, free tickets cancelled and paid tickets refunded in full. Ticket holders see the reason.
       </p>
       <Field label="Reason (5 to 500 characters)">
-        <textarea className={inputClass} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <textarea className={inputClass} rows={3} minLength={5} maxLength={500} required value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       {(problem || change.error) && <ErrorBox>{problem ?? actionError(change.error)}</ErrorBox>}
       <div className="flex gap-2">

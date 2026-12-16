@@ -3,6 +3,7 @@ import { logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, eventPk, TICKET_PREFIX, tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { deleteQuietly } from "../lib/core/s3";
@@ -14,6 +15,8 @@ const CHANGED = "The event changed while you were editing it. Reload it and try 
 // kept as a record. Any ticket item at all blocks the delete, so no ticket record is ever orphaned.
 // A cover image file is deleted after the event is gone (a failed file delete only leaves an unused file behind).
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
   if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });

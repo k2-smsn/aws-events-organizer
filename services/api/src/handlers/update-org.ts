@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CONTROL_CHARS_MESSAGE, hasControlChars } from "../lib/core/text";
 import { GetCommand, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { fieldChanges, logItem, orgActor } from "../lib/orgs/activity-log";
@@ -6,6 +7,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { parseDate } from "../lib/core/dates";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { normalizeName, orgMetaKey, orgNameKey, termEndGsi3 } from "../lib/core/keys";
 import { mediaUrl } from "../lib/images/media-url";
 import { feeOf } from "../lib/membership/membership";
@@ -19,7 +21,7 @@ import { parseBody } from "../lib/core/validate";
 const bodySchema = z
   .object({
     name: orgNameSchema.optional(),
-    description: z.string().trim().max(500, "must be at most 500 characters").optional(),
+    description: z.string().trim().max(500, "must be at most 500 characters").refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE).optional(),
     applicationsOpenAt: z.unknown().optional(),
     applicationsCloseAt: z.unknown().optional(),
     // The membership fee in centavos, where null or 0 means free, and the date every paid membership ends, which null clears.
@@ -30,6 +32,8 @@ const bodySchema = z
 
 // Edit org settings. Needs org.settings.edit in THIS org (the Director has it; the admin group does not).
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId } = event.pathParameters ?? {};
   if (!orgId) return json(400, { error: "orgId is required" });

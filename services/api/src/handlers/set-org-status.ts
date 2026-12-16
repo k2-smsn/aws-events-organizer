@@ -5,6 +5,7 @@ import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/cor
 import type { TransactItem } from "../lib/core/ddb-types";
 import { parseRecallBody, recallBlocker, recallItems } from "../lib/events/event-recall";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, orgMetaKey } from "../lib/core/keys";
 import { queryAll } from "../lib/core/query-pages";
 import { deactivateUpdate, reactivateUpdate, upcomingOrgEventsQuery } from "../lib/orgs/org-deactivation";
@@ -125,6 +126,8 @@ const reactivate = async (orgId: string, adminId: string) => {
 
 // One Lambda, two routes (decided by the route key). Only the global admin group may call either.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId, groups } = getCaller(event);
   if (!groups.includes("admin")) return json(403, { error: "Admin only" });
   const orgId = event.pathParameters?.orgId;

@@ -15,7 +15,14 @@ export const handler = async (event: ApiEvent) => {
   const { limit, past, cursor } = parsed.query;
 
   const now = new Date().toISOString();
-  const memberOrgs = await loadActiveOrgIds(userId, now);
+  // The caller's memberships decide which members-only events show. They are read while the first page of events is
+  // read, not before it. The empty catch only stops an early failure from counting as unhandled: awaiting it still throws.
+  const memberOrgsLoad = loadActiveOrgIds(userId, now);
+  const keep = memberOrgsLoad.then(
+    (memberOrgs) => (item: Record<string, unknown>) =>
+      item.status === "published" && (item.visibility !== "members" || memberOrgs.has(item.orgId as string))
+  );
+  keep.catch(() => {});
 
   try {
     // GSI2 holds only published events (EVENTS / startsAt), already in time order.
@@ -26,8 +33,9 @@ export const handler = async (event: ApiEvent) => {
       forward: !past,
       limit,
       startKey: cursor,
-      keep: (item) => item.status === "published" && (item.visibility !== "members" || memberOrgs.has(item.orgId as string)),
+      keep,
     });
+    const memberOrgs = await memberOrgsLoad;
 
     const names = await loadOrgNames(page.items.map((i) => i.orgId as string));
     return json(200, {

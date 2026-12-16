@@ -4,6 +4,7 @@ import { orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { checkImage } from "../lib/images/image-check";
 import {
   imageLogItem,
@@ -31,6 +32,8 @@ import { deleteQuietly, isMissingObject, MEDIA_BUCKET, s3 } from "../lib/core/s3
 const NOT_FOUND = { error: "Upload not found: it was never posted, already finished, or expired" };
 
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const target = imageTargetOf(event.routeKey, event.pathParameters);
   if (!target) return json(400, { error: "Path parameters are missing" });

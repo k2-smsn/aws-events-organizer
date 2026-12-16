@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { selfRefundRefusal } from "../lib/membership/fee-refund";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberKey, paymentKey } from "../lib/core/keys";
 import { selfRefundItems } from "../lib/membership/membership-items";
 import { enqueueRefunds } from "../lib/payments/refund-queue";
@@ -13,6 +14,8 @@ import { enqueueRefunds } from "../lib/payments/refund-queue";
 // refund-run.ts. Allowed in an inactive org too, because the money is the student's while the window is open. A student
 // action, so not in the org's activity log.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const { orgId } = event.pathParameters ?? {};
   if (!orgId) return json(400, { error: "orgId is required" });

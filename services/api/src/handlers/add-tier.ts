@@ -6,6 +6,7 @@ import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { CHANGED, eventTierUpdate, loadDraftEvent } from "../lib/events/draft-event";
 import { tierSummary } from "../lib/events/event-model";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { checkTierPrices, MAX_TIERS, nameTaken } from "../lib/events/tier-rules";
@@ -16,6 +17,8 @@ import { parseBody } from "../lib/core/validate";
 // One transaction writes the new tier item and the event item, with its tierSummary copy and updatedAt. The event write
 // holds only while the event is still the draft that was read, so a concurrent edit, publish, delete or tier change gives 409.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
   if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });

@@ -31,6 +31,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isConditionFailed, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { releaseHold } from "../lib/tickets/hold-release";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, MEMBER_PREFIX, memberKey, paymentKey, TICKET_PREFIX, ticketKey, userProfileKey } from "../lib/core/keys";
 import { myPaymentsQuery } from "../lib/payments/my-payments";
 import { readOrgName } from "../lib/orgs/org-name";
@@ -200,6 +201,8 @@ const deleteAccount = async (target: Target, actor: (profile: Item | undefined) 
 // DELETE /me: the caller deletes their own account. DELETE /users/{email}: the admin deletes someone's. One Lambda, decided by
 // the route key. An admin account is never deleted, because the demo reset rebuilds the admin persona.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const caller = getCaller(event);
 
   if (event.routeKey === "DELETE /me") {

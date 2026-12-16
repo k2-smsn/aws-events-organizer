@@ -49,7 +49,7 @@ const SettingsEditor = ({ org, update }: { org: Org; update: ReturnType<typeof u
     <Section title="Details">
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name">
-          <input className={inputClass} value={form.name} onChange={set("name")} maxLength={80} required />
+          <input className={inputClass} value={form.name} onChange={set("name")} minLength={2} maxLength={80} required />
         </Field>
         <Field label="Description" hint="Up to 500 characters.">
           <textarea className={inputClass} rows={4} value={form.description} onChange={set("description")} maxLength={500} />
@@ -62,7 +62,7 @@ const SettingsEditor = ({ org, update }: { org: Org; update: ReturnType<typeof u
             <input type="datetime-local" className={inputClass} value={form.closesAt} onChange={set("closesAt")} />
           </Field>
           <Field label="Membership fee (PHP)" hint="Empty = free. At least 20.00 when charged.">
-            <input className={inputClass} inputMode="decimal" placeholder="e.g. 150.00" value={form.fee} onChange={set("fee")} />
+            <input className={inputClass} inputMode="decimal" placeholder="e.g. 150.00" pattern="\s*[0-9,]{1,9}([.][0-9]{1,2})?\s*" value={form.fee} onChange={set("fee")} />
           </Field>
           <Field label="Paid memberships end (PHT)" hint="Required with a fee. A later date lets members renew.">
             <input type="datetime-local" className={inputClass} value={form.feeEndsAt} onChange={set("feeEndsAt")} />

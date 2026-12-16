@@ -47,8 +47,9 @@ export type PageOptions = {
   forward: boolean;
   limit: number;
   startKey?: Record<string, string>;
-  // Items for which this returns false are dropped (not visible to the caller).
-  keep: (item: Item) => boolean;
+  // Items for which this returns false are dropped (not visible to the caller). It may also be a promise of that test, so
+  // the first query runs while the test is still being worked out, such as the caller's memberships.
+  keep: ((item: Item) => boolean) | Promise<(item: Item) => boolean>;
 };
 
 // Reads one page of events from an index. Hidden events are dropped after the read, so a read page can shrink. Reading goes
@@ -69,7 +70,8 @@ export const collectEvents = async (opts: PageOptions): Promise<{ items: Item[];
         ExclusiveStartKey: key,
       })
     );
-    for (const item of res.Items ?? []) if (opts.keep(item)) items.push(item);
+    const keep = await opts.keep;
+    for (const item of res.Items ?? []) if (keep(item)) items.push(item);
     key = res.LastEvaluatedKey;
     if (!key) break;
   }

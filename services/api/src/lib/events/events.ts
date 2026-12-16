@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTROL_CHARS_MESSAGE, hasControlChars } from "../core/text";
 import { parseDate } from "../core/dates";
 import { pricesFor, VISIBILITIES } from "./event-model";
 import { normalizeName } from "../core/keys";
@@ -23,7 +24,7 @@ const centavos = z
   .refine((v) => v === 0 || v >= MIN_PAID_PRICE_CENTS, `must be 0 (free) or at least ${MIN_PAID_PRICE_CENTS} centavos (PHP ${MIN_PAID_PRICE_CENTS / 100})`);
 
 export const tierSchema = z.object({
-  name: z.string().trim().min(1, "must be 1-60 characters").max(60, "must be 1-60 characters"),
+  name: z.string().trim().min(1, "must be 1-60 characters").max(60, "must be 1-60 characters").refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE),
   capacity: z.number().int("must be a whole number").min(1, "must be at least 1").max(100_000, "is too large"),
   memberPriceCents: centavos.optional(),
   nonMemberPriceCents: centavos.optional(),
@@ -37,9 +38,9 @@ export const tierSchema = z.object({
 });
 
 // Field rules shared by creating and editing an event.
-const titleField = z.string().trim().min(2, "must be 2-120 characters").max(120, "must be 2-120 characters");
-const descriptionField = z.string().trim().max(2000, "must be at most 2000 characters");
-const locationField = z.string().trim().min(2, "must be 2-200 characters").max(200, "must be 2-200 characters");
+const titleField = z.string().trim().min(2, "must be 2-120 characters").max(120, "must be 2-120 characters").refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE);
+const descriptionField = z.string().trim().max(2000, "must be at most 2000 characters").refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE);
+const locationField = z.string().trim().min(2, "must be 2-200 characters").max(200, "must be 2-200 characters").refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE);
 
 const refundPolicySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("none") }),

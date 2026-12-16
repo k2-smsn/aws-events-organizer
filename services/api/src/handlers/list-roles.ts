@@ -2,6 +2,7 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { ROLE_PREFIX, orgPk } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { PERMISSIONS, PERMISSION_INFO } from "../lib/orgs/permissions";
@@ -9,6 +10,8 @@ import { PERMISSIONS, PERMISSION_INFO } from "../lib/orgs/permissions";
 // Director's role-management page: the org's custom roles plus the fixed permission list
 // (with labels) so the page can render the checkboxes without hardcoding them.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

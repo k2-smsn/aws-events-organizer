@@ -5,6 +5,7 @@ import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/cor
 import type { RefundPolicy } from "../lib/events/event-model";
 import { releaseExpiredHolds, releaseHold } from "../lib/tickets/hold-release";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, memberKey, orgMetaKey, ticketKey, tierKey } from "../lib/core/keys";
 import { isActiveMember } from "../lib/membership/membership";
 import { effectivePrice } from "../lib/events/pricing";
@@ -54,6 +55,8 @@ const handleExistingTicket = async (eventId: string, userId: string, tierId: str
 // A PAID tier gives a HELD ticket that reserves one place for 15 minutes, 201 with status held. The payment turns it into a
 // confirmed ticket. If nobody pays, the next buyer of a full tier releases it, the lazy release.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
   if (!eventId) return json(400, { error: "eventId is required" });

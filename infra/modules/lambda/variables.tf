@@ -33,10 +33,12 @@ variable "timeout" {
   default     = 5
 }
 
+# Lambda gives CPU in step with memory. 512 MB starts a cold function and does the JSON and SDK work about twice as fast as
+# 256 MB, and the always free 400,000 GB-seconds a month still cover the demo many times over.
 variable "memory_size" {
   description = "Memory in MB. Null leaves the Lambda default of 128."
   type        = number
-  default     = 256
+  default     = 512
 }
 
 variable "api" {

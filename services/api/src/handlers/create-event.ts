@@ -6,6 +6,7 @@ import { ddb, TABLE } from "../lib/core/db";
 import { tierSummary } from "../lib/events/event-model";
 import { createEventSchema } from "../lib/events/events";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventGsi1, eventGsi2, eventMetaKey, tierKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { parseBody } from "../lib/core/validate";
@@ -13,6 +14,8 @@ import { parseBody } from "../lib/core/validate";
 // An org member with the events.manage permission (or the Director) creates an event with its ticket tiers.
 // Event and tiers are written in ONE transaction, so an event can never exist without its tiers.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

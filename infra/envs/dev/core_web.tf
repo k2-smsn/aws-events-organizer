@@ -27,8 +27,7 @@ resource "aws_cloudfront_origin_access_control" "web" {
 }
 
 # AWS managed policies, looked up by name. A data block reads something that exists and creates nothing. The caching
-# policy caches for a long time, honours the origin's Cache-Control and compresses. The managed headers policy adds the
-# basic security headers and is used by the media distribution in images_media.tf. The API path uses no cache at all
+# policy caches for a long time, honours the origin's Cache-Control and compresses. The API path uses no cache at all
 # and passes every viewer header except Host on to API Gateway, so the sign-in token arrives and API Gateway still
 # sees its own host name.
 data "aws_cloudfront_cache_policy" "optimized" {
@@ -43,10 +42,6 @@ data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
   name = "Managed-AllViewerExceptHostHeader"
 }
 
-data "aws_cloudfront_response_headers_policy" "security" {
-  name = "Managed-SecurityHeadersPolicy"
-}
-
 # SECURITY HEADERS
 # The web app's own headers policy. The Content-Security-Policy tells the browser where the page may load anything from,
 # so a script that somehow got into the page could neither run nor send a sign-in token elsewhere. Scripts come only
@@ -54,7 +49,8 @@ data "aws_cloudfront_response_headers_policy" "security" {
 # draws, allowed by its hash. A test in apps/web/tests/theme.test.ts fails when that script changes and this hash does
 # not. Calls go only to the site (the API lives under /api), Cognito for sign-in and the media bucket for image uploads.
 # Images may also come from the media distribution, and data and blob addresses cover QR codes and resized photos. The
-# QR scanner runs a worker from a blob address. No other site may show the app in a frame.
+# QR scanner runs a worker from a blob address. No other site may show the app in a frame, and any http address the page
+# might still name is fetched over https instead.
 locals {
   web_csp = join("; ", [
     "default-src 'self'",
@@ -68,6 +64,7 @@ locals {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    "upgrade-insecure-requests",
   ])
 }
 
@@ -102,11 +99,17 @@ resource "aws_cloudfront_response_headers_policy" "web" {
     }
   }
 
-  # The camera is for the scan page of this site only. Nothing may use the microphone or the location.
+  # The camera is for the scan page of this site only. Nothing may use the microphone or the location. A window this site
+  # opens to another site, or another site's window that opens this one, cannot reach into it (Cross-Origin-Opener-Policy).
   custom_headers_config {
     items {
       header   = "Permissions-Policy"
       value    = "camera=(self), microphone=(), geolocation=()"
+      override = true
+    }
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = "same-origin"
       override = true
     }
   }
@@ -162,6 +165,7 @@ resource "aws_cloudfront_function" "api_prefix" {
 resource "aws_cloudfront_distribution" "web" {
   enabled             = true
   is_ipv6_enabled     = true
+  http_version        = "http2and3"
   comment             = "org-events web app (dev)"
   default_root_object = "index.html"
   price_class         = "PriceClass_All"
@@ -231,6 +235,20 @@ resource "aws_cloudfront_distribution" "web" {
   }
 }
 
+# HTTPS ONLY
+# S3 refuses every request to the bucket that is not made over HTTPS, even a correctly signed one. CloudFront, the
+# deploy script and the Lambdas all use HTTPS already. The media bucket has the same statement.
+locals {
+  https_only_web = {
+    Sid       = "DenyRequestsWithoutHttps"
+    Effect    = "Deny"
+    Principal = "*"
+    Action    = "s3:*"
+    Resource  = [aws_s3_bucket.web.arn, "${aws_s3_bucket.web.arn}/*"]
+    Condition = { Bool = { "aws:SecureTransport" = "false" } }
+  }
+}
+
 # Only this distribution may read objects, because the condition names its ARN. Nobody else can read the bucket, not
 # even another CloudFront distribution. Created after the public access block so the two do not race.
 resource "aws_s3_bucket_policy" "web" {
@@ -238,7 +256,7 @@ resource "aws_s3_bucket_policy" "web" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = [local.https_only_web, {
       Sid       = "AllowReadFromThisDistributionOnly"
       Effect    = "Allow"
       Principal = { Service = "cloudfront.amazonaws.com" }

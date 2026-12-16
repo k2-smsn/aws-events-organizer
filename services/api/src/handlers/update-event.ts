@@ -5,6 +5,7 @@ import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { checkEventTimes } from "../lib/events/event-model";
 import { updateEventSchema } from "../lib/events/events";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventGsi1, eventMetaKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { parseBody } from "../lib/core/validate";
@@ -15,6 +16,8 @@ import { parseBody } from "../lib/core/validate";
 // A recalled event accepts nothing.
 // Visibility and tiers have their own routes.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
   if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });

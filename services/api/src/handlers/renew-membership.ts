@@ -2,6 +2,7 @@ import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberKey, orgMetaKey } from "../lib/core/keys";
 import { renewRefusal } from "../lib/membership/membership";
 import { renewItems } from "../lib/membership/membership-items";
@@ -9,6 +10,8 @@ import { renewItems } from "../lib/membership/membership-items";
 // POST /orgs/{orgId}/membership/renew: the caller rejoins the org's new FREE term. Nobody is carried into a new term, so a
 // member of the last one clicks Renew. In a term with a fee, paying does the same, see start-membership-checkout. No body.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

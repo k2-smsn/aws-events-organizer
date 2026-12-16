@@ -4,6 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
 import { badCursorResponse, isBadCursor } from "../lib/events/event-view";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, userProfileKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { decodeCursor, encodeCursor } from "../lib/core/paging";
@@ -38,6 +39,8 @@ const readNames = async (userIds: string[]): Promise<Map<string, string>> => {
 // Answers the counts per tier and in total, from the tier counters, and one page of ticket holders, names A to Z within the
 // page. all=true also lists cancelled and refunded tickets. cursor, the nextCursor of the previous page, continues.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   const eventId = event.pathParameters?.eventId;

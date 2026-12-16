@@ -5,6 +5,7 @@ import { logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { roleKey, titleKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { permissionsSchema, titleSchema } from "../lib/orgs/roles";
@@ -14,6 +15,8 @@ const bodySchema = z.object({ title: titleSchema, permissions: permissionsSchema
 
 // Director creates a custom role: a title plus permissions chosen from the fixed list.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

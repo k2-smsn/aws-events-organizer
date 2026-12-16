@@ -1,6 +1,7 @@
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { MEMBER_PREFIX, ROLE_PREFIX, orgPk } from "../lib/core/keys";
 import { queryAll } from "../lib/core/query-pages";
 import { paidUntil } from "../lib/membership/membership";
@@ -14,6 +15,8 @@ const STATUSES = ["pending", "approved", "rejected", "removed"];
 // Someone with members.review, which the Director always has, also sees applicants and rejected or removed people, emails
 // and decision dates, and may filter with the status parameter.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });

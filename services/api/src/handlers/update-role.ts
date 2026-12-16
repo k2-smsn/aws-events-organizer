@@ -4,6 +4,7 @@ import { fieldChanges, logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { normalizeName, roleKey, titleKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 import { permissionsSchema, titleSchema } from "../lib/orgs/roles";
@@ -17,6 +18,8 @@ const bodySchema = z
 // Director edits a custom role's title and/or permissions.
 // Members only store the roleId, so a permission change applies to every holder immediately.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
   const { orgId, roleId } = event.pathParameters ?? {};
   if (!orgId || !roleId) return json(400, { error: "orgId and roleId are required" });

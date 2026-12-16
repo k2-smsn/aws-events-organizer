@@ -4,6 +4,7 @@ import { logItem, orgActor } from "../lib/orgs/activity-log";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, TABLE, isTransactionCanceled } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { memberKey, orgMetaKey } from "../lib/core/keys";
 import { feeOf, termToJoin } from "../lib/membership/membership";
 import { DECIDE_ITEM, decideMembershipItems } from "../lib/membership/membership-items";
@@ -23,6 +24,8 @@ const bodySchema = z.object({
 // The student also gets a note ("application approved / not approved"), and the org's activity log an entry (who decided), both
 // written in the same transaction as the decision.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId: callerId } = getCaller(event);
 
   const { orgId, userId } = event.pathParameters ?? {};

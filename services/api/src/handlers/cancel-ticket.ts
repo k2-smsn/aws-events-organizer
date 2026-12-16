@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { releaseHold } from "../lib/tickets/hold-release";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey, ticketKey } from "../lib/core/keys";
 import { enqueueRefunds } from "../lib/payments/refund-queue";
 import { studentRefundItems } from "../lib/payments/refund-items";
@@ -24,6 +25,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // given up gives none.
 // planCancel in lib/tickets/ticket-cancel.ts decides, the same rule the ticket list uses for canCancel.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const eventId = event.pathParameters?.eventId;
   if (!eventId) return json(400, { error: "eventId is required" });

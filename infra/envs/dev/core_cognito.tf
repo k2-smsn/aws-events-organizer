@@ -28,6 +28,14 @@ resource "aws_cognito_user_pool" "main" {
     require_numbers   = true
     require_symbols   = false
   }
+
+  # Removes the self-service scope from every access token, see account_pre_token_generation.tf.
+  lambda_config {
+    pre_token_generation_config {
+      lambda_arn     = module.pre_token_generation.function_arn
+      lambda_version = "V2_0"
+    }
+  }
 }
 
 resource "aws_cognito_user_pool_client" "web" {

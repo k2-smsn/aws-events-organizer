@@ -81,7 +81,7 @@ const NewOrg = () => {
     <Section title="New organization">
       <form onSubmit={submit} className="space-y-4">
         <Field label="Name" hint="2 to 80 characters, unique.">
-          <input className={inputClass} value={form.name} onChange={set("name")} maxLength={80} />
+          <input className={inputClass} value={form.name} onChange={set("name")} minLength={2} maxLength={80} required />
         </Field>
         <Field label="Description" hint="Optional, up to 500 characters.">
           <textarea className={inputClass} rows={3} value={form.description} onChange={set("description")} maxLength={500} />
@@ -133,7 +133,7 @@ const DirectorRow = ({ org }: { org: Org }) => {
         <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
           <div className="min-w-56 flex-1">
             <Field label="New Director's email">
-              <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+              <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
             </Field>
           </div>
           <Button type="submit" variant="secondary" busy={setDirector.isPending} busyLabel="Saving...">
@@ -197,7 +197,7 @@ const OrgStatusControls = ({ org }: { org: Org }) => {
         <form onSubmit={ask} className="flex flex-wrap items-end gap-2">
           <div className="min-w-56 flex-1">
             <Field label="Reason for deactivating" hint="5 to 500 characters. Ticket holders of recalled events see it.">
-              <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+              <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} maxLength={500} required />
             </Field>
           </div>
           <Button type="submit" variant="danger" disabled={change.isPending}>
@@ -255,7 +255,7 @@ const DeleteUser = () => {
       <form onSubmit={ask} className="flex flex-wrap items-end gap-2">
         <div className="min-w-56 flex-1">
           <Field label="Their email">
-            <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+            <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
           </Field>
         </div>
         <Button type="submit" variant="danger" disabled={remove.isPending}>

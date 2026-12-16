@@ -1,4 +1,5 @@
 import { TABLE } from "../core/db";
+import { CONTROL_CHARS_MESSAGE, hasControlChars } from "../core/text";
 import type { TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { eventMetaKey, recallJobKey } from "../core/keys";
 
@@ -28,6 +29,7 @@ export const parseRecallBody = (raw: string | undefined): { ok: true; reason: st
   const reason = body.reason.trim();
   if (reason.length < REASON_MIN) return { ok: false, error: `reason: must be at least ${REASON_MIN} characters` };
   if (reason.length > REASON_MAX) return { ok: false, error: `reason: must be at most ${REASON_MAX} characters` };
+  if (hasControlChars(reason)) return { ok: false, error: `reason: ${CONTROL_CHARS_MESSAGE}` };
   return { ok: true, reason };
 };
 

@@ -3,6 +3,7 @@ import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { isImageType } from "../lib/images/image-check";
 import { imageRefusal, imageTargetOf, incomingKey, UPLOAD_EXPIRES_SECONDS } from "../lib/images/image-upload";
 import { requireOrgAccess } from "../lib/orgs/org-access";
@@ -15,6 +16,8 @@ import { presignedPost } from "../lib/images/s3-post-policy";
 // The item is read first, so no form is handed out for an image that could never be saved: a missing event, another org's
 // event, a recalled event. Nothing is written. An unused form expires, and a posted but unfinished file is removed after 1 day.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const target = imageTargetOf(event.routeKey, event.pathParameters);
   if (!target) return json(400, { error: "Path parameters are missing" });

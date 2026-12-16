@@ -61,12 +61,52 @@ resource "aws_cloudfront_origin_access_control" "media" {
   signing_protocol                  = "sigv4"
 }
 
+# The media headers. The files are only PNG, JPEG and WebP images, checked by their bytes, so an image opened on its own
+# may load nothing else and run nothing (default-src 'none'). The browser must not guess another type, no site may frame
+# one, and S3 does not name itself in the answer.
+resource "aws_cloudfront_response_headers_policy" "media" {
+  name    = "org-events-media-dev"
+  comment = "Security headers of the media images"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = "default-src 'none'; frame-ancestors 'none'"
+      override                = true
+    }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+  }
+
+  remove_headers_config {
+    items {
+      header = "Server"
+    }
+    items {
+      header = "x-amz-server-side-encryption"
+    }
+  }
+}
+
 # No custom error responses on purpose. A missing image is a 403 from S3, passed on as it is.
 # The managed CachingOptimized policy honours each object's Cache-Control, and finish-image-upload stores every image
 # with public, max-age=31536000, immutable. A media key never gets new content, because a new image gets a new id.
 resource "aws_cloudfront_distribution" "media" {
   enabled         = true
   is_ipv6_enabled = true
+  http_version    = "http2and3"
   comment         = "org-events media (dev)"
   price_class     = "PriceClass_All"
 
@@ -83,7 +123,7 @@ resource "aws_cloudfront_distribution" "media" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
-    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.media.id
   }
 
   restrictions {
@@ -101,9 +141,18 @@ resource "aws_cloudfront_distribution" "media" {
 resource "aws_s3_bucket_policy" "media" {
   bucket = aws_s3_bucket.media.id
 
+  # The first statement refuses every request that is not made over HTTPS, as for the web bucket in core_web.tf. The
+  # browser's upload form, the Lambdas and CloudFront all use HTTPS.
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
+      Sid       = "DenyRequestsWithoutHttps"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = [aws_s3_bucket.media.arn, "${aws_s3_bucket.media.arn}/*"]
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      }, {
       Sid       = "AllowReadOfCheckedImagesFromThisDistributionOnly"
       Effect    = "Allow"
       Principal = { Service = "cloudfront.amazonaws.com" }

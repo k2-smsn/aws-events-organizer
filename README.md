@@ -177,13 +177,18 @@ What happens in each case, for a student Ana buying a PHP 150.00 ticket:
 ## Security
 
 - **Authentication**: Cognito SRP, so the password never leaves the browser. Only SRP, refresh tokens and the
-  admin flow (which needs AWS credentials) are enabled. Access tokens last 5 minutes.
+  admin flow (which needs AWS credentials) are enabled. Access tokens last 5 minutes, and a pre token generation
+  trigger removes the self-service scope from them, so a user cannot delete their account, change the password or
+  sign everyone out straight through Cognito, around the API's rules.
 - **Authorization**: API Gateway rejects a missing or invalid token before any code runs; every Lambda then checks
   the caller's role and permissions in the org it acts on.
 - **Browser protections**: a strict Content-Security-Policy (scripts only from the site, calls only to the site,
-  Cognito and the upload bucket), no framing by other sites, the camera allowed for this site only, and no CORS on the
-  API at all.
-- **Input**: every request body is checked against a schema with lengths and ranges; the forms carry the same limits.
+  Cognito and the upload bucket), no framing by other sites, Cross-Origin-Opener-Policy, the camera allowed for this
+  site only, and no CORS on the API at all. API answers are never cached (`no-store`).
+- **HTTPS only**: the site and media redirect to HTTPS, the API path accepts nothing else, and both S3 buckets refuse
+  any request not made over HTTPS, even a signed one. The browser only leaves for an `https://` payment page.
+- **Input**: every request body is checked against a schema with lengths and ranges, text may not hold control
+  characters, ids in a path are refused unless they look like real ids, and the forms carry the same limits.
 - **Least privilege**: each Lambda's IAM policy names the exact actions, table indexes, queues and parameters it uses.
 - **Secrets**: PayMongo keys, the QR signing key and the demo password are SSM SecureString parameters, created by
   hand. They are never in Terraform, the repository or the logs.

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CONTROL_CHARS_MESSAGE, hasControlChars } from "../lib/core/text";
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import { logItem } from "../lib/orgs/activity-log";
@@ -15,7 +16,7 @@ import { parseBody } from "../lib/core/validate";
 // The two dates are only checked for presence here; parseDate validates them below.
 const bodySchema = z.object({
   name: orgNameSchema,
-  description: z.string().trim().max(500, "must be at most 500 characters").default(""),
+  description: z.string().trim().max(500, "must be at most 500 characters").refine((t) => !hasControlChars(t), CONTROL_CHARS_MESSAGE).default(""),
   applicationsOpenAt: z.unknown().optional(),
   applicationsCloseAt: z.unknown().optional(),
 });

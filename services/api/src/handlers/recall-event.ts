@@ -4,6 +4,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { cancellationCodes, ddb, isTransactionCanceled, TABLE } from "../lib/core/db";
 import { parseRecallBody, recallBlocker, recallItems } from "../lib/events/event-recall";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventMetaKey } from "../lib/core/keys";
 import { requireOrgAccess } from "../lib/orgs/org-access";
 
@@ -18,6 +19,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // stores a job item. The job item's insertion shows up in the table stream and starts process-recall, which deals with the
 // tickets already sold (holds released, free tickets cancelled, paid tickets marked for refund). That is not part of this request.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const { orgId, eventId } = event.pathParameters ?? {};
   if (!orgId || !eventId) return json(400, { error: "orgId and eventId are required" });

@@ -3,6 +3,7 @@ import { getCaller, type ApiEvent } from "../lib/core/auth";
 import { ddb, TABLE } from "../lib/core/db";
 import { badCursorResponse, collectEvents, FAR_FUTURE, FAR_PAST, getViewer, isBadCursor, toCard } from "../lib/events/event-view";
 import { json } from "../lib/core/http";
+import { pathIdsError } from "../lib/core/path-ids";
 import { eventGsi1Sk, orgMetaKey, orgPk } from "../lib/core/keys";
 import { encodeCursor, parseListQuery } from "../lib/core/paging";
 
@@ -12,6 +13,8 @@ const CURSOR_ATTRS = ["PK", "SK", "GSI1PK", "GSI1SK"];
 // Callers with events.manage in the org see every status (drafts and recalled included). Everyone else
 // sees published events only, with members-only events hidden unless they are active members.
 export const handler = async (event: ApiEvent) => {
+  const badPath = pathIdsError(event.pathParameters);
+  if (badPath) return badPath;
   const { userId } = getCaller(event);
   const orgId = event.pathParameters?.orgId;
   if (!orgId) return json(400, { error: "orgId is required" });
