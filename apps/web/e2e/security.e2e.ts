@@ -178,4 +178,13 @@ test.describe("the live site's headers", () => {
     expect(await deep.text()).toContain('id="root"');
     expect([403, 404]).toContain((await request.get("/no-such-file.txt")).status());
   });
+
+  // The app reaches the API only under /api, so the built scripts carry no API Gateway address. The dev server serves
+  // unbuilt modules, so only the live build is checked.
+  test("the app's scripts do not reveal the API Gateway address", async ({ request }) => {
+    const page = await (await request.get("/")).text();
+    const scripts = [...page.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const path of scripts) expect(await (await request.get(path)).text()).not.toContain("execute-api");
+  });
 });
