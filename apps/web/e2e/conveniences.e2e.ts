@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { authFile, IDS, PERSONAS } from "./stack";
+import { authFile, demoPassword, IDS, PERSONAS } from "./stack";
 
 // The small helps around the pages: the password button, tab titles, share and calendar on an event, the full screen QR
 // code, starting a new page at the top, and the warning before leaving an unsaved new event. Nothing is saved to the API.
@@ -27,11 +27,15 @@ test.describe("the sign-in form", () => {
     await expect(password).toHaveAttribute("type", "password");
   });
 
-  test("tapping a demo account fills its email and moves to the password", async ({ page }) => {
+  test("tapping a demo account fills its email and password, and Enter signs in", async ({ page }) => {
     await page.goto("/sign-in");
+    await expect(page.getByText(`the password ${demoPassword()}`)).toBeVisible();
     await page.getByRole("button", { name: /^Ben, Director/ }).click();
     await expect(page.getByLabel("Email")).toHaveValue(PERSONAS.ben);
-    await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+    await expect(page.getByLabel("Password", { exact: true })).toHaveValue(demoPassword());
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/$/);
   });
 });
 

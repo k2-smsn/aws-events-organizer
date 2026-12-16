@@ -83,7 +83,15 @@ describe("seedItems", () => {
 
   it("Dan holds a confirmed free ticket for the Open Lab, counted on its tier, with its note", () => {
     const ticket = find(`EVENT#${DEMO_IDS.openLab}`, `TICKET#${IDS.student}`);
-    expect(ticket).toMatchObject({ status: "confirmed", pricePaidCents: 0, tierId: DEMO_IDS.openLabTier, GSI1PK: `USER#${IDS.student}` });
+    const lab = seedEvents(NOW)[0];
+    // Keyed by the event's end, so the ticket stays under Upcoming while the Open Lab runs.
+    expect(ticket).toMatchObject({
+      status: "confirmed",
+      pricePaidCents: 0,
+      tierId: DEMO_IDS.openLabTier,
+      GSI1PK: `USER#${IDS.student}`,
+      GSI1SK: `TICKET#${lab.endsAt}`,
+    });
     expect(find(`EVENT#${DEMO_IDS.openLab}`, `TIER#${DEMO_IDS.openLabTier}`)).toMatchObject({ taken: 1, sold: 1, capacity: 30 });
     expect(find(`EVENT#${DEMO_IDS.hackathon}`, `TIER#${DEMO_IDS.hackathonTier}`)).toMatchObject({ taken: 0, sold: 0 });
     const notes = items().filter((i) => i.PK === `USER#${IDS.student}` && String(i.SK).startsWith("NOTIF#"));

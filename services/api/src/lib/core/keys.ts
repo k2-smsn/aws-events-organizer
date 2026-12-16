@@ -78,10 +78,10 @@ export const TERM_ENDS_PK = "TERMENDS";
 export const termEndGsi3 = (endsAt: string) => ({ GSI3PK: TERM_ENDS_PK, GSI3SK: endsAt });
 
 
-// A ticket: EVENT#eventId / TICKET#userId (one per student per event). GSI1 lists a student's tickets by event start:
-// USER#userId / TICKET#startsAt.
+// A ticket: EVENT#eventId / TICKET#userId (one per student per event). GSI1 lists a student's tickets by event END:
+// USER#userId / TICKET#endsAt, so a ticket stays upcoming while its event runs. A published event's times never change.
 export const ticketKey = (eventId: string, userId: string) => ({ PK: eventPk(eventId), SK: `${TICKET_PREFIX}${userId}` });
-export const ticketGsi1 = (userId: string, startsAt: string) => ({ GSI1PK: userPk(userId), GSI1SK: `${TICKET_PREFIX}${startsAt}` });
+export const ticketGsi1 = (userId: string, endsAt: string) => ({ GSI1PK: userPk(userId), GSI1SK: `${TICKET_PREFIX}${endsAt}` });
 
 // Guard item written when the stream Lambda releases a hold that TTL deleted. It names ONE hold, by event, student AND the
 // hold's expiry, so a later purchase by the same student is a different hold, and it makes the release run once even if

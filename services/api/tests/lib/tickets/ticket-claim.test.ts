@@ -37,7 +37,7 @@ describe("claimFailure", () => {
 });
 
 describe("claimItems", () => {
-  const p = { eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", eventTitle: "Intramurals Night", pricePaidCents: 0, now: "2030-01-01T00:00:00.000Z" };
+  const p = { eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", endsAt: "2030-06-01T12:00:00.000Z", eventTitle: "Intramurals Night", pricePaidCents: 0, now: "2030-01-01T00:00:00.000Z" };
   const items = claimItems(p);
 
   it("has the four items in the order CLAIM_ITEM names", () => {
@@ -71,11 +71,13 @@ describe("claimItems", () => {
     expect(u.ExpressionAttributeNames).toEqual({ "#taken": "taken", "#sold": "sold", "#capacity": "capacity" });
   });
 
-  it("ticket: confirmed, keyed per student, GSI1 by event start, blocked unless none or cancelled/refunded", () => {
+  it("ticket: confirmed, keyed per student, GSI1 by event end, blocked unless none or cancelled/refunded", () => {
     const put = items[CLAIM_ITEM.ticket].Put!;
     expect(put.Item).toMatchObject({
       ...ticketKey("e1", "u1"),
-      ...ticketGsi1("u1", p.startsAt),
+      GSI1PK: "USER#u1",
+      GSI1SK: "TICKET#2030-06-01T12:00:00.000Z",
+      startsAt: p.startsAt,
       eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1",
       status: "confirmed", pricePaidCents: 0, createdAt: p.now, confirmedAt: p.now,
     });
@@ -91,7 +93,7 @@ describe("claimItems", () => {
     expect(c.ExpressionAttributeValues).toEqual({ ":published": "published", ":now": p.now });
   });
 
-  it("ticket keys: one item per student per event, GSI1 USER#id / TICKET#startsAt", () => {
+  it("ticket keys: one item per student per event, GSI1 USER#id / TICKET#endsAt", () => {
     expect(ticketKey("e1", "u1")).toEqual({ PK: "EVENT#e1", SK: "TICKET#u1" });
     expect(ticketGsi1("u1", "2030-06-01T08:00:00.000Z")).toEqual({ GSI1PK: "USER#u1", GSI1SK: "TICKET#2030-06-01T08:00:00.000Z" });
   });
@@ -99,8 +101,8 @@ describe("claimItems", () => {
 
 describe("claimItems for a PAID ticket (hold)", () => {
   const p = {
-    eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", eventTitle: "Intramurals Night",
-    pricePaidCents: 10000, now: "2030-01-01T00:00:00.000Z",
+    eventId: "e1", orgId: "o1", userId: "u1", tierId: "t1", startsAt: "2030-06-01T08:00:00.000Z", endsAt: "2030-06-01T12:00:00.000Z",
+    eventTitle: "Intramurals Night", pricePaidCents: 10000, now: "2030-01-01T00:00:00.000Z",
     hold: { expiresAt: "2030-01-01T00:15:00.000Z", ttl: 1893457500, refundableUntil: "2030-05-29T08:00:00.000Z" },
   };
   const items = claimItems(p);
@@ -122,7 +124,7 @@ describe("claimItems for a PAID ticket (hold)", () => {
   it("ticket: held, with expiry, numeric ttl, GSI3 keys and refund deadline; no confirmedAt", () => {
     const put = items[CLAIM_ITEM.ticket].Put!;
     expect(put.Item).toMatchObject({
-      ...ticketKey("e1", "u1"), ...ticketGsi1("u1", p.startsAt),
+      ...ticketKey("e1", "u1"), ...ticketGsi1("u1", p.endsAt),
       status: "held", pricePaidCents: 10000, createdAt: p.now,
       holdExpiresAt: "2030-01-01T00:15:00.000Z", ttl: 1893457500,
       GSI3PK: "HOLD#e1", GSI3SK: "2030-01-01T00:15:00.000Z",

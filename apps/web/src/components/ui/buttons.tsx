@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 
 // Button looks as class strings, so a Link can look like a button too. At least 44 px tall (a thumb on a phone). A
 // button sinks one pixel while pressed. The main button has a faint light sheen on top and a light top edge, so it reads
@@ -12,7 +12,7 @@ export const quietButton = `${base} text-ink-muted hover:bg-subtle hover:text-in
 
 const variants = { primary: primaryButton, secondary: secondaryButton, danger: dangerButton, quiet: quietButton };
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof variants;
   busy?: boolean;
   busyLabel?: string;

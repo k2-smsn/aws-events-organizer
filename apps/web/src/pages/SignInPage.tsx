@@ -4,17 +4,8 @@ import { Navigate, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { Button, Card, ErrorBox, Field, inputClass, Notice, PasswordField, Skeleton } from "../components/ui";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "../lib/demo-accounts";
 import { errorMessage } from "../lib/format";
-
-// The public demo accounts. There is no sign up, and the demo reset makes these again twice a day. Clicking one fills in
-// its email. The shared password is in the README, not in the app.
-const DEMO_ACCOUNTS = [
-  { email: "admin@example.com", who: "Admin", does: "Creates orgs, picks Directors, deactivates orgs" },
-  { email: "director@example.com", who: "Ben, Director", does: "Runs both demo orgs: members, roles, events, settings" },
-  { email: "officer@example.com", who: "Carla, Events Officer", does: "Coding Guild events and check-in" },
-  { email: "student@example.com", who: "Dan, member", does: "Has a ticket for today's Open Lab" },
-  { email: "student2@example.com", who: "Ella, new student", does: "Apply, claim and pay" },
-];
 
 // The left half of the sign-in page on a wide screen: what the app is, in the brand colour. Hidden on a phone, where
 // the form comes first.
@@ -58,6 +49,7 @@ export const SignInPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
   usePageTitle("Sign in");
 
   if (state.status === "loading") return <Skeleton lines={4} />;
@@ -96,7 +88,7 @@ export const SignInPage = () => {
               <input className={inputClass} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
             <PasswordField label="Password" value={password} onChange={setPassword} inputRef={passwordRef} />
-            <Button type="submit" className="w-full" busy={busy} busyLabel="Signing in...">
+            <Button ref={submitRef} type="submit" className="w-full" busy={busy} busyLabel="Signing in...">
               Sign in
             </Button>
           </form>
@@ -106,7 +98,9 @@ export const SignInPage = () => {
           <h2 id="demo-accounts" className="text-sm font-semibold text-ink">
             Try a demo account
           </h2>
-          <p className="mt-0.5 text-xs text-ink-muted">Tap one to fill in its email, then type the password from the README.</p>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Tap one to fill in its email and password. Every account uses the password <span className="font-mono font-medium text-ink">{DEMO_PASSWORD}</span>.
+          </p>
           <ul className="mt-3 space-y-2">
             {DEMO_ACCOUNTS.map((a) => (
               <li key={a.email}>
@@ -114,7 +108,8 @@ export const SignInPage = () => {
                   type="button"
                   onClick={() => {
                     setEmail(a.email);
-                    passwordRef.current?.focus(); // the email is filled in, so the password is next
+                    setPassword(DEMO_PASSWORD);
+                    submitRef.current?.focus(); // both fields are filled in, so signing in is next
                   }}
                   aria-pressed={email === a.email}
                   className={`w-full rounded-xl border px-4 py-2.5 text-left shadow-card transition-[background-color,border-color,transform] duration-150 active:translate-y-px ${email === a.email ? "border-brand bg-brand-soft" : "border-line/80 bg-surface hover:border-brand/30 hover:bg-subtle"}`}

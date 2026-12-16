@@ -9,7 +9,8 @@ import { isVisibleTicket, toTicketRow } from "../lib/tickets/ticket-view";
 // A GSI1 cursor holds the table key plus the index key.
 const CURSOR_ATTRS = ["PK", "SK", "GSI1PK", "GSI1SK"];
 
-// GET /me/tickets: the caller's own tickets, soonest event first (?past=true: events that already started, latest first).
+// GET /me/tickets: the caller's own tickets, the event ending soonest first (?past=true: events that already ended, latest first).
+// A ticket stays upcoming while its event runs, so Dan can still show his QR code at the door.
 // ?limit (1-50, default 20) and ?cursor (the nextCursor of the previous page) page through the list.
 // Confirmed, cancelled, refunded and refund_pending tickets are listed with their status, and so are live holds.
 // Expired holds are hidden. A page can come back shorter than the limit for that reason; the cursor continues.
@@ -20,7 +21,7 @@ export const handler = async (event: ApiEvent) => {
   const { limit, past, cursor } = parsed.query;
 
   const now = new Date().toISOString();
-  // A ticket's GSI1 sort key is TICKET#<event start>, so "upcoming" and "past" are two ranges of the same index.
+  // A ticket's GSI1 sort key is TICKET#<event end>, so "upcoming" and "past" are two ranges of the same index.
   const nowKey = ticketGsi1(userId, now).GSI1SK;
   const lo = past ? ticketGsi1(userId, FAR_PAST).GSI1SK : nowKey;
   const hi = past ? nowKey : ticketGsi1(userId, FAR_FUTURE).GSI1SK;

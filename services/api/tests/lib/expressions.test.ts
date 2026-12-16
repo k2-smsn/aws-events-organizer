@@ -57,7 +57,7 @@ describe("reserved words", () => {
   });
 
   it("claim transaction expressions use no bare reserved word", () => {
-    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", eventTitle: "t", pricePaidCents: 0, now: "n" });
+    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", endsAt: "e", eventTitle: "t", pricePaidCents: 0, now: "n" });
     for (const item of items) {
       const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);
@@ -66,7 +66,7 @@ describe("reserved words", () => {
 
   it("paid (hold) claim transaction expressions use no bare reserved word", () => {
     const hold = { expiresAt: "e", ttl: 1, refundableUntil: null };
-    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", eventTitle: "t", pricePaidCents: 100, now: "n", hold });
+    const items = claimItems({ eventId: "e", orgId: "o", userId: "u", tierId: "t", startsAt: "s", endsAt: "e", eventTitle: "t", pricePaidCents: 100, now: "n", hold });
     for (const item of items) {
       const body = (item.Update ?? item.Put ?? item.ConditionCheck) as Record<string, unknown>;
       for (const expression of expressionsOf(body)) expect(unaliasedReserved(expression), expression).toEqual([]);

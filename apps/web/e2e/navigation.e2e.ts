@@ -51,13 +51,13 @@ test.describe("the admin page", () => {
 
 test.describe("Dan's tickets", () => {
   test.use({ storageState: authFile("dan") });
-  test("include the seeded Open Lab ticket", async ({ page }) => {
-    // Open Lab starts an hour after each reset: before that it is under Upcoming, after that under Past.
-    const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/me/tickets" && r.ok());
+  test("include the seeded Open Lab ticket under Upcoming, with its QR code", async ({ page }) => {
+    // Open Lab runs until the next reset, and a ticket stays under Upcoming until its event ends.
     await page.goto("/tickets");
-    await loaded;
     const link = page.getByRole("link", { name: "Open Lab", exact: true });
-    if ((await link.count()) === 0) await page.getByRole("button", { name: "Past" }).click();
     await expect(link).toHaveAttribute("href", `/events/${IDS.openLab}`);
+    // Visitors share Dan's account and may hold other tickets too, so look inside his Open Lab card only.
+    const card = page.getByRole("listitem").filter({ has: link });
+    await expect(card.getByRole("link", { name: "Show QR code" })).toBeVisible();
   });
 });

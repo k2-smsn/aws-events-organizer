@@ -12,6 +12,8 @@ export type ClaimParams = {
   userId: string;
   tierId: string;
   startsAt: string;
+  // The event's end, the ticket's place in the student's list (GSI1).
+  endsAt: string;
   // The event's title, for the student's "ticket confirmed" note (a FREE claim only).
   eventTitle: string;
   pricePaidCents: number;
@@ -34,7 +36,7 @@ export type ClaimParams = {
 export const claimItems = (p: ClaimParams): TransactItem[] => {
   const base = {
     ...ticketKey(p.eventId, p.userId),
-    ...ticketGsi1(p.userId, p.startsAt),
+    ...ticketGsi1(p.userId, p.endsAt),
     eventId: p.eventId,
     orgId: p.orgId,
     userId: p.userId,

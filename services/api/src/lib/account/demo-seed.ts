@@ -267,7 +267,7 @@ export const seedItems = (now: string, ids: PersonaIds): Item[] => {
   const lab = seedEvents(now)[0];
   items.push({
     ...ticketKey(lab.eventId, ids.student),
-    ...ticketGsi1(ids.student, lab.startsAt),
+    ...ticketGsi1(ids.student, lab.endsAt),
     eventId: lab.eventId,
     orgId: lab.orgId,
     userId: ids.student,
