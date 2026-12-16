@@ -26,15 +26,137 @@ resource "aws_cloudfront_origin_access_control" "web" {
   signing_protocol                  = "sigv4"
 }
 
-# Two AWS managed policies, looked up by name. A data block reads something that exists and creates nothing. The
-# caching policy caches for a long time, honours the origin's Cache-Control and compresses. The headers policy adds
-# the security headers such as HSTS, X-Content-Type-Options, X-Frame-Options and Referrer-Policy.
+# AWS managed policies, looked up by name. A data block reads something that exists and creates nothing. The caching
+# policy caches for a long time, honours the origin's Cache-Control and compresses. The managed headers policy adds the
+# basic security headers and is used by the media distribution in images_media.tf. The API path uses no cache at all
+# and passes every viewer header except Host on to API Gateway, so the sign-in token arrives and API Gateway still
+# sees its own host name.
 data "aws_cloudfront_cache_policy" "optimized" {
   name = "Managed-CachingOptimized"
 }
 
+data "aws_cloudfront_cache_policy" "disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
 data "aws_cloudfront_response_headers_policy" "security" {
   name = "Managed-SecurityHeadersPolicy"
+}
+
+# SECURITY HEADERS
+# The web app's own headers policy. The Content-Security-Policy tells the browser where the page may load anything from,
+# so a script that somehow got into the page could neither run nor send a sign-in token elsewhere. Scripts come only
+# from the site itself, plus the one small inline script in apps/web/index.html that sets dark mode before the page
+# draws, allowed by its hash. A test in apps/web/tests/theme.test.ts fails when that script changes and this hash does
+# not. Calls go only to the site (the API lives under /api), Cognito for sign-in and the media bucket for image uploads.
+# Images may also come from the media distribution, and data and blob addresses cover QR codes and resized photos. The
+# QR scanner runs a worker from a blob address. No other site may show the app in a frame.
+locals {
+  web_csp = join("; ", [
+    "default-src 'self'",
+    "script-src 'self' 'sha256-xae9lbOfS0rcOudM7AdrU6jtUPWMpBYmE4JOAYAMYkU='",
+    "style-src 'self'",
+    "img-src 'self' data: blob: https://${aws_cloudfront_distribution.media.domain_name}",
+    "font-src 'self'",
+    "connect-src 'self' https://cognito-idp.ap-southeast-2.amazonaws.com https://${aws_s3_bucket.media.id}.s3.ap-southeast-2.amazonaws.com",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ])
+}
+
+resource "aws_cloudfront_response_headers_policy" "web" {
+  name    = "org-events-web-dev"
+  comment = "Security headers of the web app, including its Content-Security-Policy"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = local.web_csp
+      override                = true
+    }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+    # The old XSS filter of some browsers could itself be abused, so it is turned off. The policy above replaces it.
+    xss_protection {
+      protection = false
+      override   = true
+    }
+  }
+
+  # The camera is for the scan page of this site only. Nothing may use the microphone or the location.
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = "camera=(self), microphone=(), geolocation=()"
+      override = true
+    }
+  }
+
+  # S3 names itself and its encryption in every answer. A visitor needs neither, and CloudFront answers with its own
+  # Server header instead.
+  remove_headers_config {
+    items {
+      header = "Server"
+    }
+    items {
+      header = "x-amz-server-side-encryption"
+    }
+  }
+}
+
+# ADDRESS FUNCTIONS
+# Two small CloudFront Functions run at the edge before the cache is asked. The app function sends every address
+# without a dot in its last part, such as /tickets or /orgs/abc, to index.html, and React Router shows the right page.
+# A real file such as /assets/index-abc.js passes unchanged, and a file that does not exist gets a plain error instead
+# of the app page. Error page rules are not used, because they apply to the whole distribution and would turn the API's
+# own 403 and 404 answers into the app page.
+resource "aws_cloudfront_function" "app_routes" {
+  name    = "org-events-app-routes-dev"
+  runtime = "cloudfront-js-2.0"
+  comment = "Sends app routes such as /tickets to index.html"
+  publish = true
+  code    = <<-EOT
+    function handler(event) {
+      var request = event.request;
+      var last = request.uri.substring(request.uri.lastIndexOf("/") + 1);
+      if (last.indexOf(".") === -1) request.uri = "/index.html";
+      return request;
+    }
+  EOT
+}
+
+# The API function takes /api off the front, so /api/me reaches API Gateway as /me.
+resource "aws_cloudfront_function" "api_prefix" {
+  name    = "org-events-api-prefix-dev"
+  runtime = "cloudfront-js-2.0"
+  comment = "Removes the /api prefix before the request reaches API Gateway"
+  publish = true
+  code    = <<-EOT
+    function handler(event) {
+      var request = event.request;
+      request.uri = request.uri.substring(4) || "/";
+      return request;
+    }
+  EOT
 }
 
 resource "aws_cloudfront_distribution" "web" {
@@ -50,6 +172,21 @@ resource "aws_cloudfront_distribution" "web" {
     origin_access_control_id = aws_cloudfront_origin_access_control.web.id
   }
 
+  # The API, under the site's own address. The browser then calls the same site it loaded the app from, so it sends no
+  # CORS preflight and reuses the connection it already has to the nearest edge. CloudFront keeps its own warm
+  # connections to API Gateway. The PayMongo webhook keeps using the API's direct address.
+  origin {
+    domain_name = trimprefix(aws_apigatewayv2_api.main.api_endpoint, "https://")
+    origin_id   = "api"
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = "web-bucket"
     viewer_protocol_policy     = "redirect-to-https"
@@ -57,24 +194,29 @@ resource "aws_cloudfront_distribution" "web" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
-    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.web.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.app_routes.arn
+    }
   }
 
-  # A refresh on /tickets asks S3 for a file that does not exist. S3 answers 403 because CloudFront may not list the
-  # bucket, so a missing file looks like a missing permission. CloudFront serves index.html instead and React Router
-  # shows the right page. 404 is covered too. A minimum TTL of 0 means these answers are never cached.
-  custom_error_response {
-    error_code            = 403
-    response_code         = 200
-    response_page_path    = "/index.html"
-    error_caching_min_ttl = 0
-  }
+  # Every API call goes straight through and is never cached. The API stage's throttle still applies.
+  ordered_cache_behavior {
+    path_pattern               = "/api/*"
+    target_origin_id           = "api"
+    viewer_protocol_policy     = "https-only"
+    allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.web.id
 
-  custom_error_response {
-    error_code            = 404
-    response_code         = 200
-    response_page_path    = "/index.html"
-    error_caching_min_ttl = 0
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.api_prefix.arn
+    }
   }
 
   restrictions {

@@ -9,7 +9,7 @@ import { requireOrgAccess } from "../lib/orgs/org-access";
 import { DIRECTOR_LOCKED_MESSAGE, DIRECTOR_ROLE_ID } from "../lib/orgs/permissions";
 import { parseBody } from "../lib/core/validate";
 
-const bodySchema = z.object({ roleId: z.string().min(1) });
+const bodySchema = z.object({ roleId: z.string().min(1).max(64, "is too long") });
 
 // Director promotes an approved member to one of the org's custom roles.
 // A member holds at most one role, so this also replaces whatever role they had.

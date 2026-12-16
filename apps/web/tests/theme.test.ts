@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import html from "../index.html?raw";
+import webTf from "../../../infra/envs/dev/core_web.tf?raw";
 import { parseThemeChoice, resolveTheme, THEME_KEY } from "../src/lib/theme";
 
 describe("parseThemeChoice", () => {
@@ -35,5 +36,16 @@ describe("the script in index.html", () => {
 
   it("runs before the app's bundle, so the first paint has the right mode", () => {
     expect(html.indexOf(THEME_KEY)).toBeLessThan(html.indexOf('src="/src/main.tsx"'));
+  });
+
+  // The live site's Content-Security-Policy allows this one inline script by its SHA-256 hash. A browser hashes the
+  // script text after turning every CRLF into LF. When the script changes, the hash in core_web.tf must change with it,
+  // or the browser refuses to run it and dark mode flashes white.
+  it("is allowed by the hash in the site's Content-Security-Policy", async () => {
+    const scripts = [...html.replace(/\r\n?/g, "\n").matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    expect(scripts).toHaveLength(1);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scripts[0]![1]));
+    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    expect(webTf).toContain(`'sha256-${hash}'`);
   });
 });

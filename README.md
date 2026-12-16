@@ -104,7 +104,8 @@ account goes missing, the whole demo resets within 15 minutes.
 
 ## Architecture
 
-- **Frontend**: a React single-page app on S3 behind CloudFront. Images live in a separate private bucket with its
+- **Frontend**: a React single-page app on S3 behind CloudFront. The same distribution serves the API under `/api`,
+  so the browser never makes a cross-site call or a CORS preflight. Images live in a separate private bucket with its
   own CloudFront distribution, so the app bucket never accepts uploads.
 - **Auth**: Cognito with SRP sign-in, so the password is never sent. API Gateway checks the access token before any
   Lambda runs; each Lambda then checks the caller's org permissions against the database.
@@ -179,6 +180,10 @@ What happens in each case, for a student Ana buying a PHP 150.00 ticket:
   admin flow (which needs AWS credentials) are enabled. Access tokens last 5 minutes.
 - **Authorization**: API Gateway rejects a missing or invalid token before any code runs; every Lambda then checks
   the caller's role and permissions in the org it acts on.
+- **Browser protections**: a strict Content-Security-Policy (scripts only from the site, calls only to the site,
+  Cognito and the upload bucket), no framing by other sites, the camera allowed for this site only, and no CORS on the
+  API at all.
+- **Input**: every request body is checked against a schema with lengths and ranges; the forms carry the same limits.
 - **Least privilege**: each Lambda's IAM policy names the exact actions, table indexes, queues and parameters it uses.
 - **Secrets**: PayMongo keys, the QR signing key and the demo password are SSM SecureString parameters, created by
   hand. They are never in Terraform, the repository or the logs.

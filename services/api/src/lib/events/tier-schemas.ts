@@ -18,7 +18,7 @@ export const setVisibilitySchema = z.strictObject({
   tiers: z
     .array(
       z.strictObject({
-        tierId: z.string().min(1, "is required"),
+        tierId: z.string().min(1, "is required").max(64, "is too long"),
         memberPriceCents: tierSchema.shape.memberPriceCents,
         nonMemberPriceCents: tierSchema.shape.nonMemberPriceCents,
         earlyBird: tierSchema.shape.earlyBird,

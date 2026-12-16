@@ -120,6 +120,12 @@ describe("members and roles", () => {
       .mockRejectedValueOnce(canceled(["ConditionalCheckFailed", "None"]));
     expect((await call(setMemberRole, { orgId: "o1", userId: "ana" }, { roleId: "r1" })).statusCode).toBe(409);
   });
+  it("set-member-role: a role id longer than 64 characters is a 400 before anything is read", async () => {
+    const res = await call(setMemberRole, { orgId: "o1", userId: "ana" }, { roleId: "r".repeat(65) });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body)).toEqual({ error: "roleId: is too long" });
+    expect(send).not.toHaveBeenCalled();
+  });
   it("remove-member-role: the role that was taken away", async () => {
     send.mockResolvedValueOnce({ Item: { status: "approved", name: "Ana Reyes", roleId: "r1" } }).mockResolvedValueOnce({});
     expect((await call(removeMemberRole, { orgId: "o1", userId: "ana" })).statusCode).toBe(200);

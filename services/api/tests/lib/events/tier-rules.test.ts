@@ -104,6 +104,10 @@ describe("set visibility schema", () => {
       error: 'tiers.0: Unrecognized key: "name"',
     });
   });
+  it("rejects a tier id longer than 64 characters", () => {
+    const long = { ...good, tiers: [{ ...good.tiers[0], tierId: "t".repeat(65) }] };
+    expect(parseBody(JSON.stringify(long), setVisibilitySchema)).toEqual({ ok: false, error: "tiers.0.tierId: is too long" });
+  });
 });
 
 // The optimistic lock: every tier change must be conditional on the event still being the draft that was read.

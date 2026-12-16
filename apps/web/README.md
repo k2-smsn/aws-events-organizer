@@ -4,7 +4,7 @@ Vite + React + TypeScript + Tailwind + React Router + TanStack Query. Signs user
 
 ## Settings (once)
 
-Create `apps/web/.env.local` (ignored by git; these values are public addresses, not secrets). From PowerShell:
+Create `apps/web/.env.local` (ignored by git; these values are public addresses, not secrets). The app always calls the API at `/api` on its own address; `VITE_API_URL` only tells the dev server where to send those calls (CloudFront does the same on the live site). From PowerShell:
 
 ```powershell
 cd C:\webDev\org-events\infra\envs\dev
@@ -15,12 +15,12 @@ Set-Content -Path C:\webDev\org-events\apps\web\.env.local -Value $envText -Enco
 ## Commands (in apps/web)
 
 - `npm install` (first time)
-- `npm run dev` : http://localhost:5173 (the port is fixed because the API's CORS setting allows exactly this address)
+- `npm run dev` : http://localhost:5173 (the port is fixed; `/api` is passed on to the API by the dev server)
 - `npm run typecheck`, `npm test`, `npm run build` (output in `dist/`)
 
 ## Hosting (S3 + CloudFront)
 
-The built app is hosted from a private S3 bucket behind CloudFront (`infra/envs/dev/web.tf`). To publish a new version:
+The built app is hosted from a private S3 bucket behind CloudFront (`infra/envs/dev/core_web.tf`). To publish a new version:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\webDev\org-events\scripts\deploy-web.ps1

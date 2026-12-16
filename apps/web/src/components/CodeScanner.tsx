@@ -22,7 +22,6 @@ export const CodeScanner = ({ onCode }: { onCode: (code: string) => void }) => {
         scanner = new Scanner(videoRef.current, (result) => onCodeRef.current(result.data), {
           preferredCamera: "environment", // the back camera of a phone
           maxScansPerSecond: 8,
-          highlightScanRegion: true,
           returnDetailedScanResult: true,
           onDecodeError: () => {}, // "no QR code in this picture" is normal, many times a second
         });
@@ -40,7 +39,12 @@ export const CodeScanner = ({ onCode }: { onCode: (code: string) => void }) => {
   return (
     <div className="space-y-2">
       {problem && <ErrorBox>{problem}</ErrorBox>}
-      <video ref={videoRef} muted playsInline className={`aspect-square w-full max-w-md rounded-lg bg-black object-cover ${problem ? "hidden" : ""}`} />
+      <div className={`relative w-full max-w-md ${problem ? "hidden" : ""}`}>
+        <video ref={videoRef} muted playsInline className="aspect-square w-full rounded-lg bg-black object-cover" />
+        {/* The library reads the middle two thirds of the picture. Its own frame is drawn with inline style attributes,
+            which the site's Content-Security-Policy refuses, so this box marks the same area instead. */}
+        <div aria-hidden className="pointer-events-none absolute inset-[16.667%] rounded-2xl border-4 border-on-fill/80" />
+      </div>
     </div>
   );
 };

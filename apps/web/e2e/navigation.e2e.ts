@@ -15,7 +15,7 @@ const EXPECTED: Record<Persona, string[]> = {
 
 // Opens the events feed and waits until both answers the links depend on (GET /me, GET /me/memberships) have arrived.
 const openFeed = async (page: Page) => {
-  const answered = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path && r.ok());
+  const answered = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api${path}` && r.ok());
   await Promise.all([answered("/me"), answered("/me/memberships"), page.goto("/")]);
 };
 
@@ -53,7 +53,7 @@ test.describe("Dan's tickets", () => {
   test.use({ storageState: authFile("dan") });
   test("include the seeded Open Lab ticket", async ({ page }) => {
     // Open Lab starts an hour after each reset: before that it is under Upcoming, after that under Past.
-    const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/me/tickets" && r.ok());
+    const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/me/tickets" && r.ok());
     await page.goto("/tickets");
     await loaded;
     const link = page.getByRole("link", { name: "Open Lab", exact: true });

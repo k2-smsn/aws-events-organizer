@@ -5,14 +5,9 @@ resource "aws_apigatewayv2_api" "main" {
   name          = "org-events-api-dev-tf"
   protocol_type = "HTTP"
 
-  # CORS lets the browser app call the API from another address. API Gateway answers the browser's preflight OPTIONS
-  # request itself from this block. The allowed origins are the local dev server and the hosted web app.
-  cors_configuration {
-    allow_origins = ["http://localhost:5173", "https://${aws_cloudfront_distribution.web.domain_name}"]
-    allow_methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
-    allow_headers = ["authorization", "content-type"]
-    max_age       = 3600
-  }
+  # No CORS setting. The web app calls the API under its own address, /api, through CloudFront (core_web.tf), and the
+  # Vite dev server does the same locally, so no browser ever calls this API from another site. A browser on any other
+  # site gets no permission to read the answers.
 }
 
 # STAGE

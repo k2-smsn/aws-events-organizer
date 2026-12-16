@@ -2,8 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 import { stackOutputs } from "./stack";
 
 // The Playwright settings shared by both targets.
-// local: the code on disk. Playwright starts the Vite dev server on http://localhost:5173, the only origin the API's CORS
-// allows besides the live site, with the ids from `terraform output`, and stops it at the end.
+// local: the code on disk. Playwright starts the Vite dev server on http://localhost:5173 with the ids from
+// `terraform output`, and stops it at the end. The dev server passes /api on to the API address in VITE_API_URL.
 // live: the deployed site on CloudFront, run after scripts/deploy-web.ps1.
 // Both talk to the same live API and data. One worker and no retries, because the API's throttle of 5 requests a second
 // with a burst of 20 is shared with visitors, and a test that only sometimes passes would hide real bugs. Test files end

@@ -94,13 +94,16 @@ test.describe("Carla checks Zoe in", () => {
   test.use({ storageState: authFile("carla") });
 
   test("from the Scan page; the same code a second time is refused", async ({ page }) => {
+    // Two server answers, a 3.5 second wait and, on the dev server, the first build of the officer pages: more than the
+    // usual 30 seconds.
+    test.slow();
     // The picker lists the events open for check-in from an index that can lag a moment behind the publish.
     await page.goto("/scan");
     const pick = page.getByRole("link").filter({ has: page.getByRole("heading", { name: TITLE }) });
     await expect(async () => {
       await page.reload();
-      await expect(pick).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 20_000 });
+      await expect(pick).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 45_000 });
     await pick.click();
     await expect(page.getByRole("heading", { level: 1, name: TITLE })).toBeVisible();
 

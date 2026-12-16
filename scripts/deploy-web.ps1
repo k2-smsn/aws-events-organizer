@@ -5,13 +5,14 @@
 # Needs the hosting infrastructure applied once, see infra\envs\dev\core_web.tf, plus Node.js with npm and the AWS CLI.
 #
 # What it does, in order:
-# It reads the addresses of the API, the Cognito pool, the bucket and the distribution from the terraform outputs.
-# It builds apps\web with those addresses baked in. Process environment variables win over .env files.
+# It reads the ids of the Cognito pool, the bucket and the distribution from the terraform outputs.
+# It builds apps\web with the pool ids baked in. Process environment variables win over .env files. The app calls the
+# API under the site's own address, /api, so the API address is not part of the build.
 # It uploads dist\ to S3. The hashed files in assets\ go first and are cached for 1 year, and index.html goes LAST and is
 # never cached, so a visitor never gets a new index.html that points to files not uploaded yet. Nothing is deleted from
 # the bucket.
 # It invalidates /index.html in CloudFront and waits until that is done.
-# It checks the live site with 12 checks that create no data.
+# It checks the live site with 16 checks that create no data.
 $repo = Split-Path $PSScriptRoot -Parent
 $devDir = "$repo\infra\envs\dev"
 $webDir = "$repo\apps\web"
@@ -30,18 +31,16 @@ function HeaderValue($headers, $name) { [regex]::Match($headers, '(?im)^' + $nam
 
 Step "1. Read the terraform outputs"
 Set-Location $devDir
-$apiUrl = terraform output -raw api_url
 $poolId = terraform output -raw user_pool_id
 $clientId = terraform output -raw app_client_id
 $webUrl = terraform output -raw web_url
 $bucket = terraform output -raw web_bucket
 $distId = terraform output -raw web_distribution_id
-if (-not $apiUrl -or -not $poolId -or -not $clientId -or -not $webUrl -or -not $bucket -or -not $distId) { Stop-Here "could not read all terraform outputs (is the hosting applied?)" }
+if (-not $poolId -or -not $clientId -or -not $webUrl -or -not $bucket -or -not $distId) { Stop-Here "could not read all terraform outputs (is the hosting applied?)" }
 Write-Host "site: $webUrl   bucket: $bucket"
 
 Step "2. Build the web app"
 Set-Location $webDir
-$env:VITE_API_URL = $apiUrl
 $env:VITE_USER_POOL_ID = $poolId
 $env:VITE_APP_CLIENT_ID = $clientId
 if (-not (Test-Path "$webDir\node_modules")) { npm install; if ($LASTEXITCODE -ne 0) { Stop-Here "npm install failed" } }
@@ -78,11 +77,15 @@ $asset = [regex]::Match($home1, '/assets/[^"\s]+\.js').Value
 Check "the app's JS file answers 200" "200" (Code "$webUrl$asset")
 Check "the JS file is cached for a year (immutable)" "True" ((HeaderValue (Head "$webUrl$asset") "cache-control").Contains("immutable"))
 Check "security headers are added (HSTS)" "True" ((HeaderValue $indexHeaders "strict-transport-security") -ne "")
+Check "the Content-Security-Policy is sent" "True" ((HeaderValue $indexHeaders "content-security-policy").Contains("frame-ancestors 'none'"))
+Check "no other site may frame the app" "DENY" (HeaderValue $indexHeaders "x-frame-options")
+$icon = [regex]::Match($home1, '/assets/favicon-[^"\s]+\.svg').Value
+Check "the favicon is a real file" "True" ((HeaderValue (Head "$webUrl$icon") "content-type").StartsWith("image/svg+xml"))
+Check "a missing file is refused, not served as the app page" "True" ((Code "$webUrl/no-such-file.txt") -in @("403", "404"))
 Check "http redirects to https" "301" (Code ($webUrl -replace "^https", "http"))
 Check "the bucket itself is private (direct S3 URL is refused)" "403" (Code "https://$bucket.s3.ap-southeast-2.amazonaws.com/index.html")
-$pre = (curl.exe -s -i -X OPTIONS "$apiUrl/events" -H "Origin: $webUrl" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization") -join "`n"
-Check "API CORS preflight from the site answers 204" "204" ([regex]::Match($pre, 'HTTP/\S+ (\d{3})').Groups[1].Value)
-Check "API allows exactly the site's origin" $webUrl (HeaderValue $pre "access-control-allow-origin")
+Check "the API answers under /api (no sign-in token gives 401)" "401" (Code "$webUrl/api/me")
+Check "an API error stays an API error, not the app page" "False" ((Body "$webUrl/api/me").Contains($root))
 
 Write-Host ""
 Write-Host "PASSED: $($script:pass)  FAILED: $($script:fail)"
