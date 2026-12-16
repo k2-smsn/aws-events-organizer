@@ -53,12 +53,12 @@ resource "aws_sns_topic_policy" "budget_alerts" {
   })
 }
 
-# Budgets without actions are free. A warning email above USD 0.50 of actual cost in a month, and above USD 1.00 an
+# Budgets without actions are free. A warning email above USD 5.00 of actual cost in a month, and above USD 10.00 an
 # email and the switch. Actual cost only, no forecast alert.
 resource "aws_budgets_budget" "monthly" {
   name         = "org-events-dev-monthly"
   budget_type  = "COST"
-  limit_amount = "1.0"
+  limit_amount = "10.0"
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
@@ -69,7 +69,7 @@ resource "aws_budgets_budget" "monthly" {
 
   notification {
     comparison_operator        = "GREATER_THAN"
-    threshold                  = 0.5
+    threshold                  = 5.0
     threshold_type             = "ABSOLUTE_VALUE"
     notification_type          = "ACTUAL"
     subscriber_email_addresses = [var.alert_email]
@@ -77,7 +77,7 @@ resource "aws_budgets_budget" "monthly" {
 
   notification {
     comparison_operator        = "GREATER_THAN"
-    threshold                  = 1.0
+    threshold                  = 10.0
     threshold_type             = "ABSOLUTE_VALUE"
     notification_type          = "ACTUAL"
     subscriber_email_addresses = [var.alert_email]

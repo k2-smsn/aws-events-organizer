@@ -24,7 +24,7 @@ through PayMongo, and every officer change lands in an activity log.
 - **Refunds that survive failure.** Queued with a dead-letter queue, claimed before sending, checked against PayMongo
   first so a retry never refunds twice, and retried automatically when stuck.
 - **Least privilege by default.** 57 Lambdas, one per route or job, each with its own narrow IAM role.
-- **A cost kill switch.** A traffic flood or a USD 1.00 monthly budget throttles the API to zero and disables both
+- **A cost kill switch.** A traffic flood or a USD 10.00 monthly budget throttles the API to zero and disables both
   CloudFront distributions, then emails the owner.
 - **Tested at every layer.** 1,000+ API unit tests, 260+ web unit tests, 55 Playwright end-to-end tests, and CI on
   every push.
@@ -235,7 +235,7 @@ The project runs on the AWS Free plan, with three safeguards:
 - **Throttling**: the API stage allows 5 requests per second (burst 20), shared by all users.
 - **Flood switch**: the `cost-switch` Lambda checks both CloudFront distributions every minute. If any minute exceeds
   500 MB downloaded, it throttles the API to zero, disables both distributions and emails the owner.
-- **Budget**: an AWS Budget of USD 1.00 a month emails at USD 0.50 and triggers the same switch at USD 1.00.
+- **Budget**: an AWS Budget of USD 10.00 a month emails at USD 5.00 and triggers the same switch at USD 10.00.
 
 The stack is turned back on deliberately with `terraform apply`.
 
@@ -250,7 +250,7 @@ The stack is turned back on deliberately with `terraform apply`.
 - The API Gateway default address still answers, so CloudFront is not the only way in. A direct call gets nothing
   extra: every route except the webhook needs a valid Cognito token, the webhook needs a valid PayMongo signature, the
   same throttle and cost switch apply, and there is no CORS. Closing it needs a custom domain or a secret header
-  checked by a Lambda authorizer, both left out for a USD 1 a month demo.
+  checked by a Lambda authorizer, both left out for a USD 10 a month demo.
 
 ## Project structure
 
