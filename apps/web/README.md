@@ -4,7 +4,7 @@ Vite + React + TypeScript + Tailwind + React Router + TanStack Query. Signs user
 
 ## Settings (once)
 
-Create `apps/web/.env.local` (ignored by git; these values are public addresses, not secrets). The app always calls the API at `/api` on its own address; `VITE_API_URL` only tells the dev server where to send those calls (CloudFront does the same on the live site). From PowerShell:
+Create `apps/web/.env.local` (ignored by git; these values are public addresses, not secrets). The app always calls the API at `/api` on its own address; `VITE_API_URL` only tells the dev server where to send those calls (CloudFront does the same on the live site). Only `VITE_USER_POOL_ID` and `VITE_APP_CLIENT_ID` reach the built app: `src/config.ts` reads each by its full name, because a lookup by a variable name makes Vite copy every `VITE_` value into the bundle. From PowerShell:
 
 ```powershell
 cd C:\webDev\org-events\infra\envs\dev

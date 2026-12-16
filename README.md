@@ -26,7 +26,7 @@ through PayMongo, and every officer change lands in an activity log.
 - **Least privilege by default.** 57 Lambdas, one per route or job, each with its own narrow IAM role.
 - **A cost kill switch.** A traffic flood or a USD 1.00 monthly budget throttles the API to zero and disables both
   CloudFront distributions, then emails the owner.
-- **Tested at every layer.** 1,000+ API unit tests, 260+ web unit tests, 42 Playwright end-to-end tests, and CI on
+- **Tested at every layer.** 1,000+ API unit tests, 260+ web unit tests, 55 Playwright end-to-end tests, and CI on
   every push.
 
 ## Contents
@@ -187,6 +187,8 @@ What happens in each case, for a student Ana buying a PHP 150.00 ticket:
   site only, and no CORS on the API at all. API answers are never cached (`no-store`).
 - **HTTPS only**: the site and media redirect to HTTPS, the API path accepts nothing else, and both S3 buckets refuse
   any request not made over HTTPS, even a signed one. The browser only leaves for an `https://` payment page.
+- **Frontend build**: the scripts the site ships carry only the public Cognito pool and app client ids, which the
+  browser needs to sign in. A live test fails if the API Gateway address ever appears in them.
 - **Input**: every request body is checked against a schema with lengths and ranges, text may not hold control
   characters, ids in a path are refused unless they look like real ids, and the forms carry the same limits.
 - **Least privilege**: each Lambda's IAM policy names the exact actions, table indexes, queues and parameters it uses.
@@ -204,7 +206,7 @@ What happens in each case, for a student Ana buying a PHP 150.00 ticket:
 | --- | --- |
 | API | 1,000+ Vitest unit tests: rules, DynamoDB expression builders, and handlers with a mocked client |
 | Web app | 260+ Vitest tests for the pure UI rules |
-| End to end | 42 Playwright tests that sign in as the demo accounts, against the dev server or the live site; a throwaway student applies, is approved, gets a ticket, is checked in by an officer and deletes her own account, while officers create, publish and recall an event |
+| End to end | 55 Playwright tests that sign in as the demo accounts, against the dev server or the live site; a throwaway student applies, is approved, gets a ticket, is checked in by an officer and deletes her own account, while officers create, publish and recall an event |
 | CI | GitHub Actions on every push: typecheck, tests and build for both apps, plus `terraform fmt` and `validate` |
 | Concurrency | `scripts/race-last-ticket.ps1`: five students claim the last two tickets at the same moment against the live API |
 
@@ -245,6 +247,10 @@ The stack is turned back on deliberately with `terraform apply`.
 - Check-in needs a connection; there is no offline mode at the door.
 - A QR code is static: it works until its first scan.
 - Notifications are in-app only (no email or push).
+- The API Gateway default address still answers, so CloudFront is not the only way in. A direct call gets nothing
+  extra: every route except the webhook needs a valid Cognito token, the webhook needs a valid PayMongo signature, the
+  same throttle and cost switch apply, and there is no CORS. Closing it needs a custom domain or a secret header
+  checked by a Lambda authorizer, both left out for a USD 1 a month demo.
 
 ## Project structure
 
